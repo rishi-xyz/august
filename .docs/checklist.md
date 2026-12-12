@@ -17,7 +17,7 @@
 - [x] 0.8 Architecture docs: system overview, control plane, sandbox, AI test agent, test phases, data model, API, GitHub integration, `august.yml` spec (`03-architecture/`)
 - [x] 0.9 Security threat model (`05-security/`)
 - [x] 0.10 Frontend docs: landing page, auth/RBAC, dashboard page specs (`04-frontend/`)
-- [ ] 0.11 Ops docs: local dev, deployment (AWS or GCP, pending credits), observability (`07-ops/`)
+- [x] 0.11 Ops docs: local dev, deployment (AWS or GCP, pending credits), observability (`07-ops/`)
 
 **Exit check:** every planned doc exists and the owner has reviewed the architecture.
 

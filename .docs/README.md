@@ -11,11 +11,11 @@ Last updated: 2026-12-12.
   checklist.md         ← master task list; tick boxes as tasks are committed
   00-vision/           ← problem, vision, principles
   01-research/         ← market, competitors, analysis, strategy (positioning, pricing, GTM, risks)
-  02-product/          ← PRD, user flows, roadmap                      (checklist 0.7)
-  03-architecture/     ← system design, sandbox, agent, data, API      (checklist 0.8)
-  04-frontend/         ← landing, auth/RBAC, dashboard specs           (checklist 0.10)
-  05-security/         ← threat model                                  (checklist 0.9)
-  07-ops/              ← local dev, deployment, observability          (checklist 0.11)
+  02-product/          ← PRD, user flows, roadmap                      
+  03-architecture/     ← system design, sandbox, agent, data, API      
+  04-frontend/         ← landing, auth/RBAC, dashboard specs           
+  05-security/         ← threat model                                  
+  07-ops/              ← local dev, deployment, observability          
   rules/               ← ALL rules: workflow (R1–R4, R6), coding (R5 + defaults), learned rules
   decisions/           ← ADRs: one file per lasting decision
   agent/               ← agent working memory: code index, error log, session notes
@@ -27,11 +27,11 @@ Last updated: 2026-12-12.
 | [Checklist](checklist.md) | Live | Every phase and task, from foundation to beta |
 | [00 · Vision](00-vision/product-vision.md) | Done | Problem, vision, the pipeline in plain words, principles, long-term scope |
 | [01 · Research](01-research/README.md) | Done, confirmed by owner | Market, competitors, feature matrix, positioning, pricing, risks, go-to-market, sources |
-| 02 · Product | Planned | PRD, MVP user stories, user flows, roadmap |
-| 03 · Architecture | Planned | System design, sandbox runtime, AI agent, data model, API |
-| 04 · Frontend | Planned | Landing page and web app (Next.js, TypeScript, Tailwind) |
-| 05 · Security | Planned | Threat model, sandbox isolation, data handling |
-| 07 · Ops | Planned | Local dev, deployment, monitoring, cost controls |
+| [02 · Product](02-product/README.md) | Draft v1 | PRD, MVP user stories, user flows, roadmap |
+| [03 · Architecture](03-architecture/README.md) | Draft v1, needs owner review | System design, sandbox, AI agent, test phases, data model, API, GitHub, `august.yml` |
+| [04 · Frontend](04-frontend/README.md) | Draft v1 | Landing, auth/RBAC, dashboard pages, design system |
+| [05 · Security](05-security/README.md) | Draft v1 | Threat model (STRIDE) |
+| [07 · Ops](07-ops/README.md) | Draft v1; cloud pending | Local dev, deployment (AWS vs GCP), observability |
 | [Rules](rules/README.md) | Live, mandatory | R1–R6, coding rules per language and topic, learned rules |
 | [Decisions](decisions/README.md) | Live | Architecture decision records (ADRs) |
 | [Agent memory](agent/README.md) | Live | Code index, error log, session and compaction notes |
