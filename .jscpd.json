@@ -1,0 +1,10 @@
+{
+  "$comment": "Copy-paste detection for rule R2 (DRY). Generated code is excluded; it is DRY at its source (api/openapi.yaml).",
+  "threshold": 0,
+  "minTokens": 50,
+  "minLines": 5,
+  "reporters": ["console"],
+  "gitignore": true,
+  "format": ["go", "typescript", "tsx", "javascript", "css", "bash", "sql", "yaml"],
+  "ignore": ["**/*.gen.go", "**/schema.d.ts", "**/node_modules/**", "**/.next/**", "bin/**", "pnpm-lock.yaml", "**/go.sum"]
+}

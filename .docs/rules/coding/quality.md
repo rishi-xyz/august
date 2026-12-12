@@ -5,9 +5,9 @@
 ## Gates
 | Where | Runs |
 |---|---|
-| `.githooks/pre-commit` | `make check test`: docs links, TODO markers, generated-code freshness, Go + TS lint/format/type check, all tests |
+| `.githooks/pre-commit` | `make check test`: docs links, TODO markers, secrets (gitleaks), generated-code and code-index freshness, Go + TS lint/format/type check, copy-paste (jscpd), workflow lint (actionlint), all tests |
 | `.githooks/commit-msg` | single-line message ([R6](../workflow/commits.md)) |
-| CI on every PR (checklist 1.8) | everything above, plus tests, `jscpd`, `govulncheck`, `osv-scanner`, `gitleaks` |
+| CI on every push and PR (`.github/workflows/ci.yml`) | `make check test build`, plus `make security` (govulncheck, osv-scanner; needs network) |
 
 Nothing merges unless every gate is green. The per-language tooling is in [go.md](go.md) and [typescript.md](typescript.md).
 

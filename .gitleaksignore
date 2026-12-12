@@ -1,0 +1,3 @@
+# gitleaks false positives, by fingerprint (commit:file:rule:line). Each needs a reason.
+# Docs table line in .docs/01-research/README.md ("every URL, access date, ...") matched generic-api-key.
+50053b8b89c9589b4b04f4247b1aefdd47867f70:.docs/01-research/README.md:generic-api-key:14

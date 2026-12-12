@@ -2,6 +2,6 @@
 # Columns (TAB-separated): tool regex	content regex (grep -E)	rule id	message
 # Add a line here whenever a learned rule in .docs/rules/ can be checked mechanically.
 Write|Edit	-----BEGIN [A-Z ]*PRIVATE KEY-----	LR-000	Never write private keys or secrets into the repo; use the secrets manager / .env (gitignored)
-Bash	(^|[[:space:]])--include=[^[:space:]]*\*	LR-001	The Bash tool runs zsh: quote glob arguments, e.g. '--include=*.md' (an unquoted one fails with "no matches found")
+Bash	(^|[[:space:]])--include=[^[:space:]'"]*\*	LR-001	The Bash tool runs zsh: quote glob arguments, e.g. '--include=*.md' (an unquoted one fails with "no matches found")
 Bash	(^|[;&|(]|[[:space:]])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+commit([[:space:]]|$)	R6	Commit only through scripts/commit.sh "<one-line summary>" (single simple line, nothing else)
 Bash	(^|[[:space:]])[^'"[:space:]]*workspace:\*	LR-001	The Bash tool runs zsh: quote pnpm workspace specs, e.g. '@scope/pkg@workspace:*'

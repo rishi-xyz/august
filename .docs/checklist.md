@@ -29,7 +29,7 @@
 - [x] 1.5 OpenAPI spec + codegen to Go (oapi-codegen) and TS (openapi-typescript)
 - [x] 1.6 `.githooks/pre-commit` runs `make check test` (lefthook dropped: our own hooks are simpler and keep `commit-msg`)
 - [x] 1.7 Code-index generator (Go `go/packages`, TS compiler API) + `make index-check`
-- [ ] 1.8 CI workflow: lint, typecheck, tests, jscpd, gitleaks, govulncheck, osv-scanner
+- [x] 1.8 CI workflow: lint, typecheck, tests, jscpd, gitleaks, govulncheck, osv-scanner, actionlint (SHA-pinned actions)
 - [ ] 1.9 Local `docker-compose`: Postgres, MinIO, Mailpit
 
 **Exit check:** `make check` passes on a clean clone, and CI is green.

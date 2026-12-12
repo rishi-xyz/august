@@ -10,5 +10,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "format:check": "pnpm -r --if-present format:check",
     "test": "pnpm -r --if-present test"
+  },
+  "devDependencies": {
+    "jscpd": "5.4.3"
   }
 }

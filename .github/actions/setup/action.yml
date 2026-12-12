@@ -1,0 +1,28 @@
+# Shared CI toolchain setup (rule R2: one home for setup steps). Versions come
+# from the repo: go.work, .node-version, package.json "packageManager", tools/**/go.mod.
+name: setup
+description: Install Go, Node, pnpm, JS dependencies and the pinned Go dev tools.
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+        cache: pnpm
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.work
+        cache-dependency-path: "**/go.sum"
+    - name: Cache pinned Go tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: bin
+        key: go-tools-${{ runner.os }}-${{ hashFiles('tools/**/go.sum', 'tools/cmd/**') }}
+    - name: Install JS dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Build Go tools
+      shell: bash
+      run: make tools

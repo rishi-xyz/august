@@ -14,4 +14,4 @@
 | Go domain logic | `backend/internal/<domain>`. `backend/pkg/` only for code genuinely reusable outside this project. |
 | Docs | Link to the canonical doc; don't restate it. |
 
-**Enforcement:** review now; later `jscpd` in CI and golangci `dupl` (checklist 1.6–1.8).
+**Enforcement:** `make lint-dupes` runs jscpd (`.jscpd.json`: zero clones of 50+ tokens / 5+ lines; generated code excluded because its source is DRY) in pre-commit and CI, plus golangci `dupl` for Go. CI setup steps live once in `.github/actions/setup`.

@@ -1,5 +1,6 @@
 # August: root task runner. `make help` lists targets.
-# Every check that CI runs is reachable from `make check` (rule R5).
+# `make check test` is what pre-commit and CI run (rule R5). CI also runs
+# `make security`, which needs network access for vulnerability databases.
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
@@ -10,9 +11,16 @@ export NEXT_TELEMETRY_DISABLED := 1
 GOLANGCI := $(BIN)/golangci-lint
 OAPI := $(BIN)/oapi-codegen
 CODEINDEX := $(BIN)/codeindex
-# Go dev tools are pinned in tools/go.mod (outside the workspace) and built into ./bin.
+ACTIONLINT := $(BIN)/actionlint
+GITLEAKS := $(BIN)/gitleaks
+GOVULNCHECK := $(BIN)/govulncheck
+OSV := $(BIN)/osv-scanner
+# Go dev tools are pinned in tools/*/go.mod (outside the workspace) and built into ./bin.
+# Tools with clashing dependencies get their own module (tools/scan, tools/actionlint).
 GO_TOOLS := github.com/golangci/golangci-lint/v2/cmd/golangci-lint mvdan.cc/gofumpt \
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
+SCAN_TOOLS := github.com/zricethezav/gitleaks/v8 golang.org/x/vuln/cmd/govulncheck \
+	github.com/google/osv-scanner/v2/cmd/osv-scanner
 # Generated from api/openapi.yaml; committed, never edited by hand.
 GENERATED := backend/internal/api/api.gen.go runner/client/client.gen.go packages/shared/src/api/schema.d.ts
 
@@ -25,7 +33,7 @@ setup: ## One-time setup after cloning
 	scripts/setup.sh
 
 .PHONY: tools
-tools: $(GOLANGCI) $(CODEINDEX) ## Build pinned Go dev tools into ./bin
+tools: $(GOLANGCI) $(CODEINDEX) $(ACTIONLINT) $(GITLEAKS) ## Build pinned Go dev tools into ./bin
 
 $(GOLANGCI) $(OAPI) &: tools/go.mod tools/go.sum
 	GOWORK=off go -C tools build -o $(BIN)/ $(GO_TOOLS)
@@ -33,10 +41,16 @@ $(GOLANGCI) $(OAPI) &: tools/go.mod tools/go.sum
 $(CODEINDEX): tools/go.mod tools/go.sum $(wildcard tools/cmd/codeindex/*.go)
 	GOWORK=off go -C tools build -o $(BIN)/ ./cmd/codeindex
 
+$(GITLEAKS) $(GOVULNCHECK) $(OSV) &: tools/scan/go.mod tools/scan/go.sum
+	GOWORK=off go -C tools/scan build -o $(BIN)/ $(SCAN_TOOLS)
+
+$(ACTIONLINT): tools/actionlint/go.mod tools/actionlint/go.sum
+	GOWORK=off go -C tools/actionlint build -o $(BIN)/ github.com/rhysd/actionlint/cmd/actionlint
+
 ## ---- checks -------------------------------------------------------------
 
 .PHONY: check
-check: check-docs check-markers gen-check index-check lint-go lint-tools lint-ts ## Run every check CI runs
+check: check-docs check-markers check-secrets gen-check index-check lint-go lint-tools lint-ts lint-dupes lint-ci ## Run every offline check
 	@echo "check: ok"
 
 .PHONY: check-docs
@@ -46,6 +60,19 @@ check-docs: ## Fail on broken relative links in docs
 .PHONY: check-markers
 check-markers: ## Enforce TODO(owner, #issue) marker format
 	scripts/checks/todo-format.sh
+
+.PHONY: check-secrets
+check-secrets: tools ## Scan git history and staged changes for secrets (gitleaks)
+	$(GITLEAKS) git --no-banner --redact --log-level warn .
+	$(GITLEAKS) git --no-banner --redact --log-level warn --pre-commit --staged .
+
+.PHONY: lint-dupes
+lint-dupes: node_modules ## Fail on copy-pasted code (rule R2, jscpd)
+	pnpm exec jscpd --silent . || { pnpm exec jscpd . | tail -40; exit 1; }
+
+.PHONY: lint-ci
+lint-ci: tools ## Lint GitHub workflows (actionlint)
+	$(ACTIONLINT)
 
 .PHONY: lint-go
 lint-go: tools ## Lint + format-check every Go module (zero warnings)
@@ -91,6 +118,13 @@ index: tools node_modules ## Regenerate .docs/agent/code-index/index.md
 .PHONY: index-check
 index-check: index ## Fail if the code index is stale
 	@git diff --exit-code -- .docs/agent/code-index/index.md || { echo "index-check: code index is stale; run 'make index' and commit" >&2; exit 1; }
+
+## ---- security (network) ---------------------------------------------------
+
+.PHONY: security
+security: $(GOVULNCHECK) $(OSV) ## Known-vulnerability scan of Go and JS dependencies
+	@for m in $(GO_MODULES); do echo "govulncheck $$m"; (cd $$m && $(GOVULNCHECK) ./...); done
+	$(OSV) scan source --lockfile pnpm-lock.yaml $(addprefix --lockfile ,$(addsuffix /go.mod,$(GO_MODULES)))
 
 ## ---- tests --------------------------------------------------------------
 
