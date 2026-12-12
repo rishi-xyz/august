@@ -2,7 +2,7 @@
 
 > **Read this before writing any function** (rule R1, [`rules/workflow/code-index.md`](../../rules/workflow/code-index.md)). If what you need exists, reuse or extend it. Update this file in the same commit as any function change. Once `scripts/code-index/` exists (checklist 1.7), this file is generated: don't edit it by hand.
 
-Last updated: 2026-12-12 (checklist 1.3).
+Last updated: 2026-12-12 (checklist 1.4).
 
 ## Backend (Go, `backend/`)
 ### `internal/config`
@@ -46,8 +46,21 @@ Last updated: 2026-12-12 (checklist 1.3).
 
 Design tokens (status, severity, surface) live once in `apps/web/src/app/globals.css`.
 
-## Agent (TS)
-_None yet._
+## Agent (TS, `agent/`, Apache-2.0)
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `LocatorKind` | `"role" \| "label" \| "testId" \| "text" \| "css"` | Locator kinds the agent records | `agent/src/locator/strategy.ts` | `pickBestLocator` |
+| `LOCATOR_PREFERENCE` | `readonly LocatorKind[]` | Locator preference order, most stable first | `agent/src/locator/strategy.ts` | `rank` |
+| `LocatorCandidate` | `interface { kind, value, name?, matchCount }` | One way to find an element, with its current match count | `agent/src/locator/strategy.ts` | `pickBestLocator` |
+| `pickBestLocator` | `(candidates) => LocatorCandidate \| undefined` | Most stable candidate matching exactly one element, else undefined | `agent/src/locator/strategy.ts` | `agent/src/index.ts` (exported API), tests |
+| `rank` | `(kind) => number` | Position in the preference order | `agent/src/locator/strategy.ts` | `pickBestLocator` |
+
+## Shared TS config (`packages/eslint-config/`, root configs)
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `base` | `(tsconfigRootDir: string) => Linter.Config[]` | Shared strict ESLint config (typescript-eslint strict + jsdoc) | `packages/eslint-config/index.mjs` | `apps/web/eslint.config.mjs`, `agent/eslint.config.mjs` |
+
+Also shared: `tsconfig.base.json` (strict compiler options), `.prettierrc.json` (format), and the `catalog:` in `pnpm-workspace.yaml` (shared dependency versions).
 
 ## Tooling (bash)
 | Script | Purpose |

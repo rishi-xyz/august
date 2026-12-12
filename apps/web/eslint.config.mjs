@@ -1,44 +1,12 @@
-// ESLint flat config (rules: .docs/rules/coding/typescript.md). Zero warnings allowed (R5).
-import { defineConfig, globalIgnores } from "eslint/config";
+// ESLint flat config for the web app: shared strict base + Next.js rules. Zero warnings allowed (R5).
+import { base } from "@august/eslint-config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
-import jsdoc from "eslint-plugin-jsdoc";
-import tseslint from "typescript-eslint";
+import { defineConfig, globalIgnores } from "eslint/config";
 
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  ...tseslint.configs.strictTypeChecked,
-  ...tseslint.configs.stylisticTypeChecked,
-  {
-    languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
-    },
-  },
-  {
-    files: ["src/**/*.{ts,tsx}"],
-    plugins: { jsdoc },
-    rules: {
-      // Exported symbols are documented; their comments feed the code index (R1).
-      "jsdoc/require-jsdoc": [
-        "error",
-        {
-          publicOnly: true,
-          require: { FunctionDeclaration: true, ArrowFunctionExpression: true },
-          contexts: [
-            "TSInterfaceDeclaration",
-            "TSTypeAliasDeclaration",
-            "ExportNamedDeclaration > VariableDeclaration",
-          ],
-        },
-      ],
-      "no-console": "error",
-      "@typescript-eslint/no-explicit-any": "error",
-    },
-  },
-  {
-    files: ["**/*.{mjs,cjs,js}"],
-    ...tseslint.configs.disableTypeChecked,
-  },
+  ...base(import.meta.dirname),
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
 ]);

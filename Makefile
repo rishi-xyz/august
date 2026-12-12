@@ -60,11 +60,15 @@ node_modules: pnpm-lock.yaml
 ## ---- tests --------------------------------------------------------------
 
 .PHONY: test
-test: test-go ## Run all tests
+test: test-go test-ts ## Run all tests
 
 .PHONY: test-go
 test-go: ## Go tests with the race detector
 	go test -race $(addprefix ./,$(addsuffix /...,$(GO_MODULES)))
+
+.PHONY: test-ts
+test-ts: node_modules ## TS tests (Vitest)
+	pnpm -r --if-present test
 
 ## ---- build --------------------------------------------------------------
 

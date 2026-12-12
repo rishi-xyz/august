@@ -9,3 +9,15 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
 
+
+# Save exact dependency versions (rules: pin versions).
+savePrefix: ""
+
+# Shared dependency versions, defined once (rule R2). Packages reference them as "catalog:".
+# typescript stays <6.1 because typescript-eslint 8.x requires it.
+catalog:
+  "@types/node": 22.20.8
+  eslint: 10.16.0
+  prettier: 3.10.2
+  typescript: 5.9.3
+  vitest: 5.1.2

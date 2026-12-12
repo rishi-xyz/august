@@ -25,7 +25,7 @@
 - [x] 1.1 Monorepo layout (`apps/web`, `backend`, `agent`, `action`, `packages/shared`, `api`, `deploy`) + root `Makefile`
 - [x] 1.2 Go module skeleton (`cmd/api`, `cmd/worker`, `cmd/cli`), `gofumpt`, `golangci-lint` config
 - [x] 1.3 Next.js app (TS strict, Tailwind, ESLint strictTypeChecked, Prettier)
-- [ ] 1.4 Test agent package (TS + Playwright) skeleton
+- [x] 1.4 Test agent package (TS + Playwright) skeleton
 - [ ] 1.5 OpenAPI spec + codegen to Go (oapi-codegen) and TS (openapi-typescript)
 - [ ] 1.6 lefthook pre-commit (format, lint, typecheck, code-index check), kept compatible with `.githooks/commit-msg`
 - [ ] 1.7 Code-index generator (Go `go/packages`, TS `ts-morph`) + `make index-check`
