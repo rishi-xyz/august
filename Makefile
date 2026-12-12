@@ -6,6 +6,7 @@ SHELL := /usr/bin/env bash
 
 GO_MODULES := backend runner
 BIN := $(CURDIR)/bin
+export NEXT_TELEMETRY_DISABLED := 1
 GOLANGCI := $(BIN)/golangci-lint
 # Go dev tools are pinned in tools/go.mod (outside the workspace) and built into ./bin.
 GO_TOOLS := github.com/golangci/golangci-lint/v2/cmd/golangci-lint mvdan.cc/gofumpt
@@ -27,7 +28,7 @@ $(GOLANGCI): tools/go.mod tools/go.sum
 ## ---- checks -------------------------------------------------------------
 
 .PHONY: check
-check: check-docs check-markers lint-go ## Run every check CI runs
+check: check-docs check-markers lint-go lint-ts ## Run every check CI runs
 	@echo "check: ok"
 
 .PHONY: check-docs
@@ -45,6 +46,16 @@ lint-go: tools ## Lint + format-check every Go module (zero warnings)
 .PHONY: fmt
 fmt: tools ## Format all code in place
 	@for m in $(GO_MODULES); do (cd $$m && $(GOLANGCI) fmt ./...); done
+
+.PHONY: lint-ts
+lint-ts: node_modules ## Lint, typecheck and format-check every TS package (zero warnings)
+	pnpm -r --if-present lint
+	pnpm -r --if-present typecheck
+	pnpm -r --if-present format:check
+
+node_modules: pnpm-lock.yaml
+	pnpm install --frozen-lockfile
+	@touch node_modules
 
 ## ---- tests --------------------------------------------------------------
 

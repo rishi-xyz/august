@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens (see .docs/04-frontend/design-system.md).
+ * Status and severity colours are defined once here and consumed everywhere (rule R2).
+ */
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.01 265);
+  --muted: oklch(0.97 0.003 265);
+  --muted-foreground: oklch(0.5 0.02 265);
+  --border: oklch(0.92 0.005 265);
+  --ring: oklch(0.55 0.18 265);
+  --primary: oklch(0.45 0.2 265);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --status-passed: oklch(0.6 0.15 150);
+  --status-failed: oklch(0.58 0.21 25);
+  --status-blocked: oklch(0.7 0.16 70);
+  --status-flaky: oklch(0.65 0.15 300);
+  --status-running: oklch(0.6 0.15 250);
+  --status-queued: oklch(0.7 0.02 265);
+  --status-canceled: oklch(0.6 0.01 265);
+
+  --sev-critical: oklch(0.5 0.22 25);
+  --sev-high: oklch(0.62 0.2 40);
+  --sev-medium: oklch(0.75 0.16 75);
+  --sev-low: oklch(0.65 0.1 240);
+  --sev-info: oklch(0.65 0.02 265);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.16 0.01 265);
+    --foreground: oklch(0.96 0.005 265);
+    --muted: oklch(0.22 0.01 265);
+    --muted-foreground: oklch(0.7 0.02 265);
+    --border: oklch(0.3 0.01 265);
+    --primary: oklch(0.65 0.18 265);
+    --primary-foreground: oklch(0.15 0.01 265);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-status-passed: var(--status-passed);
+  --color-status-failed: var(--status-failed);
+  --color-status-blocked: var(--status-blocked);
+  --color-status-flaky: var(--status-flaky);
+  --color-status-running: var(--status-running);
+  --color-status-queued: var(--status-queued);
+  --color-status-canceled: var(--status-canceled);
+  --color-sev-critical: var(--sev-critical);
+  --color-sev-high: var(--sev-high);
+  --color-sev-medium: var(--sev-medium);
+  --color-sev-low: var(--sev-low);
+  --color-sev-info: var(--sev-info);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -2,7 +2,7 @@
 
 > **Read this before writing any function** (rule R1, [`rules/workflow/code-index.md`](../../rules/workflow/code-index.md)). If what you need exists, reuse or extend it. Update this file in the same commit as any function change. Once `scripts/code-index/` exists (checklist 1.7), this file is generated: don't edit it by hand.
 
-Last updated: 2026-12-12 (checklist 1.2).
+Last updated: 2026-12-12 (checklist 1.3).
 
 ## Backend (Go, `backend/`)
 ### `internal/config`
@@ -34,7 +34,19 @@ Last updated: 2026-12-12 (checklist 1.2).
 |---|---|---|---|---|
 | `august.run` | `(args []string, stdout, stderr io.Writer) int` | Executes one CLI command (`version`, `help`) and returns the exit code | `runner/cmd/august/main.go` | entrypoint |
 
-## Web (Next.js), Agent (TS)
+## Web (Next.js, `apps/web/`)
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `site` | `{ name, description }` | Site name and description for metadata | `apps/web/src/content/marketing.ts` | `src/app/layout.tsx` |
+| `hero` | `{ headline, subheadline, primaryCta, secondaryCta }` | Landing hero copy (from positioning) | `apps/web/src/content/marketing.ts` | `src/app/(marketing)/page.tsx` |
+| `valueBlocks` | `readonly ValueBlock[]` | The four landing value blocks | `apps/web/src/content/marketing.ts` | `src/app/(marketing)/page.tsx` |
+| `steps` | `readonly string[]` | "How it works" steps | `apps/web/src/content/marketing.ts` | `src/app/(marketing)/page.tsx` |
+| `RootLayout` | `({ children }: LayoutProps<"/">) => JSX` | Root HTML layout, fonts, metadata | `apps/web/src/app/layout.tsx` | Next.js entrypoint |
+| `LandingPage` | `() => JSX` | Placeholder landing page at `/` (full page in 5.1) | `apps/web/src/app/(marketing)/page.tsx` | Next.js route `/` |
+
+Design tokens (status, severity, surface) live once in `apps/web/src/app/globals.css`.
+
+## Agent (TS)
 _None yet._
 
 ## Tooling (bash)
