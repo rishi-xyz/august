@@ -14,7 +14,7 @@
 - [x] 0.5 Restructure `.docs/` into clear folders: rules, research, decisions, agent memory
 - [x] 0.6 ADRs for decisions already made: Go, TS agent, open-core licence, Postgres queue, commit policy
 - [x] 0.7 Product docs: MVP PRD, user flows, roadmap (`02-product/`)
-- [ ] 0.8 Architecture docs: system overview, control plane, sandbox, AI test agent, test phases, data model, API, GitHub integration, `august.yml` spec (`03-architecture/`)
+- [x] 0.8 Architecture docs: system overview, control plane, sandbox, AI test agent, test phases, data model, API, GitHub integration, `august.yml` spec (`03-architecture/`)
 - [ ] 0.9 Security threat model (`05-security/`)
 - [ ] 0.10 Frontend docs: landing page, auth/RBAC, dashboard page specs (`04-frontend/`)
 - [ ] 0.11 Ops docs: local dev, deployment (AWS or GCP, pending credits), observability (`07-ops/`)

@@ -31,7 +31,7 @@ Mobile, desktop, API-only testing · deep DAST or pentesting · auto-fix commits
 |---|---|---|
 | US-1 | As Priya, I sign up with GitHub and create an org | GitHub OAuth (or an email magic link) works. The org is created with me as Owner. Lands on "Connect GitHub". |
 | US-2 | I install the GitHub App on selected repos | The install flow returns to the dashboard and the selected repos are listed. The App has only the permissions in [github-integration](../03-architecture/github-integration.md). |
-| US-3 | I get a proposed `august.yml` for a repo | Detection finds the stack, services, ports and test commands. The AI proposes a config, shown as a diff. I approve it and it's opened as a **PR** (never committed directly). |
+| US-3 | I get a proposed `august.yml` for a repo | Detection finds the stack, services, ports and test commands. The AI proposes a config, shown as a diff. When I approve it, August gives me a pre-filled GitHub "create file" link (or a copyable file) so **I** create the PR. The App stays read-only on repo contents ([ADR-0007](../decisions/0007-ai-suggests-never-commits.md)). |
 | US-4 | I add test secrets and test users | Secrets are stored encrypted and never shown again in full. Test users are defined per role. |
 | US-5 | I invite teammates with roles | Invite by email. Roles are Owner, Admin, Member and Viewer, with permissions as in [auth-and-rbac](../04-frontend/auth-and-rbac.md). |
 

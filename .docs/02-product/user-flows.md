@@ -19,7 +19,7 @@ flowchart LR
 3. **AI proposal:** a draft `august.yml` ([spec](../03-architecture/config-spec.md)), shown as a diff with an explanation for each field.
 4. **Dry-run boot** in a sandbox. We show live logs, and either "booted ✓ on port 3000" or a Blocker ("missing env `STRIPE_KEY`" → link to secrets).
 5. The user adds **test secrets** and **test users per role**.
-6. The user approves, and we open a PR adding `august.yml`. A human merges it; we never commit.
+6. The user approves, and the dashboard gives a pre-filled GitHub "create new file" link for `august.yml` (or a copyable file). The **user** creates the PR. The App has no write access to repo contents.
 
 ## 3. A run (US-6 → US-13)
 ```mermaid
