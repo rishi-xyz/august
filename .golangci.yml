@@ -1,0 +1,52 @@
+# golangci-lint v2 config shared by every Go module (rules: .docs/rules/coding/go.md).
+# Zero warnings allowed (R5).
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - contextcheck
+    - cyclop
+    - depguard
+    - dupl
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - revive
+    - unparam
+  settings:
+    cyclop:
+      max-complexity: 15
+    depguard:
+      rules:
+        open-source-runner:
+          files: ["**/runner/**"]
+          deny:
+            - pkg: github.com/august-dev/august/backend
+              desc: "runner/ is Apache-2.0 and must never import the proprietary backend (ADR-0003)"
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: error-return
+        - name: error-strings
+        - name: context-as-argument
+        - name: unused-parameter
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [dupl, gosec]
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [github.com/august-dev/august]
