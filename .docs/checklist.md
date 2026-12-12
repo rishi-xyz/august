@@ -22,7 +22,7 @@
 **Exit check:** every planned doc exists and the owner has reviewed the architecture.
 
 ## Phase 1: Repo scaffold and quality gates
-- [ ] 1.1 Monorepo layout (`apps/web`, `backend`, `agent`, `action`, `packages/shared`, `api`, `deploy`) + root `Makefile`
+- [x] 1.1 Monorepo layout (`apps/web`, `backend`, `agent`, `action`, `packages/shared`, `api`, `deploy`) + root `Makefile`
 - [ ] 1.2 Go module skeleton (`cmd/api`, `cmd/worker`, `cmd/cli`), `gofumpt`, `golangci-lint` config
 - [ ] 1.3 Next.js app (TS strict, Tailwind, ESLint strictTypeChecked, Prettier)
 - [ ] 1.4 Test agent package (TS + Playwright) skeleton

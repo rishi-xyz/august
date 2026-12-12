@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # check-links.sh — fail if any relative Markdown link in the repo points to a missing file.
-# Usage: scripts/check-links.sh [path ...]   (default: .docs CLAUDE.md)
+# Usage: scripts/check-links.sh [path ...]   (default: .docs CLAUDE.md README.md LICENSE.md)
 # External links (http/https/mailto) and pure #anchors are skipped.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 targets=("$@")
-((${#targets[@]})) || targets=(.docs CLAUDE.md)
+((${#targets[@]})) || targets=(.docs CLAUDE.md README.md LICENSE.md)
 
 broken=0
 while IFS= read -r file; do

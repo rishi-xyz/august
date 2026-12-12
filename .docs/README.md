@@ -11,11 +11,11 @@ Last updated: 2026-12-12.
   checklist.md         ← master task list; tick boxes as tasks are committed
   00-vision/           ← problem, vision, principles
   01-research/         ← market, competitors, analysis, strategy (positioning, pricing, GTM, risks)
-  02-product/          ← PRD, user flows, roadmap                      
-  03-architecture/     ← system design, sandbox, agent, data, API      
-  04-frontend/         ← landing, auth/RBAC, dashboard specs           
-  05-security/         ← threat model                                  
-  07-ops/              ← local dev, deployment, observability          
+  02-product/          ← PRD, user flows, roadmap
+  03-architecture/     ← system design, sandbox, agent, data, API
+  04-frontend/         ← landing, auth/RBAC, dashboard specs
+  05-security/         ← threat model
+  07-ops/              ← local dev, deployment, observability
   rules/               ← ALL rules: workflow (R1–R4, R6), coding (R5 + defaults), learned rules
   decisions/           ← ADRs: one file per lasting decision
   agent/               ← agent working memory: code index, error log, session notes
