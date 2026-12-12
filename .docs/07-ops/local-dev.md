@@ -5,7 +5,7 @@
 ## Prerequisites
 | Tool | Version | Notes |
 |---|---|---|
-| Go | 1.25+ (dev machine: 1.27) | Go tools pinned with `tool` directives in `go.mod` |
+| Go | 1.26+ (dev machine: 1.27) | Go tools pinned with `tool` directives in `go.mod` |
 | Node | 22 LTS+ (dev machine: 26) | |
 | pnpm | 10+ | Workspace manager |
 | Docker + Compose | 27+ / v2+ | Local services and the `docker` sandbox provider |

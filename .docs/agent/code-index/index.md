@@ -2,7 +2,7 @@
 
 > **Read this before writing any function** (rule R1, [`rules/workflow/code-index.md`](../../rules/workflow/code-index.md)). If what you need exists, reuse or extend it. Update this file in the same commit as any function change. Once `scripts/code-index/` exists (checklist 1.7), this file is generated: don't edit it by hand.
 
-Last updated: 2026-12-12 (checklist 1.4).
+Last updated: 2026-12-12 (checklist 1.5).
 
 ## Backend (Go, `backend/`)
 ### `internal/config`
@@ -21,7 +21,13 @@ Last updated: 2026-12-12 (checklist 1.4).
 |---|---|---|---|---|
 | `httpx.NewServer` | `(addr string, h http.Handler) *http.Server` | http.Server with conservative timeouts | `backend/internal/httpx/server.go` | `backend/cmd/api/main.go` |
 | `httpx.Serve` | `(ctx, srv *http.Server, ln net.Listener, log *slog.Logger) error` | Serves until ctx is canceled, then shuts down gracefully | `backend/internal/httpx/server.go` | `backend/cmd/api/main.go` |
-| `httpx.Health` | `() http.Handler` | Liveness handler returning 200 `{"status":"ok"}` | `backend/internal/httpx/server.go` | `backend/cmd/api/main.go` (`GET /healthz`) |
+
+### `internal/api` (handlers for `api/openapi.yaml`; routing in generated `api.gen.go`)
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `api.Server` | `struct{}` | Implements the generated `StrictServerInterface` | `backend/internal/api/server.go` | `backend/cmd/api/main.go` |
+| `api.NewHandler` | `(s *Server) http.Handler` | Whole API through the generated router | `backend/internal/api/server.go` | `backend/cmd/api/main.go` |
+| `Server.GetHealthz` | `(ctx, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | `GET /healthz` liveness | `backend/internal/api/server.go` | generated router |
 
 ### Commands
 | Name | Signature | Description | Defined in | Used by |
@@ -30,6 +36,8 @@ Last updated: 2026-12-12 (checklist 1.4).
 | `worker.run` | `() error` | Loads config; blocks until a signal (jobs come in 2.6) | `backend/cmd/worker/main.go` | entrypoint |
 
 ## Runner (Go, `runner/`, Apache-2.0)
+Generated API client and types: `runner/client/client.gen.go` (`make gen`).
+
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `august.run` | `(args []string, stdout, stderr io.Writer) int` | Executes one CLI command (`version`, `help`) and returns the exit code | `runner/cmd/august/main.go` | entrypoint |
@@ -59,6 +67,8 @@ Design tokens (status, severity, surface) live once in `apps/web/src/app/globals
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `base` | `(tsconfigRootDir: string) => Linter.Config[]` | Shared strict ESLint config (typescript-eslint strict + jsdoc) | `packages/eslint-config/index.mjs` | `apps/web/eslint.config.mjs`, `agent/eslint.config.mjs` |
+
+| `Finding`, `RunStatus`, `FindingKind`, `Severity`, `Problem` | type aliases | Shared API types generated from OpenAPI | `packages/shared/src/index.ts` (from `src/api/schema.d.ts`) | web, agent (upcoming) |
 
 Also shared: `tsconfig.base.json` (strict compiler options), `.prettierrc.json` (format), and the `catalog:` in `pnpm-workspace.yaml` (shared dependency versions).
 

@@ -8,8 +8,12 @@ GO_MODULES := backend runner
 BIN := $(CURDIR)/bin
 export NEXT_TELEMETRY_DISABLED := 1
 GOLANGCI := $(BIN)/golangci-lint
+OAPI := $(BIN)/oapi-codegen
 # Go dev tools are pinned in tools/go.mod (outside the workspace) and built into ./bin.
-GO_TOOLS := github.com/golangci/golangci-lint/v2/cmd/golangci-lint mvdan.cc/gofumpt
+GO_TOOLS := github.com/golangci/golangci-lint/v2/cmd/golangci-lint mvdan.cc/gofumpt \
+	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
+# Generated from api/openapi.yaml; committed, never edited by hand.
+GENERATED := backend/internal/api/api.gen.go runner/client/client.gen.go packages/shared/src/api/schema.d.ts
 
 .PHONY: help
 help: ## List targets
@@ -22,13 +26,13 @@ setup: ## One-time setup after cloning
 .PHONY: tools
 tools: $(GOLANGCI) ## Build pinned Go dev tools into ./bin
 
-$(GOLANGCI): tools/go.mod tools/go.sum
+$(GOLANGCI) $(OAPI) &: tools/go.mod tools/go.sum
 	GOWORK=off go -C tools build -o $(BIN)/ $(GO_TOOLS)
 
 ## ---- checks -------------------------------------------------------------
 
 .PHONY: check
-check: check-docs check-markers lint-go lint-ts ## Run every check CI runs
+check: check-docs check-markers gen-check lint-go lint-ts ## Run every check CI runs
 	@echo "check: ok"
 
 .PHONY: check-docs
@@ -56,6 +60,19 @@ lint-ts: node_modules ## Lint, typecheck and format-check every TS package (zero
 node_modules: pnpm-lock.yaml
 	pnpm install --frozen-lockfile
 	@touch node_modules
+
+## ---- code generation ----------------------------------------------------
+
+.PHONY: gen
+gen: tools node_modules ## Regenerate code from api/openapi.yaml
+	cd backend/internal/api && $(OAPI) -config oapi-codegen.yaml ../../../api/openapi.yaml
+	cd runner/client && $(OAPI) -config oapi-codegen.yaml ../../api/openapi.yaml
+	pnpm --filter @august/shared gen
+
+.PHONY: gen-check
+gen-check: gen ## Fail if generated code is stale
+	@git diff --exit-code -- $(GENERATED) || { echo "gen-check: generated code is stale; run 'make gen' and commit" >&2; exit 1; }
+	@test -z "$$(git ls-files --others --exclude-standard -- $(GENERATED))" || { echo "gen-check: untracked generated files; commit them" >&2; exit 1; }
 
 ## ---- tests --------------------------------------------------------------
 

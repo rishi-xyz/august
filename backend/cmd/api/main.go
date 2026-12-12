@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/august-dev/august/backend/internal/api"
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/httpx"
 	"github.com/august-dev/august/backend/internal/telemetry"
@@ -31,9 +31,6 @@ func run() error {
 	}
 	log := telemetry.NewLogger(os.Stdout, cfg.LogLevel, "api")
 
-	mux := http.NewServeMux()
-	mux.Handle("GET /healthz", httpx.Health())
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -42,5 +39,5 @@ func run() error {
 		return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)
 	}
 	log.Info("api starting", slog.String("env", string(cfg.Env)))
-	return httpx.Serve(ctx, httpx.NewServer(cfg.HTTPAddr, mux), ln, log)
+	return httpx.Serve(ctx, httpx.NewServer(cfg.HTTPAddr, api.NewHandler(&api.Server{})), ln, log)
 }

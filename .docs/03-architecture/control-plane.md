@@ -3,7 +3,7 @@
 > **TL;DR:** two binaries from one module. The **API** is stateless HTTP. The **worker** runs River jobs. All state is in Postgres. A run is a state machine advanced only by jobs, never by request handlers.
 
 ## API (`backend/cmd/api`)
-- Router: `chi`, with handlers generated from OpenAPI by `oapi-codegen` (strict server). Errors use `application/problem+json`.
+- Router: the standard library `net/http` mux (Go 1.22+ patterns), generated from OpenAPI by `oapi-codegen` (`std-http-server` + `strict-server`). Errors use `application/problem+json`.
 - Middleware order: request ID → OTel trace → recover → structured log → auth (session cookie or bearer) → RBAC → handler.
 - Endpoints: [api.md](api.md). Webhooks: [github-integration.md](github-integration.md).
 

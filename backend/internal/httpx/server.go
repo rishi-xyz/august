@@ -1,10 +1,9 @@
 // Package httpx holds the HTTP plumbing shared by control-plane servers:
-// a hardened http.Server, graceful shutdown, and the health endpoint.
+// a hardened http.Server and graceful shutdown.
 package httpx
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -54,12 +53,4 @@ func Serve(ctx context.Context, srv *http.Server, ln net.Listener, log *slog.Log
 		return fmt.Errorf("http server stopped: %w", err)
 	}
 	return nil
-}
-
-// Health returns a handler for liveness probes that always answers 200 {"status":"ok"}.
-func Health() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"}) // write errors mean the client left
-	})
 }

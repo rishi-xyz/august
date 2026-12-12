@@ -6,23 +6,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 )
-
-func TestHealth(t *testing.T) {
-	t.Parallel()
-	rec := httptest.NewRecorder()
-	Health().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	if got, want := rec.Body.String(), "{\"status\":\"ok\"}\n"; got != want {
-		t.Errorf("body = %q, want %q", got, want)
-	}
-}
 
 func TestServeShutsDownOnCancel(t *testing.T) {
 	t.Parallel()
@@ -33,7 +19,7 @@ func TestServeShutsDownOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, NewServer("", Health()), ln, log) }()
+	go func() { done <- Serve(ctx, NewServer("", http.NotFoundHandler()), ln, log) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/")
 	if err != nil {

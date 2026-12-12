@@ -1,0 +1,6 @@
+# oapi-codegen config: client + models for the runner (run via `make gen`).
+package: client
+output: client.gen.go
+generate:
+  models: true
+  client: true
