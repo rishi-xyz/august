@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# commit-msg hook (rule R6, .docs/rules/workflow/commits.md).
+# A commit message must be ONE plain line of simple explanation and nothing else:
+#   - made through scripts/commit.sh
+#   - exactly one non-empty line (no body, no trailers such as Co-Authored-By)
+#   - 72 characters or fewer
+set -euo pipefail
+
+fail() { echo "commit-msg: $1" >&2; echo 'commit with: scripts/commit.sh "<one-line summary>"' >&2; exit 1; }
+
+[[ "${AUGUST_COMMIT_VIA_SCRIPT:-}" == "1" ]] || fail "commits must be made through scripts/commit.sh"
+
+# Ignore git's comment lines and trailing blank lines.
+mapfile -t lines < <(grep -v '^#' "$1" | sed -e 's/[[:space:]]*$//' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+
+((${#lines[@]} == 1)) || fail "message must be exactly one line (got ${#lines[@]})"
+line="${lines[0]}"
+[[ -n "$line" ]] || fail "message is empty"
+((${#line} <= 72)) || fail "message is ${#line} chars; keep it to 72 or fewer"

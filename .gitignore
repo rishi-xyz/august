@@ -1,0 +1,38 @@
+# Secrets and local env: never commit (see coding-rules.md, Security)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Claude Code personal overrides (project .claude/settings.json IS committed)
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# Go
+/bin/
+*.test
+*.out
+
+# Playwright / test artifacts
+test-results/
+playwright-report/
+blob-report/
+
+# Logs
+*.log

@@ -1,0 +1,84 @@
+# Build checklist
+
+> The master task list for the whole product.
+> - Work top to bottom.
+> - After **every task**, commit with `scripts/commit.sh "<one line>"` (rule R6), then tick the box in the same commit.
+> - A phase is done when all its boxes are ticked and its exit check passes.
+> - Statuses: `[ ]` to do · `[x]` done · `[~]` in progress · `[-]` dropped (say why).
+
+## Phase 0: Foundation (docs, rules, tooling)
+- [x] 0.1 Product idea and decisions recorded (vision, session note)
+- [x] 0.2 Market and competitor research (`01-research/`)
+- [x] 0.3 Owner rules R1–R5 plus confirmed defaults; agent hooks (session, compaction, guard)
+- [x] 0.4 Git repo, `.gitignore`, commit tooling (`scripts/commit.sh`, `.githooks/commit-msg`, guard R6)
+- [ ] 0.5 Restructure `.docs/` into clear folders: rules, research, decisions, agent memory
+- [ ] 0.6 ADRs for decisions already made: Go, TS agent, open-core licence, Postgres queue, commit policy
+- [ ] 0.7 Product docs: MVP PRD, user flows, roadmap (`02-product/`)
+- [ ] 0.8 Architecture docs: system overview, control plane, sandbox, AI test agent, test phases, data model, API, GitHub integration, `august.yml` spec (`03-architecture/`)
+- [ ] 0.9 Security threat model (`05-security/`)
+- [ ] 0.10 Frontend docs: landing page, auth/RBAC, dashboard page specs (`04-frontend/`)
+- [ ] 0.11 Ops docs: local dev, deployment (AWS or GCP, pending credits), observability (`07-ops/`)
+
+**Exit check:** every planned doc exists and the owner has reviewed the architecture.
+
+## Phase 1: Repo scaffold and quality gates
+- [ ] 1.1 Monorepo layout (`apps/web`, `backend`, `agent`, `action`, `packages/shared`, `api`, `deploy`) + root `Makefile`
+- [ ] 1.2 Go module skeleton (`cmd/api`, `cmd/worker`, `cmd/cli`), `gofumpt`, `golangci-lint` config
+- [ ] 1.3 Next.js app (TS strict, Tailwind, ESLint strictTypeChecked, Prettier)
+- [ ] 1.4 Test agent package (TS + Playwright) skeleton
+- [ ] 1.5 OpenAPI spec + codegen to Go (oapi-codegen) and TS (openapi-typescript)
+- [ ] 1.6 lefthook pre-commit (format, lint, typecheck, code-index check), kept compatible with `.githooks/commit-msg`
+- [ ] 1.7 Code-index generator (Go `go/packages`, TS `ts-morph`) + `make index-check`
+- [ ] 1.8 CI workflow: lint, typecheck, tests, jscpd, gitleaks, govulncheck, osv-scanner
+- [ ] 1.9 Local `docker-compose`: Postgres, MinIO, Mailpit
+
+**Exit check:** `make check` passes on a clean clone, and CI is green.
+
+## Phase 2: Backend core (MVP)
+- [ ] 2.1 Config, structured logging, OpenTelemetry, health endpoints
+- [ ] 2.2 DB schema + migrations + sqlc (orgs, users, memberships/roles, repos, runs, flows, steps, findings, artifacts)
+- [ ] 2.3 Auth: GitHub OAuth + email magic link, sessions
+- [ ] 2.4 RBAC: Owner / Admin / Member / Viewer, enforced in middleware
+- [ ] 2.5 GitHub App: install flow, webhook signature verification, push/PR events
+- [ ] 2.6 Runs API + River job queue + orchestrator state machine
+- [ ] 2.7 Artifact storage (S3/MinIO) with signed URLs
+- [ ] 2.8 GitHub Check Runs + PR summary comment
+
+## Phase 3: Sandbox and runner
+- [ ] 3.1 Sandbox provider interface
+- [ ] 3.2 Docker provider (gVisor-hardened), default-deny egress, resource limits, TTL
+- [ ] 3.3 Repo boot: clone at SHA, stack auto-detect, compose/devcontainer support, DB + seed + test users
+- [ ] 3.4 `august.yml` parser + validation + "blocker" reporting when the app won't boot
+- [ ] 3.5 Third-party stubs: Mailpit, mock OAuth IdP, Stripe test mode, egress allowlist
+
+## Phase 4: AI test agent
+- [ ] 4.1 LLM gateway (provider-agnostic, Claude default), token budgets, cost logging
+- [ ] 4.2 App exploration → flow graph
+- [ ] 4.3 Flow execution with Playwright: screenshots, video, trace, console/network capture
+- [ ] 4.4 Cached deterministic replay + self-healing
+- [ ] 4.5 Impact mode: diff → affected flows
+- [ ] 4.6 Existing test runner (JUnit/TAP parsing)
+- [ ] 4.7 Baseline security: Semgrep, osv-scanner, gitleaks, ZAP baseline against the sandbox only
+- [ ] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
+
+## Phase 5: Dashboard and landing page
+- [ ] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)
+- [ ] 5.2 Auth pages, org creation, invites, roles
+- [ ] 5.3 GitHub connect + repo setup wizard (AI-proposed `august.yml`, human approves)
+- [ ] 5.4 Runs list + run detail waterfall
+- [ ] 5.5 Flow viewer: step screenshots, video, Playwright trace, logs
+- [ ] 5.6 Findings inbox + trends (pass rate, flakiness)
+- [ ] 5.7 Settings: secrets, members, billing placeholder
+
+## Phase 6: Self-hosted runner (open source)
+- [ ] 6.1 Runner CLI packaged (Apache-2.0)
+- [ ] 6.2 GitHub Action wrapper (`action/`)
+- [ ] 6.3 Results upload with an org API token, or local HTML report only
+
+## Phase 7: Beta
+- [ ] 7.1 5 design partners onboarded; measure boot rate, false-positive rate, cost per run
+- [ ] 7.2 Billing (Stripe): Free (10 cloud runs) / Team $299 / Enterprise
+- [ ] 7.3 Launch: open-source repo, Hacker News, GitHub Marketplace
+
+## Later
+- API/contract testing · Android emulator · Electron/desktop · GitLab/Bitbucket · SSO/SCIM/audit log · Firecracker microVMs · BYO cloud
