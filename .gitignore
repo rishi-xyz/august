@@ -1,4 +1,4 @@
-# Secrets and local env: never commit (see coding-rules.md, Security)
+# Secrets and local env: never commit (see .docs/rules/coding/security.md)
 .env
 .env.*
 !.env.example

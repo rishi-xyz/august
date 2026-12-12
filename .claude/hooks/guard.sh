@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse hook: enforce learned rules mechanically.
+# PreToolUse hook: enforce owner rules (R*) and learned rules (LR-*) mechanically.
 # Each non-comment line of .claude/hooks/guards.tsv is:
 #   <tool regex>\t<content regex (grep -E)>\t<rule id>\t<message>
 # Bash is checked against the command; Write/Edit against the new file content.
@@ -16,7 +16,7 @@ while IFS=$'\t' read -r tool_re content_re rule_id message; do
   [[ -z "${tool_re// }" || "$tool_re" == \#* ]] && continue
   [[ "$tool" =~ ^($tool_re)$ ]] || continue
   if grep -qE -- "$content_re" <<<"$text"; then
-    jq -n --arg r "Blocked by learned rule $rule_id: $message (see .docs/errors/learned-rules.md)" \
+    jq -n --arg r "Blocked by rule $rule_id: $message (see .docs/rules/README.md)" \
       '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
     exit 0
   fi

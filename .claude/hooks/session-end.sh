@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SessionEnd hook: guarantee every session leaves a note in .docs/sessions/.
+# SessionEnd hook: guarantee every session leaves a note in .docs/agent/sessions/.
 # If the agent already wrote <date>_<sid8>.md, append an end marker; otherwise write a stub
 # (status: stub) that the next session is asked to complete.
 source "$(dirname "$0")/lib.sh"

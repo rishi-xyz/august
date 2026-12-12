@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PostCompact hook: save every compaction summary as a Markdown file so later sessions can read it.
-# Output: .docs/sessions/<date>_<sid8>_compaction-<n>.md
+# Output: .docs/agent/sessions/<date>_<sid8>_compaction-<n>.md
 source "$(dirname "$0")/lib.sh"
 
 input="$(cat)"

@@ -1,6 +1,6 @@
-# Learned-rule guards, enforced by guard.sh before Bash/Write/Edit tool calls.
+# Rule guards (owner rules R* and learned rules LR-*), enforced by guard.sh before Bash/Write/Edit tool calls.
 # Columns (TAB-separated): tool regex	content regex (grep -E)	rule id	message
-# Add a line here whenever a learned rule in .docs/errors/learned-rules.md can be checked mechanically.
+# Add a line here whenever a learned rule in .docs/rules/ can be checked mechanically.
 Write|Edit	-----BEGIN [A-Z ]*PRIVATE KEY-----	LR-000	Never write private keys or secrets into the repo; use the secrets manager / .env (gitignored)
 Bash	(^|[[:space:]])--include=[^[:space:]]*\*	LR-001	The Bash tool runs zsh: quote glob arguments, e.g. '--include=*.md' (an unquoted one fails with "no matches found")
 Bash	(^|[;&|(]|[[:space:]])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+commit([[:space:]]|$)	R6	Commit only through scripts/commit.sh "<one-line summary>" (single simple line, nothing else)

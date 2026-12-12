@@ -6,9 +6,9 @@ Status: draft v1, 2026-12-12. Codename "August"; the final name is still to be d
 
 ## 1. The problem
 
-- **More code, same review capacity.** Secondary reports of GitHub's Octoverse 2026 say more than 40% of PRs in Sept 2026 started from an agent-generated draft, up from 17% in March. DORA 2025 found that AI use raises throughput but still raises delivery instability. See [market overview](../01-research/market-overview.md#2-why-now).
+- **More code, same review capacity.** Secondary reports of GitHub's Octoverse 2026 say more than 40% of PRs in Sept 2026 started from an agent-generated draft, up from 17% in March. DORA 2025 found that AI use raises throughput but still raises delivery instability. See [market overview](../01-research/market/market-overview.md#2-why-now).
 - **Code review reads the diff but doesn't run it.** AI reviewers (CodeRabbit, Greptile, Graphite) comment on the diff. Many bugs only show up at runtime: broken flows, auth gaps, bad migrations, UI regressions.
-- **Today's AI QA tools usually need a live URL.** Most need a deployed preview environment. Many teams have no full-stack per-PR previews with a backend and database, or don't trust them. QA.tech, CodeAnt, QA Wolf and Builder.io all test against a deployed app. See the [feature matrix](../01-research/feature-matrix.md).
+- **Today's AI QA tools usually need a live URL.** Most need a deployed preview environment. Many teams have no full-stack per-PR previews with a backend and database, or don't trust them. QA.tech, CodeAnt, QA Wolf and Builder.io all test against a deployed app. See the [feature matrix](../01-research/analysis/feature-matrix.md).
 - **QA and security are separate tools, run at separate times.** QA uses one vendor and one dashboard, AppSec another, and pentests happen yearly or per deploy.
 - **Trust and cost.** LLM-driven tests can be flaky, noisy and expensive. Regulated teams often can't send source code to another SaaS.
 
@@ -41,7 +41,7 @@ August is the verification layer for AI-speed development. A coding agent (or a 
 | **Evidence over opinions** | Every finding carries reproducible evidence: steps, trace, video and logs. If we can't reproduce it, we don't call it a bug. |
 | **Quiet by default** | A false positive costs more trust than a missed nit. Findings are ranked, deduplicated and confidence-scored. |
 | **Your code, your runner** | Self-hosted mode has the same features as SaaS. Code and data stay on the customer's infrastructure. |
-| **Own your tests** | Generated tests are standard Playwright code that customers can export and run without us. Octomind's shutdown showed why this matters ([case study](../01-research/competitors/octomind.md)). |
+| **Own your tests** | Generated tests are standard Playwright code that customers can export and run without us. Octomind's shutdown showed why this matters ([case study](../01-research/competitors/case-studies/octomind.md)). |
 | **Attack only what we own** | DAST and security probing run only against our own sandbox instance of the app, never production or third-party hosts. |
 
 ## 5. Scope over time
@@ -64,7 +64,7 @@ Long-term direction: web → API → mobile → desktop.
 
 ## 7. Related docs
 
-- [Positioning and ICP](../01-research/positioning.md)
-- [Risks](../01-research/risks.md)
-- [Pricing analysis](../01-research/pricing-analysis.md)
+- [Positioning and ICP](../01-research/strategy/positioning.md)
+- [Risks](../01-research/strategy/risks.md)
+- [Pricing analysis](../01-research/strategy/pricing.md)
 - [Docs index](../README.md)

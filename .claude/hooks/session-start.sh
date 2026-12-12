@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SessionStart hook: give every new, resumed or compacted session the project's memory:
-#   - learned rules from repeated errors (.docs/errors/learned-rules.md)
-#   - the two most recent session notes (.docs/sessions/)
+#   - learned rules from repeated errors (.docs/rules/learned-rules.md)
+#   - the two most recent session notes (.docs/agent/sessions/)
 #   - unfinished session stubs that need decisions filled in
 #   - this session's own note path
 source "$(dirname "$0")/lib.sh"

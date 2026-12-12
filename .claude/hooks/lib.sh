@@ -5,8 +5,8 @@
 set -euo pipefail
 
 ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
-SESSIONS_DIR="$ROOT/.docs/sessions"
-LEARNED_RULES="$ROOT/.docs/errors/learned-rules.md"
+SESSIONS_DIR="$ROOT/.docs/agent/sessions"
+LEARNED_RULES="$ROOT/.docs/rules/learned-rules.md"
 GUARDS_FILE="$ROOT/.claude/hooks/guards.tsv"
 
 # short_id <session_id>: first 8 chars, used in note file names.
