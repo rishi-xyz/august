@@ -12,7 +12,7 @@
 - [x] 0.3 Owner rules R1–R5 plus confirmed defaults; agent hooks (session, compaction, guard)
 - [x] 0.4 Git repo, `.gitignore`, commit tooling (`scripts/commit.sh`, `.githooks/commit-msg`, guard R6)
 - [x] 0.5 Restructure `.docs/` into clear folders: rules, research, decisions, agent memory
-- [ ] 0.6 ADRs for decisions already made: Go, TS agent, open-core licence, Postgres queue, commit policy
+- [x] 0.6 ADRs for decisions already made: Go, TS agent, open-core licence, Postgres queue, commit policy
 - [ ] 0.7 Product docs: MVP PRD, user flows, roadmap (`02-product/`)
 - [ ] 0.8 Architecture docs: system overview, control plane, sandbox, AI test agent, test phases, data model, API, GitHub integration, `august.yml` spec (`03-architecture/`)
 - [ ] 0.9 Security threat model (`05-security/`)
