@@ -5,7 +5,7 @@ August is the codename for an AI end-to-end testing platform. The backend is Go.
 The rules live in `.docs/rules/` (index: `.docs/rules/README.md`). This file is a mandatory summary. Read the relevant rule file before writing code.
 
 ## Before writing code
-1. **Check the code index:** `.docs/agent/code-index/index.md` lists every function, what it does, and where it's defined and used. If something similar exists, reuse or extend it. Update the index in the same commit (R1).
+1. **Check the code index:** `.docs/agent/code-index/index.md` lists every function, what it does, and where it's defined and used. If something similar exists, reuse or extend it. The index is generated (`make index`) and refreshed by `commit.sh`; never edit it by hand (R1).
 2. **DRY, no exceptions (R2).** Logic, types, constants, config, SQL, styles and test setup each have exactly one home, listed in `.docs/rules/workflow/dry.md`.
 3. **Obey `.docs/rules/learned-rules.md`.** These rules come from mistakes that already happened twice.
 

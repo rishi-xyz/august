@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# todo-format.sh — enforce rule R5 code marking: TODO/FIXME must be written as
-#   TODO(owner, #issue): text
+# todo-format.sh — enforce rule R5 code marking: TODO/FIXME must read TODO(owner, #issue): text.
 # Scans tracked source files; fails listing any bare or malformed marker.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

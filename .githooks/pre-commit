@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# pre-commit hook (rule R5): every commit must pass the full check and test suite,
-# exactly what CI runs. Runs before commit-msg; installed by scripts/setup.sh.
+# pre-commit hook (rule R5): every commit must pass `make check test`, exactly what CI runs.
+# Runs before commit-msg; installed by scripts/setup.sh.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

@@ -21,6 +21,9 @@ if [[ "$(git config --get core.hooksPath || true)" != ".githooks" ]]; then
   git config core.hooksPath .githooks
 fi
 
+# Keep the generated code index in step with the code (rule R1) before staging.
+make -s index
+
 git add -A
 if git diff --cached --quiet; then
   echo "commit.sh: nothing to commit" >&2

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# setup.sh — one-time setup after cloning.
+# setup.sh — one-time setup after cloning: prerequisites check, git hooks, JS deps, Go tools.
 # Activates the repo's git hooks (pre-commit: make check test; commit-msg: R6),
 # installs JS deps and builds the pinned Go tools.
 set -euo pipefail

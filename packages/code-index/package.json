@@ -1,0 +1,21 @@
+{
+  "name": "@august/code-index",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Generates the TypeScript part of .docs/agent/code-index (rule R1).",
+  "bin": {
+    "august-ts-index": "./index.mjs"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0 .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@august/eslint-config": "workspace:*",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:"
+  }
+}

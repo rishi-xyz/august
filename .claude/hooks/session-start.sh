@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SessionStart hook: give every new, resumed or compacted session the project's memory:
+# SessionStart hook: inject project memory (learned rules, recent notes, stubs) into every session.
+# Injected:
 #   - learned rules from repeated errors (.docs/rules/learned-rules.md)
 #   - the two most recent session notes (.docs/agent/sessions/)
 #   - unfinished session stubs that need decisions filled in
