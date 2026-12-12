@@ -1,0 +1,55 @@
+# Threat model
+
+> **TL;DR:** the biggest risks:
+> 1. Customer code escaping the sandbox or attacking other tenants.
+> 2. Leaking customer source, secrets or artifacts.
+> 3. Our AI or our GitHub App being turned against the customer.
+>
+> Mitigations: sandbox isolation + default-deny egress, least-privilege read-only tokens, per-run scoped credentials, encrypted secrets, suggest-only AI, and a self-hosted option.
+
+Status: draft v1, 2026-12-12. Review before the first external design partner and again before multi-tenant scale.
+
+## Assets
+| Asset | Why it matters |
+|---|---|
+| Customer source code | Confidential IP; the main trust objection ([positioning](../01-research/strategy/positioning.md)) |
+| Customer test secrets | May unlock third-party test accounts |
+| Artifacts (screenshots, video, traces, HAR) | May show data, PII or secrets |
+| GitHub App private key | Lets you mint tokens for **every** installation |
+| LLM provider keys | Cost exposure; data path to the provider |
+| User sessions and API tokens | Account takeover |
+| Our infrastructure | Abuse (crypto-mining), lateral movement |
+
+## Actors
+Malicious repo author (a customer, or a contributor to a customer repo opening PRs) · external attacker · compromised dependency inside the customer repo · a malicious or confused LLM output · a malicious insider (org member with low role) · a compromised August employee account.
+
+## Trust boundaries
+See [system overview](../03-architecture/system-overview.md#trust-boundaries): control plane ↔ sandbox ↔ app under test ↔ internet, and model output ↔ everything.
+
+## Threats and mitigations (STRIDE)
+| # | Threat | STRIDE | Mitigation | Status |
+|---|---|---|---|---|
+| T1 | App under test escapes the container to the host | E | gVisor `runsc` in cloud; non-root, no privileged, dropped caps, seccomp, read-only rootfs where possible; one run per VM node pool later (Firecracker, [ADR-0005](../decisions/0005-sandbox-providers.md)) | design |
+| T2 | App attacks other tenants' sandboxes | E/I | Network per run (internal); no shared volumes; per-run cache volumes keyed by org | design |
+| T3 | App exfiltrates data or attacks the internet (SSRF, mining, DDoS) | I/D | Default-deny egress through the allowlist proxy; cloud metadata IP blocked; CPU and time limits; abuse detection on CPU patterns | design |
+| T4 | App reads our credentials | I | Agent and runner credentials never in app containers; run token scoped to one run + TTL; presigned uploads only; no cloud IAM on sandbox nodes | design |
+| T5 | PR from a fork runs with the base repo's secrets | E/I | Fork PRs run **without secrets** by default (like GitHub Actions); maintainers can approve per PR | design |
+| T6 | GitHub App key theft gives access to all installations | S/E | Key in a KMS-backed secrets manager; signing only in the worker; tokens minted per job, repo-scoped, read-only contents; rotation runbook | design |
+| T7 | Our App used to modify customer code | T | The App has no `contents: write` ([github-integration](../03-architecture/github-integration.md)); the AI cannot commit ([ADR-0007](../decisions/0007-ai-suggests-never-commits.md)) | design |
+| T8 | Prompt injection in the app's pages steers the agent | T/E | Agent tools are limited to browser actions inside the sandbox; no tool reaches outside; budgets cap cost; tool arguments validated; page text is passed as data, with instructions fenced | design |
+| T9 | Leaking secrets through screenshots, video, HAR or logs | I | Mask password inputs and `mask_selectors`; redact known secret values from logs and HAR; artifact access needs a viewer role; presigned URLs ≤ 5 min | design |
+| T10 | Cross-tenant data access through the API (IDOR) | I/E | `org_id` on every row and query; RBAC middleware; authz tests per endpoint; UUIDv7 IDs (not guessable, but not relied on) | design |
+| T11 | Webhook spoofing or replay | S/T | HMAC-SHA256 verify (constant time); dedupe by delivery ID | design |
+| T12 | Session or token theft | S | HttpOnly Secure cookies; CSRF tokens; tokens stored hashed; short-lived magic links; rate-limited auth endpoints | design |
+| T13 | Secrets at rest compromised (DB dump) | I | Envelope encryption with a KMS-wrapped per-org key; values write-only through the API | design |
+| T14 | DAST hits non-sandbox targets | T/D | ZAP target is hard-coded to the `app` service; the egress proxy blocks everything else | design |
+| T15 | Supply chain: our dependencies, images or Action | T | Pinned versions + checksums; signed images (cosign); Action downloads a checksum-verified binary; Renovate; govulncheck + osv in CI | planned |
+| T16 | Runaway LLM or compute cost (abuse or a bug) | D | Per-run token and step caps; per-org monthly caps; free-tier limits (10 cloud runs) | design |
+
+## Self-hosted mode
+Code custody moves to the customer: their runner, their LLM key. We receive only results metadata and the artifacts they choose to upload (or nothing). Mitigations T6–T7 and T10–T13 still apply to the dashboard path.
+
+## Residual risks and follow-ups
+- gVisor + Docker is weaker than microVMs for hostile multi-tenancy. Move to Firecracker before opening the free tier widely.
+- Legal: ToS (the customer warrants rights to the code; no production data), a DPA, and a SOC 2 roadmap. Owner to confirm timing.
+- A pen test of the control plane before GA.
