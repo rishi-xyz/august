@@ -19,7 +19,7 @@
 ## Coding rules (how we write code)
 | ID | Topic | File | Enforcement |
 |---|---|---|---|
-| R5 | Production-level quality: gates and code marking | [coding/quality.md](coding/quality.md) | lefthook pre-commit plus CI (checklist 1.6, 1.8) |
+| R5 | Production-level quality: gates and code marking | [coding/quality.md](coding/quality.md) | `.githooks/pre-commit` (runs `make check test`) plus CI (checklist 1.8) |
 | – | General design: naming, size, dependencies, global state | [coding/general.md](coding/general.md) | `cyclop`, review |
 | – | Go | [coding/go.md](coding/go.md) | gofumpt, golangci-lint |
 | – | TypeScript / Next.js / Tailwind | [coding/typescript.md](coding/typescript.md) | tsc strict, ESLint, Prettier |

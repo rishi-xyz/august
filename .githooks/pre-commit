@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# pre-commit hook (rule R5): every commit must pass the full check and test suite,
+# exactly what CI runs. Runs before commit-msg; installed by scripts/setup.sh.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+if ! make -s check test; then
+  echo "pre-commit: fix the failures above, then commit again" >&2
+  exit 1
+fi

@@ -5,7 +5,7 @@
 ## Gates
 | Where | Runs |
 |---|---|
-| lefthook pre-commit (checklist 1.6) | format, lint, type check, code-index check |
+| `.githooks/pre-commit` | `make check test`: docs links, TODO markers, generated-code freshness, Go + TS lint/format/type check, all tests |
 | `.githooks/commit-msg` | single-line message ([R6](../workflow/commits.md)) |
 | CI on every PR (checklist 1.8) | everything above, plus tests, `jscpd`, `govulncheck`, `osv-scanner`, `gitleaks` |
 

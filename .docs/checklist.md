@@ -27,7 +27,7 @@
 - [x] 1.3 Next.js app (TS strict, Tailwind, ESLint strictTypeChecked, Prettier)
 - [x] 1.4 Test agent package (TS + Playwright) skeleton
 - [x] 1.5 OpenAPI spec + codegen to Go (oapi-codegen) and TS (openapi-typescript)
-- [ ] 1.6 lefthook pre-commit (format, lint, typecheck, code-index check), kept compatible with `.githooks/commit-msg`
+- [x] 1.6 `.githooks/pre-commit` runs `make check test` (lefthook dropped: our own hooks are simpler and keep `commit-msg`)
 - [ ] 1.7 Code-index generator (Go `go/packages`, TS `ts-morph`) + `make index-check`
 - [ ] 1.8 CI workflow: lint, typecheck, tests, jscpd, gitleaks, govulncheck, osv-scanner
 - [ ] 1.9 Local `docker-compose`: Postgres, MinIO, Mailpit

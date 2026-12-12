@@ -18,4 +18,4 @@
 | `.claude/settings.json` `attribution: {commit: "", pr: ""}` | Claude Code adding its own trailers |
 | `scripts/setup.sh` | Run once after cloning: sets `core.hooksPath=.githooks`. `commit.sh` also re-applies it. |
 
-When lefthook arrives (checklist 1.6), it must keep `core.hooksPath=.githooks` and chain this `commit-msg` check.
+`.githooks/pre-commit` runs `make check test` before every commit (R5), so a commit can't land with failing checks.
