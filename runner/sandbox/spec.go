@@ -1,0 +1,175 @@
+package sandbox
+
+import (
+	"fmt"
+	"maps"
+	"net"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Runtime is the OCI runtime that isolates containers.
+type Runtime string
+
+// Runtimes, strongest first.
+const (
+	// RuntimeGVisor is gVisor's user-space kernel; the default in our cloud.
+	RuntimeGVisor Runtime = "runsc"
+	// RuntimeRunc is the standard runtime: namespaces and seccomp only.
+	RuntimeRunc Runtime = "runc"
+)
+
+// GiB is a gibibyte, for limits.
+const GiB = 1 << 30
+
+// DefaultLimits caps a whole sandbox unless the plan says otherwise (sandbox.md#limits).
+var DefaultLimits = Limits{CPUs: 4, MemoryBytes: 8 * GiB, DiskBytes: 20 * GiB, PIDs: 4096}
+
+// Defaults and bounds of a sandbox's lifetime.
+const (
+	DefaultTTL = 30 * time.Minute
+	MaxTTL     = 6 * time.Hour
+)
+
+// Limits are resource caps. A zero field means "no cap of its own": in a
+// ContainerSpec, the sandbox's remaining budget applies.
+type Limits struct {
+	CPUs        float64
+	MemoryBytes int64
+	DiskBytes   int64
+	PIDs        int64
+}
+
+// Spec describes a sandbox.
+type Spec struct {
+	// RunID names the sandbox's resources; lowercase letters, digits and
+	// dashes (a UUID fits).
+	RunID string
+	// Limits caps the sandbox as a whole: the sum over its containers.
+	Limits Limits
+	// TTL is how long the sandbox may live; Sweep destroys it afterwards.
+	TTL time.Duration
+	// Egress lists the hosts containers may reach, as "example.com" or
+	// "*.example.com". IP addresses are refused, so that link-local
+	// metadata endpoints and internal networks can never be allowed.
+	Egress []string
+	// Runtime is the required runtime; empty means the strongest available.
+	Runtime Runtime
+	// Labels are attached to every resource, for tracing and cleanup.
+	Labels map[string]string
+}
+
+var (
+	runIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	// nameRe is a DNS label: the container's host name on the network.
+	nameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`)
+	hostRe  = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+	labelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]{0,127}$`)
+)
+
+// WithDefaults returns s with zero limits and TTL set to the defaults.
+func (s Spec) WithDefaults() Spec {
+	if s.Limits == (Limits{}) {
+		s.Limits = DefaultLimits
+	}
+	if s.TTL == 0 {
+		s.TTL = DefaultTTL
+	}
+	s.Egress = slices.Clone(s.Egress)
+	s.Labels = maps.Clone(s.Labels)
+	return s
+}
+
+// Validate checks a spec after WithDefaults. Errors wrap ErrInvalid.
+func (s Spec) Validate() error {
+	switch {
+	case !runIDRe.MatchString(s.RunID):
+		return invalid("run ID %q: use lowercase letters, digits and dashes", s.RunID)
+	case s.Limits.CPUs <= 0 || s.Limits.MemoryBytes <= 0 || s.Limits.DiskBytes <= 0 || s.Limits.PIDs <= 0:
+		return invalid("sandbox limits must all be positive: %+v", s.Limits)
+	case s.TTL <= 0 || s.TTL > MaxTTL:
+		return invalid("TTL %s: must be positive and at most %s", s.TTL, MaxTTL)
+	case s.Runtime != "" && s.Runtime != RuntimeGVisor && s.Runtime != RuntimeRunc:
+		return invalid("unknown runtime %q", s.Runtime)
+	}
+	for _, h := range s.Egress {
+		if err := ValidateHost(h); err != nil {
+			return err
+		}
+	}
+	for k := range s.Labels {
+		if !labelRe.MatchString(k) {
+			return invalid("label %q", k)
+		}
+	}
+	return nil
+}
+
+// ValidateHost checks one egress allowlist entry.
+func ValidateHost(h string) error {
+	if net.ParseIP(strings.Trim(h, "[]")) != nil {
+		return invalid("egress host %q: IP addresses are not allowed, name a host", h)
+	}
+	if len(h) > 253 || !hostRe.MatchString(h) {
+		return invalid("egress host %q: use a lowercase host name such as api.example.com or *.example.com", h)
+	}
+	return nil
+}
+
+// Role says what a container is for; providers apply different defaults
+// (for example, only the egress proxy has a route out).
+type Role string
+
+// Roles.
+const (
+	// RoleApp runs the customer's code: untrusted.
+	RoleApp Role = "app"
+	// RoleService is a dependency such as a database or a stub.
+	RoleService Role = "service"
+	// RoleAgent is August's test agent.
+	RoleAgent Role = "agent"
+)
+
+// ContainerSpec describes a container to start.
+type ContainerSpec struct {
+	// Name is the host name on the sandbox network (a DNS label).
+	Name  string
+	Role  Role
+	Image string
+	// Cmd overrides the image's command; Entrypoint its entrypoint.
+	Cmd, Entrypoint []string
+	Env             map[string]string
+	WorkDir         string
+	// User runs the container as "uid" or "uid:gid"; empty keeps the image's.
+	User string
+	// Limits caps the container and reserves that much of the sandbox's
+	// budget; a zero field reserves DefaultShare of the sandbox's limit
+	// (see Budget).
+	Limits Limits
+}
+
+// Validate checks a container spec. Errors wrap ErrInvalid.
+func (c ContainerSpec) Validate() error {
+	switch {
+	case !nameRe.MatchString(c.Name):
+		return invalid("container name %q: use a DNS label (lowercase letters, digits, dashes)", c.Name)
+	case c.Role != RoleApp && c.Role != RoleService && c.Role != RoleAgent:
+		return invalid("container %s: unknown role %q", c.Name, c.Role)
+	case strings.TrimSpace(c.Image) == "":
+		return invalid("container %s: image is required", c.Name)
+	case c.Limits.CPUs < 0 || c.Limits.MemoryBytes < 0 || c.Limits.DiskBytes < 0 || c.Limits.PIDs < 0:
+		return invalid("container %s: negative limit", c.Name)
+	}
+	for k := range c.Env {
+		if k == "" || strings.ContainsAny(k, "=\x00") {
+			return invalid("container %s: environment name %q", c.Name, k)
+		}
+	}
+	return nil
+}
+
+func invalid(format string, a ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
+}

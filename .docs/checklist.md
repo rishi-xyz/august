@@ -48,7 +48,7 @@
 - [x] 2.11 Retention: a daily job prunes runs and artifacts by plan (Free 7 days, Team 90) and deletes their objects; drops uploads never completed after a day
 
 ## Phase 3: Sandbox and runner
-- [ ] 3.1 Sandbox provider interface
+- [x] 3.1 Sandbox provider interface
 - [ ] 3.2 Docker provider (gVisor-hardened), default-deny egress, resource limits, TTL
 - [ ] 3.3 Repo boot: clone at SHA, stack auto-detect, compose/devcontainer support, DB + seed + test users
 - [ ] 3.4 `august.yml` parser + validation + "blocker" reporting when the app won't boot

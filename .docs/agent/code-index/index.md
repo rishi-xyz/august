@@ -484,6 +484,21 @@
 | `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:24` | entrypoint |
 | `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:29` | august.main |
 
+### `github.com/august-dev/august/runner/sandbox`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `NewBudget` | `(total Limits) *Budget` | NewBudget returns an empty budget of total. | `runner/sandbox/budget.go:24` | exported API / interface |
+| `Budget.Reserve` | `(name string, want Limits) (Limits, error)` | Reserve resolves want (zero fields take DefaultShare of the total) and holds it for the container name. | `runner/sandbox/budget.go:32` | exported API / interface |
+| `Budget.Release` | `(name string)` | Release returns name's reservation to the budget; unknown names are ignored. | `runner/sandbox/budget.go:59` | exported API / interface |
+| `Budget.Remaining` | `() Limits` | Remaining is what is left to reserve. | `runner/sandbox/budget.go:76` | exported API / interface |
+| `Budget.remaining` | `() Limits` | _(no doc comment)_ | `runner/sandbox/budget.go:82` | sandbox.Budget.Remaining, sandbox.Budget.Reserve |
+| `orShare` | `[T float64 \| int64](want T, total T) T` | orShare returns want, or DefaultShare of total when want is zero. | `runner/sandbox/budget.go:92` | sandbox.Budget.Reserve |
+| `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:73` | exported API / interface |
+| `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:86` | exported API / interface |
+| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:111` | sandbox.Spec.Validate |
+| `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:154` | exported API / interface |
+| `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:173` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
+
 ## TypeScript
 
 ### `agent`

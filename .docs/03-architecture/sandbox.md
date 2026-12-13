@@ -7,25 +7,14 @@
 > - Docker + gVisor first; the self-hosted provider runs on the customer's runner.
 
 ## Provider interface (Go, `runner/sandbox`)
-```go
-// Provider creates isolated environments for one run.
-type Provider interface {
-    Create(ctx context.Context, spec Spec) (Sandbox, error)
-}
+Built in 3.1. Callers use only these two interfaces ([`sandbox.go`](../../runner/sandbox/sandbox.go)):
+- **`Provider`:** `Name`, `Create(spec) → Sandbox` (network and budget, no containers yet), and `Sweep` (destroy sandboxes past their TTL, including those left by a crashed runner).
+- **`Sandbox`:** `Start` (a container, reachable by its name on the run network), `Exec`, `CopyIn`/`CopyOut` (tar streams), `Logs`, `Runtime` (the runtime actually in use), and `Destroy` (idempotent; afterwards every method returns `ErrDestroyed`).
 
-// Sandbox is one run's isolated environment.
-type Sandbox interface {
-    // Start launches a container (app, service, or agent) on the sandbox network.
-    Start(ctx context.Context, c ContainerSpec) (Container, error)
-    // Exec runs a command in a container and streams output.
-    Exec(ctx context.Context, c Container, cmd ExecSpec) (ExecResult, error)
-    CopyIn(ctx context.Context, c Container, src io.Reader, dst string) error
-    CopyOut(ctx context.Context, c Container, src string) (io.ReadCloser, error)
-    Logs(ctx context.Context, c Container) (io.ReadCloser, error)
-    Destroy(ctx context.Context) error // idempotent
-}
-```
-`Spec` carries resource limits (CPU, memory, disk, pids), a TTL, the egress allowlist, and the runtime (`runsc` or `runc`).
+`Spec` carries the run ID, the sandbox's total **limits** (CPU, memory, disk, pids), a **TTL** (default 30 min, at most 6 h), the **egress allowlist** and the runtime (`runsc`, `runc`, or empty for the strongest available).
+- **Egress entries are host names only** (`api.example.com` or `*.example.com`). IP addresses are refused, so the cloud metadata address and internal networks can never be allowed.
+- **Limits are for the whole sandbox.** Each container reserves its share from a shared `Budget` before it starts; a limit it leaves at zero reserves a quarter of the sandbox's. A container that doesn't fit fails with `ErrOverBudget`, so the containers together never exceed the sandbox's limits.
+- **Container roles:** `app` (customer code, untrusted), `service` (database or stub) and `agent` (ours). Container names are DNS labels.
 
 | Provider | Where | Isolation | Status |
 |---|---|---|---|
