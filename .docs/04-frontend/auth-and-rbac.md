@@ -26,6 +26,9 @@ Which operations need a session is declared once, in `api/openapi.yaml` (`securi
 
 **Later (enterprise):** SAML/OIDC SSO and SCIM through WorkOS or an equivalent, behind the same session model.
 
+## Invites
+Built in 2.10 (`internal/invite`). An admin invites an email address with a role (`POST /v1/orgs/{org}/invites`); only an owner may invite an owner (`rbac.CanAssign`). The worker's `org.invite_email` job creates the token (stored hashed only, never in job arguments) and emails `/invites/accept#token=…`, valid 7 days. Inviting an address with an open invite replaces it (a resend; only the newest link works). An address that already belongs to a member gets 409. Each org may send 50 invites a day. The dashboard page POSTs the token to `/v1/invites/accept`; the caller must be **signed in with the invited address**, so a forwarded link is useless. A member who accepts keeps their role. Admins list and revoke open invites; unaccepted invites are deleted 30 days after expiry.
+
 ## Roles and permissions
 | Capability | Owner | Admin | Member | Viewer |
 |---|---|---|---|---|

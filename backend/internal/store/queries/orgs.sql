@@ -2,6 +2,9 @@
 INSERT INTO orgs (slug, name) VALUES (@slug, @name)
 RETURNING *;
 
+-- name: GetOrg :one
+SELECT * FROM orgs WHERE id = @id;
+
 -- name: GetOrgBySlug :one
 SELECT * FROM orgs WHERE slug = @slug;
 

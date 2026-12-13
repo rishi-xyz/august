@@ -341,6 +341,11 @@ func (e Severity) Valid() bool {
 	}
 }
 
+// AcceptInvite defines model for AcceptInvite.
+type AcceptInvite struct {
+	Token string `json:"token"`
+}
+
 // Artifact defines model for Artifact.
 type Artifact struct {
 	Bytes       int64              `json:"bytes"`
@@ -360,6 +365,12 @@ type ArtifactKind string
 
 // Capability Something a role may do in an org (backend/internal/rbac).
 type Capability string
+
+// CreateInvite defines model for CreateInvite.
+type CreateInvite struct {
+	Email openapi_types.Email `json:"email"`
+	Role  MemberRole          `json:"role"`
+}
 
 // CreateOrg defines model for CreateOrg.
 type CreateOrg struct {
@@ -425,6 +436,18 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// Invite defines model for Invite.
+type Invite struct {
+	CreatedAt time.Time           `json:"created_at"`
+	Email     openapi_types.Email `json:"email"`
+	ExpiresAt time.Time           `json:"expires_at"`
+	Id        openapi_types.UUID  `json:"id"`
+
+	// InvitedBy The inviting user
+	InvitedBy *openapi_types.UUID `json:"invited_by,omitempty"`
+	Role      MemberRole          `json:"role"`
+}
 
 // MagicLinkRequest defines model for MagicLinkRequest.
 type MagicLinkRequest struct {
@@ -653,11 +676,17 @@ type RequestMagicLinkJSONRequestBody = MagicLinkRequest
 // VerifyMagicLinkJSONRequestBody defines body for VerifyMagicLink for application/json ContentType.
 type VerifyMagicLinkJSONRequestBody = MagicLinkVerify
 
+// AcceptInviteJSONRequestBody defines body for AcceptInvite for application/json ContentType.
+type AcceptInviteJSONRequestBody = AcceptInvite
+
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = CreateOrg
 
 // UpdateOrgJSONRequestBody defines body for UpdateOrg for application/json ContentType.
 type UpdateOrgJSONRequestBody = UpdateOrg
+
+// CreateInviteJSONRequestBody defines body for CreateInvite for application/json ContentType.
+type CreateInviteJSONRequestBody = CreateInvite
 
 // UpdateMemberJSONRequestBody defines body for UpdateMember for application/json ContentType.
 type UpdateMemberJSONRequestBody = UpdateMember
@@ -694,6 +723,9 @@ type ServerInterface interface {
 	// GithubSetup The GitHub App's setup URL (GitHub redirects here after an install)
 	// (GET /v1/github/setup)
 	GithubSetup(w http.ResponseWriter, r *http.Request, params GithubSetupParams)
+	// AcceptInvite Join an org with an invite token
+	// (POST /v1/invites/accept)
+	AcceptInvite(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in user, their orgs and the CSRF token
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -721,6 +753,15 @@ type ServerInterface interface {
 	// ListGithubInstallations GitHub accounts connected to the org
 	// (GET /v1/orgs/{org}/github/installations)
 	ListGithubInstallations(w http.ResponseWriter, r *http.Request, org OrgSlug)
+	// ListInvites Open invites (not accepted or revoked), newest first, expired ones included
+	// (GET /v1/orgs/{org}/invites)
+	ListInvites(w http.ResponseWriter, r *http.Request, org OrgSlug)
+	// CreateInvite Invite an email address with a role
+	// (POST /v1/orgs/{org}/invites)
+	CreateInvite(w http.ResponseWriter, r *http.Request, org OrgSlug)
+	// RevokeInvite Revoke an open invite
+	// (DELETE /v1/orgs/{org}/invites/{invite_id})
+	RevokeInvite(w http.ResponseWriter, r *http.Request, org OrgSlug, inviteId openapi_types.UUID)
 	// ListMembers The org's members, longest-standing first
 	// (GET /v1/orgs/{org}/members)
 	ListMembers(w http.ResponseWriter, r *http.Request, org OrgSlug)
@@ -1073,6 +1114,20 @@ func (siw *ServerInterfaceWrapper) GithubSetup(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// AcceptInvite operation middleware
+func (siw *ServerInterfaceWrapper) AcceptInvite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -1271,6 +1326,93 @@ func (siw *ServerInterfaceWrapper) ListGithubInstallations(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListGithubInstallations(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListInvites operation middleware
+func (siw *ServerInterfaceWrapper) ListInvites(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListInvites(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateInvite operation middleware
+func (siw *ServerInterfaceWrapper) CreateInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateInvite(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeInvite operation middleware
+func (siw *ServerInterfaceWrapper) RevokeInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "invite_id" -------------
+	var inviteId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invite_id", r.PathValue("invite_id"), &inviteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invite_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeInvite(w, r, org, inviteId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1780,6 +1922,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members", wrapper.ListMembers)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{user_id}", wrapper.RemoveMember)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/members/{user_id}", wrapper.UpdateMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/invites", wrapper.ListInvites)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/invites", wrapper.CreateInvite)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/invites/{invite_id}", wrapper.RevokeInvite)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/invites/accept", wrapper.AcceptInvite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/github/install", wrapper.StartGithubInstall)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/github/installations", wrapper.ListGithubInstallations)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/repos", wrapper.ListRepos)
@@ -2154,6 +2300,72 @@ type GithubSetup302Response struct {
 func (response GithubSetup302Response) VisitGithubSetupResponse(w http.ResponseWriter) error {
 	w.WriteHeader(302)
 	return nil
+}
+
+type AcceptInviteRequestObject struct {
+	Body *AcceptInviteJSONRequestBody
+}
+
+type AcceptInviteResponseObject interface {
+	VisitAcceptInviteResponse(w http.ResponseWriter) error
+}
+
+type AcceptInvite200JSONResponse Org
+
+func (response AcceptInvite200JSONResponse) VisitAcceptInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptInvite401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptInvite401ApplicationProblemPlusJSONResponse) VisitAcceptInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptInvite403ApplicationProblemPlusJSONResponse Problem
+
+func (response AcceptInvite403ApplicationProblemPlusJSONResponse) VisitAcceptInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptInvite404ApplicationProblemPlusJSONResponse Problem
+
+func (response AcceptInvite404ApplicationProblemPlusJSONResponse) VisitAcceptInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetMeRequestObject struct {
@@ -2544,6 +2756,197 @@ func (response ListGithubInstallations200JSONResponse) VisitListGithubInstallati
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvitesRequestObject struct {
+	Org OrgSlug `json:"org"`
+}
+
+type ListInvitesResponseObject interface {
+	VisitListInvitesResponse(w http.ResponseWriter) error
+}
+
+type ListInvites200JSONResponse []Invite
+
+func (response ListInvites200JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListInvites404ApplicationProblemPlusJSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInviteRequestObject struct {
+	Org  OrgSlug `json:"org"`
+	Body *CreateInviteJSONRequestBody
+}
+
+type CreateInviteResponseObject interface {
+	VisitCreateInviteResponse(w http.ResponseWriter) error
+}
+
+type CreateInvite201JSONResponse Invite
+
+func (response CreateInvite201JSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateInvite400ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvite403ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvite404ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvite409ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateInvite429ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeInviteRequestObject struct {
+	Org      OrgSlug            `json:"org"`
+	InviteId openapi_types.UUID `json:"invite_id"`
+}
+
+type RevokeInviteResponseObject interface {
+	VisitRevokeInviteResponse(w http.ResponseWriter) error
+}
+
+type RevokeInvite204Response struct {
+}
+
+func (response RevokeInvite204Response) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeInvite403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeInvite403ApplicationProblemPlusJSONResponse) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeInvite404ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeInvite404ApplicationProblemPlusJSONResponse) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3019,6 +3422,9 @@ type StrictServerInterface interface {
 	// GithubSetup The GitHub App's setup URL (GitHub redirects here after an install)
 	// (GET /v1/github/setup)
 	GithubSetup(ctx context.Context, request GithubSetupRequestObject) (GithubSetupResponseObject, error)
+	// AcceptInvite Join an org with an invite token
+	// (POST /v1/invites/accept)
+	AcceptInvite(ctx context.Context, request AcceptInviteRequestObject) (AcceptInviteResponseObject, error)
 	// GetMe The signed-in user, their orgs and the CSRF token
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -3046,6 +3452,15 @@ type StrictServerInterface interface {
 	// ListGithubInstallations GitHub accounts connected to the org
 	// (GET /v1/orgs/{org}/github/installations)
 	ListGithubInstallations(ctx context.Context, request ListGithubInstallationsRequestObject) (ListGithubInstallationsResponseObject, error)
+	// ListInvites Open invites (not accepted or revoked), newest first, expired ones included
+	// (GET /v1/orgs/{org}/invites)
+	ListInvites(ctx context.Context, request ListInvitesRequestObject) (ListInvitesResponseObject, error)
+	// CreateInvite Invite an email address with a role
+	// (POST /v1/orgs/{org}/invites)
+	CreateInvite(ctx context.Context, request CreateInviteRequestObject) (CreateInviteResponseObject, error)
+	// RevokeInvite Revoke an open invite
+	// (DELETE /v1/orgs/{org}/invites/{invite_id})
+	RevokeInvite(ctx context.Context, request RevokeInviteRequestObject) (RevokeInviteResponseObject, error)
 	// ListMembers The org's members, longest-standing first
 	// (GET /v1/orgs/{org}/members)
 	ListMembers(ctx context.Context, request ListMembersRequestObject) (ListMembersResponseObject, error)
@@ -3334,6 +3749,37 @@ func (sh *strictHandler) GithubSetup(w http.ResponseWriter, r *http.Request, par
 	}
 }
 
+// AcceptInvite operation middleware
+func (sh *strictHandler) AcceptInvite(w http.ResponseWriter, r *http.Request) {
+	var request AcceptInviteRequestObject
+
+	var body AcceptInviteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcceptInvite(ctx, request.(AcceptInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptInviteResponseObject); ok {
+		if err := validResponse.VisitAcceptInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -3570,6 +4016,92 @@ func (sh *strictHandler) ListGithubInstallations(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListGithubInstallationsResponseObject); ok {
 		if err := validResponse.VisitListGithubInstallationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListInvites operation middleware
+func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request, org OrgSlug) {
+	var request ListInvitesRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListInvites(ctx, request.(ListInvitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListInvites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListInvitesResponseObject); ok {
+		if err := validResponse.VisitListInvitesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateInvite operation middleware
+func (sh *strictHandler) CreateInvite(w http.ResponseWriter, r *http.Request, org OrgSlug) {
+	var request CreateInviteRequestObject
+
+	request.Org = org
+
+	var body CreateInviteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateInvite(ctx, request.(CreateInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateInviteResponseObject); ok {
+		if err := validResponse.VisitCreateInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeInvite operation middleware
+func (sh *strictHandler) RevokeInvite(w http.ResponseWriter, r *http.Request, org OrgSlug, inviteId openapi_types.UUID) {
+	var request RevokeInviteRequestObject
+
+	request.Org = org
+	request.InviteId = inviteId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeInvite(ctx, request.(RevokeInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeInviteResponseObject); ok {
+		if err := validResponse.VisitRevokeInviteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3871,87 +4403,94 @@ func (sh *strictHandler) CancelRun(w http.ResponseWriter, r *http.Request, org O
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"Whcn43EmIpqlQumTbyffTtB+/N8A",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

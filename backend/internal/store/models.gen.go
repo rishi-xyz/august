@@ -1144,6 +1144,20 @@ type GithubInstallation struct {
 	DeletedAt            *time.Time
 }
 
+type Invite struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Email      string
+	Role       MemberRole
+	TokenHash  []byte
+	InvitedBy  *uuid.UUID
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	AcceptedAt *time.Time
+	AcceptedBy *uuid.UUID
+	RevokedAt  *time.Time
+}
+
 type LoginToken struct {
 	TokenHash []byte
 	Email     string

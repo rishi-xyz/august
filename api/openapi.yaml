@@ -31,6 +31,7 @@ paths:
       description: >
         Always answers 202, whether or not an account exists, so the endpoint
         cannot be used to find out who has one. The link expires in 15 minutes.
+        Each address may get 5 links per 15 minutes.
       tags: [auth]
       security: []
       requestBody:
@@ -239,6 +240,84 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/invites:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listInvites
+      summary: Open invites (not accepted or revoked), newest first, expired ones included
+      tags: [orgs]
+      x-august-capability: manage_members
+      responses:
+        "200":
+          description: Invites.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Invite" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createInvite
+      summary: Invite an email address with a role
+      description: >
+        Emails a one-time link, valid for 7 days. Inviting an address that
+        has an open invite replaces it (a resend). Only an owner may invite an
+        owner. An org may send 50 invites a day.
+      tags: [orgs]
+      x-august-capability: manage_members
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInvite" }
+      responses:
+        "201":
+          description: Invited; the email is on its way.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invite" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/orgs/{org}/invites/{invite_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: invite_id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeInvite
+      summary: Revoke an open invite
+      tags: [orgs]
+      x-august-capability: manage_members
+      responses:
+        "204": { description: Revoked; its link no longer works. }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/invites/accept:
+    post:
+      operationId: acceptInvite
+      summary: Join an org with an invite token
+      description: >
+        Called by the dashboard's /invites/accept page with the token from the
+        link's URL fragment. The caller must be signed in with the invited
+        email address. A caller who is already a member keeps their role.
+      tags: [orgs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AcceptInvite" }
+      responses:
+        "200":
+          description: Joined; the org to open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Org" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/github/install:
     parameters:
       - $ref: "#/components/parameters/OrgSlug"
@@ -495,9 +574,9 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     RateLimited:
       description: >
-        Too many requests: every /v1/auth/ operation is limited per client
-        address (30 per 10 minutes), and sign-in links per email address
-        (5 per 15 minutes).
+        Too many requests. Every /v1/auth/ operation is limited per client
+        address (30 per 10 minutes); the operation's description names any
+        other limit.
       headers:
         Retry-After:
           description: Seconds until the limit resets.
@@ -584,6 +663,27 @@ components:
         user: { $ref: "#/components/schemas/User" }
         role: { $ref: "#/components/schemas/MemberRole" }
         joined_at: { type: string, format: date-time }
+    Invite:
+      type: object
+      required: [id, email, role, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/MemberRole" }
+        invited_by: { type: string, format: uuid, description: The inviting user, unless they were deleted. }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    CreateInvite:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        role: { $ref: "#/components/schemas/MemberRole" }
+    AcceptInvite:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 100 }
     UpdateMember:
       type: object
       required: [role]

@@ -120,6 +120,23 @@ func (q *Queries) GetMembershipRole(ctx context.Context, arg GetMembershipRolePa
 	return role, err
 }
 
+const getOrg = `-- name: GetOrg :one
+SELECT id, slug, name, plan, created_at FROM orgs WHERE id = $1
+`
+
+func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
+	row := q.db.QueryRow(ctx, getOrg, id)
+	var i Org
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Plan,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getOrgBySlug = `-- name: GetOrgBySlug :one
 SELECT id, slug, name, plan, created_at FROM orgs WHERE slug = $1
 `

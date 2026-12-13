@@ -32,7 +32,7 @@ export interface paths {
     put?: never;
     /**
      * Email a one-time sign-in link
-     * @description Always answers 202, whether or not an account exists, so the endpoint cannot be used to find out who has one. The link expires in 15 minutes.
+     * @description Always answers 202, whether or not an account exists, so the endpoint cannot be used to find out who has one. The link expires in 15 minutes. Each address may get 5 links per 15 minutes.
      */
     post: operations["requestMagicLink"];
     delete?: never;
@@ -247,6 +247,71 @@ export interface paths {
      * @description Only an owner may make someone an owner or change an owner's role. An org always keeps at least one owner.
      */
     patch: operations["updateMember"];
+    trace?: never;
+  };
+  "/v1/orgs/{org}/invites": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /** Open invites (not accepted or revoked), newest first, expired ones included */
+    get: operations["listInvites"];
+    put?: never;
+    /**
+     * Invite an email address with a role
+     * @description Emails a one-time link, valid for 7 days. Inviting an address that has an open invite replaces it (a resend). Only an owner may invite an owner. An org may send 50 invites a day.
+     */
+    post: operations["createInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/invites/{invite_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        invite_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke an open invite */
+    delete: operations["revokeInvite"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/invites/accept": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Join an org with an invite token
+     * @description Called by the dashboard's /invites/accept page with the token from the link's URL fragment. The caller must be signed in with the invited email address. A caller who is already a member keeps their role.
+     */
+    post: operations["acceptInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/v1/orgs/{org}/github/install": {
@@ -598,6 +663,30 @@ export interface components {
       /** Format: date-time */
       joined_at: string;
     };
+    Invite: {
+      /** Format: uuid */
+      id: string;
+      /** Format: email */
+      email: string;
+      role: components["schemas"]["MemberRole"];
+      /**
+       * Format: uuid
+       * @description The inviting user
+       */
+      invited_by?: string;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      expires_at: string;
+    };
+    CreateInvite: {
+      /** Format: email */
+      email: string;
+      role: components["schemas"]["MemberRole"];
+    };
+    AcceptInvite: {
+      token: string;
+    };
     UpdateMember: {
       role: components["schemas"]["MemberRole"];
     };
@@ -761,7 +850,7 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"];
       };
     };
-    /** @description Too many requests: every /v1/auth/ operation is limited per client address (30 per 10 minutes), and sign-in links per email address (5 per 15 minutes). */
+    /** @description Too many requests. Every /v1/auth/ operation is limited per client address (30 per 10 minutes); the operation's description names any other limit. */
     RateLimited: {
       headers: {
         /** @description Seconds until the limit resets. */
@@ -1151,6 +1240,113 @@ export interface operations {
       403: components["responses"]["Problem"];
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
+    };
+  };
+  listInvites: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Invites. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Invite"][];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  createInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateInvite"];
+      };
+    };
+    responses: {
+      /** @description Invited; the email is on its way. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Invite"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  revokeInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        invite_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Revoked; its link no longer works. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+    };
+  };
+  acceptInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AcceptInvite"];
+      };
+    };
+    responses: {
+      /** @description Joined; the org to open. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Org"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
     };
   };
   startGithubInstall: {

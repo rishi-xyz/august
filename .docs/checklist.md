@@ -44,7 +44,7 @@
 - [x] 2.7 Artifact storage (S3; SeaweedFS locally) with signed URLs
 - [x] 2.8 GitHub Check Runs + PR summary comment (also: re-run from GitHub's "Re-run" buttons)
 - [x] 2.9 Auth hardening: per-IP rate limits on `/v1/auth/*` (client IP from a trusted proxy), send sign-in email from a River job, periodic cleanup of expired sessions, login tokens and old webhook deliveries, periodic `github.sync` reconcile of every installation
-- [ ] 2.10 Invites API: create (emailed link, role ≤ inviter's), list, revoke, accept on sign-in; `invites` table
+- [x] 2.10 Invites API: create (emailed link, role ≤ inviter's), list, revoke, accept on sign-in; `invites` table
 - [ ] 2.11 Retention: a daily job prunes runs and artifacts by plan (Free 7 days, Team 90) and deletes their objects; drops uploads never completed after a day
 
 ## Phase 3: Sandbox and runner

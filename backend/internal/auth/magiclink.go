@@ -14,6 +14,7 @@ import (
 	augmail "github.com/august-dev/august/backend/internal/mail"
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/store"
+	"github.com/august-dev/august/backend/internal/token"
 )
 
 // maxEmailLen is the longest address SMTP allows (RFC 5321).
@@ -34,7 +35,7 @@ If you did not ask to sign in, you can ignore this email.
 // created on first sign-in instead. Over the per-address limit the error
 // wraps ErrRateLimited and a *ratelimit.LimitError.
 func (s *Service) RequestMagicLink(ctx context.Context, email string) error {
-	email, err := normalizeEmail(email)
+	email, err := NormalizeEmail(email)
 	if err != nil {
 		return err
 	}
@@ -58,7 +59,7 @@ func (s *Service) SendMagicLink(ctx context.Context, email string) error {
 		return errors.New("auth: no mailer configured")
 	}
 	return s.store.WithTx(ctx, func(tx *store.Tx) error {
-		token, hash := newToken()
+		raw, hash := token.New()
 		err := tx.CreateLoginToken(ctx, store.CreateLoginTokenParams{
 			TokenHash: hash, Email: email, TtlSeconds: LoginTokenTTL.Seconds(),
 		})
@@ -67,7 +68,7 @@ func (s *Service) SendMagicLink(ctx context.Context, email string) error {
 		}
 		// The token travels in the URL fragment, which browsers never send to a
 		// server, so it stays out of access logs and Referer headers.
-		link := s.DashboardURL("/auth/verify") + "#token=" + token
+		link := s.DashboardURL("/auth/verify") + "#token=" + raw
 		err = s.mailer.Send(ctx, augmail.Message{To: email, Subject: "Your August sign-in link", Text: fmt.Sprintf(magicLinkText, link)})
 		if err != nil {
 			return fmt.Errorf("send sign-in email: %w", err)
@@ -89,11 +90,11 @@ func (w *MagicLinkWorker) Work(ctx context.Context, job *river.Job[jobs.SendMagi
 
 // VerifyMagicLink consumes a magic-link token (single use) and starts a
 // session for its email, creating the user on first sign-in.
-func (s *Service) VerifyMagicLink(ctx context.Context, token string, c Client) (*http.Cookie, error) {
-	if token == "" {
+func (s *Service) VerifyMagicLink(ctx context.Context, raw string, c Client) (*http.Cookie, error) {
+	if raw == "" {
 		return nil, ErrUnauthenticated
 	}
-	email, err := s.store.ConsumeLoginToken(ctx, hashToken(token))
+	email, err := s.store.ConsumeLoginToken(ctx, token.Hash(raw))
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrUnauthenticated // unknown, used or expired: one answer for all
 	}
@@ -107,9 +108,9 @@ func (s *Service) VerifyMagicLink(ctx context.Context, token string, c Client) (
 	return s.startSession(ctx, user.ID, c)
 }
 
-// normalizeEmail accepts a bare address ("a@b.c", no display name) of at most
+// NormalizeEmail accepts a bare address ("a@b.c", no display name) of at most
 // maxEmailLen bytes, trimmed of surrounding space.
-func normalizeEmail(email string) (string, error) {
+func NormalizeEmail(email string) (string, error) {
 	email = strings.TrimSpace(email)
 	addr, err := mail.ParseAddress(email)
 	if err != nil || addr.Name != "" || addr.Address != email || len(email) > maxEmailLen {

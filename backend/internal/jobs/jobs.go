@@ -87,6 +87,19 @@ func (SendMagicLink) Kind() string { return "auth.magic_link" }
 // late only confuses.
 func (SendMagicLink) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 5} }
 
+// SendInvite creates an invite's token and emails the link. As with
+// SendMagicLink, the worker creates the token so it never sits in the job table.
+type SendInvite struct {
+	OrgID    uuid.UUID `json:"org_id"`
+	InviteID uuid.UUID `json:"invite_id"`
+}
+
+// Kind names the job.
+func (SendInvite) Kind() string { return "org.invite_email" }
+
+// InsertOpts bounds retries.
+func (SendInvite) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 10} }
+
 // Enqueuer inserts jobs inside a transaction, so a job exists exactly when
 // the rows it acts on were committed.
 type Enqueuer interface {

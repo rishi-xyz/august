@@ -35,7 +35,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET /v1/me` | Current user + orgs + CSRF token | any |
 | `POST /v1/orgs` · `GET/PATCH /v1/orgs/{org}` | Create (caller becomes owner) / read / rename an org | any / view / owner |
 | `GET /v1/orgs/{org}/members` · `PATCH/DELETE …/members/{user}` | Members and roles (members join through invites) | view / admin |
-| `POST /v1/orgs/{org}/invites` · `POST /v1/invites/{token}/accept` | Invites | admin |
+| `GET/POST /v1/orgs/{org}/invites` · `DELETE …/invites/{id}` · `POST /v1/invites/accept` (token in the body, built in 2.10) | Invites ([rules](../04-frontend/auth-and-rbac.md#invites)) | admin / signed in as the invited address |
 | `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo_id}` | List connected repos; turn runs on or off | viewer / admin |
 | `POST …/repos/{repo}/detect` | Detect stack + AI-proposed `august.yml` | admin |
 | `GET/PUT/DELETE …/repos/{repo}/secrets/{name}` | Secrets (values write-only) | admin |

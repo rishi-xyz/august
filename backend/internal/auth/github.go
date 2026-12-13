@@ -119,7 +119,7 @@ func (s *Service) githubProfile(ctx context.Context, token string) (profile, err
 	}
 	for _, e := range emails {
 		if e.Primary && e.Verified {
-			if p.Email, _ = normalizeEmail(e.Email); p.Email != "" {
+			if p.Email, _ = NormalizeEmail(e.Email); p.Email != "" {
 				break
 			}
 		}

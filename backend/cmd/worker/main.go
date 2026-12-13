@@ -1,7 +1,7 @@
 // Command worker runs August's background jobs (River, ADR-0004) until
 // stopped: orchestrating runs, timing out stuck ones, syncing GitHub
-// repositories, reporting runs to GitHub, sending sign-in email and
-// housekeeping (.docs/03-architecture/control-plane.md#worker).
+// repositories, reporting runs to GitHub, sending sign-in and invite email,
+// and housekeeping (.docs/03-architecture/control-plane.md#worker).
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"github.com/august-dev/august/backend/internal/app"
 	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/githubapp"
+	"github.com/august-dev/august/backend/internal/invite"
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/mail"
 	"github.com/august-dev/august/backend/internal/maintenance"
@@ -38,6 +39,7 @@ func work(ctx context.Context, d app.Deps) error {
 		Store: d.Store, Log: d.Log, Jobs: inserter, GitHub: d.Config.GitHub, DashboardURL: d.Config.PublicURL,
 	})
 	signIn := auth.New(auth.Options{Store: d.Store, Mailer: mailer, Log: d.Log, PublicURL: d.Config.PublicURL})
+	invites := invite.New(invite.Options{Store: d.Store, Mailer: mailer, Log: d.Log, PublicURL: d.Config.PublicURL})
 
 	workers := river.NewWorkers()
 	// Sandbox providers arrive in checklist 3.1; until then runs stay
@@ -48,6 +50,7 @@ func work(ctx context.Context, d app.Deps) error {
 	river.AddWorker(workers, &githubapp.SyncAllWorker{Service: gh})
 	river.AddWorker(workers, &githubapp.ReportWorker{Service: gh})
 	river.AddWorker(workers, &auth.MagicLinkWorker{Service: signIn})
+	river.AddWorker(workers, &invite.EmailWorker{Service: invites})
 	river.AddWorker(workers, &maintenance.CleanupWorker{Store: d.Store, Log: d.Log})
 
 	periodic := slices.Concat(orchestrator.PeriodicJobs(), githubapp.PeriodicJobs(), maintenance.PeriodicJobs())

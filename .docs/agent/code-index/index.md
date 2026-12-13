@@ -21,8 +21,8 @@
 ### `github.com/august-dev/august/backend/cmd/worker`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `backend/cmd/worker/main.go:23` | entrypoint |
-| `work` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | work runs the job workers until ctx is canceled. | `backend/cmd/worker/main.go:28` | worker.main |
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/worker/main.go:24` | entrypoint |
+| `work` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | work runs the job workers until ctx is canceled. | `backend/cmd/worker/main.go:29` | worker.main |
 
 ### `github.com/august-dev/august/backend/internal/api`
 | Name | Signature | Description | Defined in | Used by |
@@ -63,8 +63,14 @@
 | `clientOf` | `(r *net/http.Request) github.com/august-dev/august/backend/internal/auth.Client` | clientOf describes the caller for session records, with the client IP httpx resolved behind trusted proxies. | `backend/internal/api/guard.go:176` | api.guard.middleware |
 | `withClient` | `(ctx context.Context, c github.com/august-dev/august/backend/internal/auth.Client) context.Context` | _(no doc comment)_ | `backend/internal/api/guard.go:183` | api.guard.middleware |
 | `clientFrom` | `(ctx context.Context) github.com/august-dev/august/backend/internal/auth.Client` | clientFrom returns the caller set by the guard. | `backend/internal/api/guard.go:188` | api.Server.GithubLoginCallback, api.Server.VerifyMagicLink |
-| `access` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, error)` | access returns the caller's membership of the request's org. | `backend/internal/api/guard.go:195` | api.Server.CancelRun, api.Server.DownloadArtifact, api.Server.GetOrg, api.Server.GetRun, +9 more |
-| `identity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/auth.Identity, error)` | identity returns the signed-in caller. | `backend/internal/api/guard.go:205` | api.Server.CreateOrg, api.Server.GetMe, api.Server.GithubInstallCallback, api.Server.GithubSetup, +4 more |
+| `access` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, error)` | access returns the caller's membership of the request's org. | `backend/internal/api/guard.go:195` | api.Server.CancelRun, api.Server.DownloadArtifact, api.Server.GetOrg, api.Server.GetRun, +11 more |
+| `identity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/auth.Identity, error)` | identity returns the signed-in caller. | `backend/internal/api/guard.go:205` | api.Server.AcceptInvite, api.Server.CreateOrg, api.Server.GetMe, api.Server.GithubInstallCallback, +5 more |
+| `Server.ListInvites` | `(ctx context.Context, _ ListInvitesRequestObject) (ListInvitesResponseObject, error)` | ListInvites lists the org's open invites. | `backend/internal/api/invites.go:16` | exported API / interface |
+| `Server.CreateInvite` | `(ctx context.Context, req CreateInviteRequestObject) (CreateInviteResponseObject, error)` | CreateInvite invites an email address and queues the email. | `backend/internal/api/invites.go:33` | exported API / interface |
+| `Server.RevokeInvite` | `(ctx context.Context, req RevokeInviteRequestObject) (RevokeInviteResponseObject, error)` | RevokeInvite closes an open invite. | `backend/internal/api/invites.go:46` | exported API / interface |
+| `Server.AcceptInvite` | `(ctx context.Context, req AcceptInviteRequestObject) (AcceptInviteResponseObject, error)` | AcceptInvite joins the signed-in user to the invite's org. | `backend/internal/api/invites.go:58` | exported API / interface |
+| `inviteProblem` | `(err error) error` | inviteProblem maps invite errors to problems; others pass through. | `backend/internal/api/invites.go:71` | api.Server.AcceptInvite, api.Server.CreateInvite, api.Server.RevokeInvite |
+| `toInvite` | `(i github.com/august-dev/august/backend/internal/store.Invite) Invite` | _(no doc comment)_ | `backend/internal/api/invites.go:87` | api.Server.CreateInvite, api.Server.ListInvites |
 | `Server.GetMe` | `(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error)` | GetMe returns the signed-in user, their orgs with roles, and the CSRF token. | `backend/internal/api/me.go:12` | exported API / interface |
 | `Server.ListMySessions` | `(ctx context.Context, _ ListMySessionsRequestObject) (ListMySessionsResponseObject, error)` | ListMySessions lists the signed-in user's active sessions. | `backend/internal/api/me.go:29` | exported API / interface |
 | `Server.RevokeMySession` | `(ctx context.Context, req RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)` | RevokeMySession signs one of the user's sessions out (204 even if it was already gone). | `backend/internal/api/me.go:49` | exported API / interface |
@@ -75,22 +81,22 @@
 | `Server.ListMembers` | `(ctx context.Context, _ ListMembersRequestObject) (ListMembersResponseObject, error)` | ListMembers lists the org's members. | `backend/internal/api/orgs.go:51` | exported API / interface |
 | `Server.UpdateMember` | `(ctx context.Context, req UpdateMemberRequestObject) (UpdateMemberResponseObject, error)` | UpdateMember changes a member's role. | `backend/internal/api/orgs.go:68` | exported API / interface |
 | `Server.RemoveMember` | `(ctx context.Context, req RemoveMemberRequestObject) (RemoveMemberResponseObject, error)` | RemoveMember takes a member out of the org. | `backend/internal/api/orgs.go:84` | exported API / interface |
-| `accessAndIdentity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, github.com/google/uuid.UUID, error)` | accessAndIdentity returns the caller's org access and user ID. | `backend/internal/api/orgs.go:96` | api.Server.RemoveMember, api.Server.StartGithubInstall, api.Server.UpdateMember |
+| `accessAndIdentity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, github.com/google/uuid.UUID, error)` | accessAndIdentity returns the caller's org access and user ID. | `backend/internal/api/orgs.go:96` | api.Server.CreateInvite, api.Server.RemoveMember, api.Server.StartGithubInstall, api.Server.UpdateMember |
 | `orgProblem` | `(err error) error` | orgProblem maps org errors to problem responses. | `backend/internal/api/orgs.go:106` | api.Server.CreateOrg, api.Server.RemoveMember, api.Server.UpdateMember, api.Server.UpdateOrg |
-| `toOrg` | `(o github.com/august-dev/august/backend/internal/store.Org, role github.com/august-dev/august/backend/internal/store.MemberRole) Org` | toOrg maps an org and the caller's role to the API shape. | `backend/internal/api/orgs.go:121` | api.Server.CreateOrg, api.Server.GetMe, api.Server.GetOrg, api.Server.UpdateOrg |
+| `toOrg` | `(o github.com/august-dev/august/backend/internal/store.Org, role github.com/august-dev/august/backend/internal/store.MemberRole) Org` | toOrg maps an org and the caller's role to the API shape. | `backend/internal/api/orgs.go:121` | api.Server.AcceptInvite, api.Server.CreateOrg, api.Server.GetMe, api.Server.GetOrg, +1 more |
 | `Server.ListRuns` | `(ctx context.Context, req ListRunsRequestObject) (ListRunsResponseObject, error)` | ListRuns lists the org's runs, newest first. | `backend/internal/api/runs.go:20` | exported API / interface |
 | `Server.GetRun` | `(ctx context.Context, req GetRunRequestObject) (GetRunResponseObject, error)` | GetRun returns one run. | `backend/internal/api/runs.go:46` | exported API / interface |
 | `Server.CancelRun` | `(ctx context.Context, req CancelRunRequestObject) (CancelRunResponseObject, error)` | CancelRun cancels a run that is queued, booting or testing. | `backend/internal/api/runs.go:62` | exported API / interface |
 | `Server.StartRun` | `(ctx context.Context, req StartRunRequestObject) (StartRunResponseObject, error)` | StartRun queues a manual run on a branch's latest commit. | `backend/internal/api/runs.go:87` | exported API / interface |
 | `toRun` | `(r github.com/august-dev/august/backend/internal/store.Run, repoFullName string) Run` | toRun maps a run to the API shape. | `backend/internal/api/runs.go:113` | api.Server.CancelRun, api.Server.GetRun, api.Server.ListRuns, api.Server.StartRun |
-| `New` | `(o Options) (net/http.Handler, error)` | New builds the services and returns the handler for the whole API. | `backend/internal/api/server.go:52` | api.serve |
-| `newHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | newHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:85` | api.New |
-| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:121` | exported API / interface |
-| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:125` | api.Server.CancelRun, api.Server.DownloadArtifact, api.Server.GetRun, api.Server.GithubInstallCallback, +12 more |
-| `tooManyRequests` | `(err error, detail string) error` | tooManyRequests answers 429 with Retry-After from a rate-limit error. | `backend/internal/api/server.go:128` | api.Server.RequestMagicLink, api.guard.limitAuth |
-| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:134` | api.serve |
-| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:140` | api.InternalError, api.Server.githubWebhook, api.newHandler |
-| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:155` | exported API / interface |
+| `New` | `(o Options) (net/http.Handler, error)` | New builds the services and returns the handler for the whole API. | `backend/internal/api/server.go:53` | api.serve |
+| `newHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | newHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:88` | api.New |
+| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:124` | exported API / interface |
+| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:128` | api.Server.CancelRun, api.Server.DownloadArtifact, api.Server.GetRun, api.Server.GithubInstallCallback, +13 more |
+| `tooManyRequests` | `(err error, detail string) error` | tooManyRequests answers 429 with Retry-After from a rate-limit error. | `backend/internal/api/server.go:131` | api.Server.RequestMagicLink, api.guard.limitAuth, api.inviteProblem |
+| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:137` | api.serve |
+| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:143` | api.InternalError, api.Server.githubWebhook, api.newHandler |
+| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:158` | exported API / interface |
 
 ### `github.com/august-dev/august/backend/internal/app`
 | Name | Signature | Description | Defined in | Used by |
@@ -115,18 +121,16 @@
 |---|---|---|---|---|
 | `New` | `(o Options) *Service` | New returns a Service. | `backend/internal/auth/auth.go:90` | api.New, worker.work |
 | `Identity.CSRFToken` | `() string` | CSRFToken is the value the caller must send in CSRFHeader. | `backend/internal/auth/auth.go:120` | api.Server.GetMe, auth.ValidCSRF |
-| `Service.Authenticate` | `(ctx context.Context, token string) (Identity, error)` | Authenticate resolves a session cookie value to its user and renews the session's expiry if it has not been renewed for an hour. | `backend/internal/auth/auth.go:124` | api.guard.middleware |
+| `Service.Authenticate` | `(ctx context.Context, raw string) (Identity, error)` | Authenticate resolves a session cookie value to its user and renews the session's expiry if it has not been renewed for an hour. | `backend/internal/auth/auth.go:124` | api.guard.middleware |
 | `Service.Logout` | `(ctx context.Context, id Identity) error` | Logout ends the caller's session. | `backend/internal/auth/auth.go:145` | api.Server.Logout |
 | `Service.RevokeSession` | `(ctx context.Context, userID github.com/google/uuid.UUID, sessionID github.com/google/uuid.UUID) error` | RevokeSession deletes one of user's sessions. | `backend/internal/auth/auth.go:151` | api.Server.RevokeMySession, auth.Service.Logout |
 | `Service.startSession` | `(ctx context.Context, userID github.com/google/uuid.UUID, c Client) (*net/http.Cookie, error)` | startSession creates a session for user and returns its cookie. | `backend/internal/auth/auth.go:159` | auth.Service.FinishGitHub, auth.Service.VerifyMagicLink |
 | `ClearSessionCookie` | `() *net/http.Cookie` | ClearSessionCookie returns a cookie that deletes the session cookie. | `backend/internal/auth/auth.go:171` | api.Server.Logout |
-| `newToken` | `() (string, []byte)` | newToken returns a random 256-bit token (base64url) and its hash. | `backend/internal/auth/auth.go:174` | auth.Service.SendMagicLink, auth.Service.startSession |
-| `hashToken` | `(token string) []byte` | hashToken is the form in which tokens are stored and looked up. | `backend/internal/auth/auth.go:182` | auth.Service.Authenticate, auth.Service.VerifyMagicLink, auth.newToken |
-| `CSRFToken` | `(sessionToken string) string` | CSRFToken derives the CSRF token from a session token, so it needs no storage and is useless without the session it belongs to. | `backend/internal/auth/auth.go:189` | auth.Identity.CSRFToken |
-| `ValidCSRF` | `(id Identity, header string) bool` | ValidCSRF reports, in constant time, whether header is the CSRF token for id. | `backend/internal/auth/auth.go:196` | api.guard.middleware |
-| `truncate` | `(s string, n int) string` | truncate cuts s to at most n bytes. | `backend/internal/auth/auth.go:201` | auth.Service.startSession |
-| `WithIdentity` | `(ctx context.Context, id Identity) context.Context` | WithIdentity returns ctx carrying id. | `backend/internal/auth/auth.go:212` | api.guard.middleware |
-| `IdentityFrom` | `(ctx context.Context) (Identity, bool)` | IdentityFrom returns the caller set by WithIdentity. | `backend/internal/auth/auth.go:217` | api.identity |
+| `CSRFToken` | `(sessionToken string) string` | CSRFToken derives the CSRF token from a session token, so it needs no storage and is useless without the session it belongs to. | `backend/internal/auth/auth.go:175` | auth.Identity.CSRFToken |
+| `ValidCSRF` | `(id Identity, header string) bool` | ValidCSRF reports, in constant time, whether header is the CSRF token for id. | `backend/internal/auth/auth.go:182` | api.guard.middleware |
+| `truncate` | `(s string, n int) string` | truncate cuts s to at most n bytes. | `backend/internal/auth/auth.go:187` | auth.Service.startSession |
+| `WithIdentity` | `(ctx context.Context, id Identity) context.Context` | WithIdentity returns ctx carrying id. | `backend/internal/auth/auth.go:198` | api.guard.middleware |
+| `IdentityFrom` | `(ctx context.Context) (Identity, bool)` | IdentityFrom returns the caller set by WithIdentity. | `backend/internal/auth/auth.go:203` | api.identity |
 | `Service.GitHubEnabled` | `() bool` | GitHubEnabled reports whether GitHub sign-in is configured. | `backend/internal/auth/github.go:35` | exported API / interface |
 | `Service.StartGitHub` | `(returnTo string) (string, *net/http.Cookie, error)` | StartGitHub returns GitHub's authorize URL and the state cookie to set. returnTo is where the dashboard lands after sign-in; anything but a local path becomes "/", so the redirect cannot be pointed at another site. | `backend/internal/auth/github.go:40` | api.Server.StartGithubLogin |
 | `Service.FinishGitHub` | `(ctx context.Context, code string, state string, stateCookie string, c Client) (*net/http.Cookie, string, error)` | FinishGitHub completes the callback: it checks state against the cookie, exchanges the code (with the PKCE verifier), reads the user's verified primary email and starts a session. | `backend/internal/auth/github.go:55` | api.Server.GithubLoginCallback |
@@ -137,11 +141,11 @@
 | `Service.LoginErrorURL` | `() string` | LoginErrorURL is where a failed GitHub sign-in lands. | `backend/internal/auth/github.go:142` | api.Server.GithubLoginCallback |
 | `Service.DashboardURL` | `(path string) string` | DashboardURL returns the absolute dashboard URL for a local path (which may carry a query), e.g. one returned by FinishGitHub. | `backend/internal/auth/github.go:147` | api.New, api.Server.GithubInstallCallback, api.Server.GithubLoginCallback, api.Server.GithubSetup, +3 more |
 | `SafeReturnTo` | `(p string) string` | SafeReturnTo keeps a same-site path ("/acme/runs?x=1") and turns anything else, including "//evil.com" and "/\evil.com", into "/". | `backend/internal/auth/github.go:153` | auth.Service.FinishGitHub, auth.Service.StartGitHub |
-| `Service.RequestMagicLink` | `(ctx context.Context, email string) error` | RequestMagicLink queues a one-time sign-in link for email (MagicLinkWorker sends it). | `backend/internal/auth/magiclink.go:36` | api.Server.RequestMagicLink |
-| `Service.SendMagicLink` | `(ctx context.Context, email string) error` | SendMagicLink creates a sign-in token for email and emails its link. | `backend/internal/auth/magiclink.go:56` | auth.MagicLinkWorker.Work |
-| `MagicLinkWorker.Work` | `(ctx context.Context, job *github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.SendMagicLink]) error` | Work sends one sign-in email. | `backend/internal/auth/magiclink.go:86` | exported API / interface |
-| `Service.VerifyMagicLink` | `(ctx context.Context, token string, c Client) (*net/http.Cookie, error)` | VerifyMagicLink consumes a magic-link token (single use) and starts a session for its email, creating the user on first sign-in. | `backend/internal/auth/magiclink.go:92` | api.Server.VerifyMagicLink |
-| `normalizeEmail` | `(email string) (string, error)` | normalizeEmail accepts a bare address ("a@b.c", no display name) of at most maxEmailLen bytes, trimmed of surrounding space. | `backend/internal/auth/magiclink.go:112` | auth.Service.RequestMagicLink, auth.Service.githubProfile |
+| `Service.RequestMagicLink` | `(ctx context.Context, email string) error` | RequestMagicLink queues a one-time sign-in link for email (MagicLinkWorker sends it). | `backend/internal/auth/magiclink.go:37` | api.Server.RequestMagicLink |
+| `Service.SendMagicLink` | `(ctx context.Context, email string) error` | SendMagicLink creates a sign-in token for email and emails its link. | `backend/internal/auth/magiclink.go:57` | auth.MagicLinkWorker.Work |
+| `MagicLinkWorker.Work` | `(ctx context.Context, job *github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.SendMagicLink]) error` | Work sends one sign-in email. | `backend/internal/auth/magiclink.go:87` | exported API / interface |
+| `Service.VerifyMagicLink` | `(ctx context.Context, raw string, c Client) (*net/http.Cookie, error)` | VerifyMagicLink consumes a magic-link token (single use) and starts a session for its email, creating the user on first sign-in. | `backend/internal/auth/magiclink.go:93` | api.Server.VerifyMagicLink |
+| `NormalizeEmail` | `(email string) (string, error)` | NormalizeEmail accepts a bare address ("a@b.c", no display name) of at most maxEmailLen bytes, trimmed of surrounding space. | `backend/internal/auth/magiclink.go:113` | auth.Service.RequestMagicLink, auth.Service.githubProfile, invite.Service.Create |
 
 ### `github.com/august-dev/august/backend/internal/blob`
 | Name | Signature | Description | Defined in | Used by |
@@ -264,6 +268,17 @@
 | `NewServer` | `(addr string, h net/http.Handler) *net/http.Server` | NewServer returns an http.Server with conservative timeouts so slow or malicious clients cannot hold connections open indefinitely. | `backend/internal/httpx/server.go:20` | api.serve, app.Run |
 | `Serve` | `(ctx context.Context, srv *net/http.Server, ln net.Listener, log *log/slog.Logger) error` | Serve runs srv on ln until ctx is canceled, then shuts it down gracefully. | `backend/internal/httpx/server.go:33` | api.serve, app.Run |
 
+### `github.com/august-dev/august/backend/internal/invite`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(o Options) *Service` | New returns a Service. | `backend/internal/invite/invite.go:68` | api.New, worker.work |
+| `Service.Create` | `(ctx context.Context, a github.com/august-dev/august/backend/internal/rbac.Access, inviter github.com/google/uuid.UUID, email string, role github.com/august-dev/august/backend/internal/store.MemberRole) (github.com/august-dev/august/backend/internal/store.Invite, error)` | Create invites email to a's org with role, replacing the address's open invite, and queues the email. | `backend/internal/invite/invite.go:79` | api.Server.CreateInvite |
+| `Service.List` | `(ctx context.Context, orgID github.com/google/uuid.UUID) ([]github.com/august-dev/august/backend/internal/store.Invite, error)` | List returns the org's open invites, newest first. | `backend/internal/invite/invite.go:117` | api.Server.ListInvites |
+| `Service.Revoke` | `(ctx context.Context, a github.com/august-dev/august/backend/internal/rbac.Access, id github.com/google/uuid.UUID) error` | Revoke closes an open invite. | `backend/internal/invite/invite.go:122` | api.Server.RevokeInvite |
+| `Service.Accept` | `(ctx context.Context, user github.com/august-dev/august/backend/internal/store.User, raw string) (github.com/august-dev/august/backend/internal/rbac.Access, error)` | Accept adds user to the invite's org with its role, and returns the org and the user's role in it. | `backend/internal/invite/invite.go:142` | api.Server.AcceptInvite |
+| `Service.SendEmail` | `(ctx context.Context, orgID github.com/google/uuid.UUID, id github.com/google/uuid.UUID) error` | SendEmail creates the invite's token and emails its link. | `backend/internal/invite/invite.go:184` | invite.EmailWorker.Work |
+| `EmailWorker.Work` | `(ctx context.Context, job *github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.SendInvite]) error` | Work sends one invite email. | `backend/internal/invite/invite.go:221` | exported API / interface |
+
 ### `github.com/august-dev/august/backend/internal/jobs`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
@@ -276,11 +291,13 @@
 | `ReportRun.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:75` | exported API / interface |
 | `SendMagicLink.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:84` | exported API / interface |
 | `SendMagicLink.InsertOpts` | `() github.com/riverqueue/river.InsertOpts` | InsertOpts gives up after a few attempts: a link that arrives an hour late only confuses. | `backend/internal/jobs/jobs.go:88` | exported API / interface |
-| `NewInserter` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger) (*Client, error)` | NewInserter returns a client that only inserts jobs (the API process). | `backend/internal/jobs/jobs.go:103` | api.New, worker.work |
-| `NewWorker` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, workers *github.com/riverqueue/river.Workers, periodic []*github.com/riverqueue/river.PeriodicJob) (*Client, error)` | NewWorker returns a client that also works jobs (the worker process). | `backend/internal/jobs/jobs.go:111` | worker.work |
-| `newClient` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, cfg *github.com/riverqueue/river.Config) (*Client, error)` | _(no doc comment)_ | `backend/internal/jobs/jobs.go:120` | jobs.NewInserter, jobs.NewWorker |
-| `Client.Enqueue` | `(ctx context.Context, tx *github.com/august-dev/august/backend/internal/store.Tx, args github.com/riverqueue/river.JobArgs) error` | Enqueue inserts a job in tx. | `backend/internal/jobs/jobs.go:129` | exported API / interface |
-| `Client.Run` | `(ctx context.Context) error` | Run works jobs until ctx is canceled, then stops gracefully. | `backend/internal/jobs/jobs.go:141` | worker.work |
+| `SendInvite.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:98` | exported API / interface |
+| `SendInvite.InsertOpts` | `() github.com/riverqueue/river.InsertOpts` | InsertOpts bounds retries. | `backend/internal/jobs/jobs.go:101` | exported API / interface |
+| `NewInserter` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger) (*Client, error)` | NewInserter returns a client that only inserts jobs (the API process). | `backend/internal/jobs/jobs.go:116` | api.New, worker.work |
+| `NewWorker` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, workers *github.com/riverqueue/river.Workers, periodic []*github.com/riverqueue/river.PeriodicJob) (*Client, error)` | NewWorker returns a client that also works jobs (the worker process). | `backend/internal/jobs/jobs.go:124` | worker.work |
+| `newClient` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, cfg *github.com/riverqueue/river.Config) (*Client, error)` | _(no doc comment)_ | `backend/internal/jobs/jobs.go:133` | jobs.NewInserter, jobs.NewWorker |
+| `Client.Enqueue` | `(ctx context.Context, tx *github.com/august-dev/august/backend/internal/store.Tx, args github.com/riverqueue/river.JobArgs) error` | Enqueue inserts a job in tx. | `backend/internal/jobs/jobs.go:142` | exported API / interface |
+| `Client.Run` | `(ctx context.Context) error` | Run works jobs until ctx is canceled, then stops gracefully. | `backend/internal/jobs/jobs.go:154` | worker.work |
 
 ### `github.com/august-dev/august/backend/internal/mail`
 | Name | Signature | Description | Defined in | Used by |
@@ -294,8 +311,8 @@
 ### `github.com/august-dev/august/backend/internal/maintenance`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `CleanupWorker.Work` | `(ctx context.Context, _ *github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.Cleanup]) error` | Work deletes expired and outdated rows. | `backend/internal/maintenance/maintenance.go:37` | exported API / interface |
-| `PeriodicJobs` | `() []*github.com/riverqueue/river.PeriodicJob` | PeriodicJobs are the housekeeping jobs. | `backend/internal/maintenance/maintenance.go:65` | worker.work |
+| `CleanupWorker.Work` | `(ctx context.Context, _ *github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.Cleanup]) error` | Work deletes expired and outdated rows. | `backend/internal/maintenance/maintenance.go:40` | exported API / interface |
+| `PeriodicJobs` | `() []*github.com/riverqueue/river.PeriodicJob` | PeriodicJobs are the housekeeping jobs. | `backend/internal/maintenance/maintenance.go:69` | worker.work |
 
 ### `github.com/august-dev/august/backend/internal/ops`
 | Name | Signature | Description | Defined in | Used by |
@@ -334,8 +351,8 @@
 | `LimitError.Error` | `() string` | Error describes the limit. | `backend/internal/ratelimit/ratelimit.go:24` | exported API / interface |
 | `LimitError.Is` | `(target error) bool` | Is makes errors.Is(err, ErrLimited) true. | `backend/internal/ratelimit/ratelimit.go:27` | exported API / interface |
 | `RetryAfter` | `(err error) time.Duration` | RetryAfter returns how long a limited caller must wait, or 0 if err is not a limit. | `backend/internal/ratelimit/ratelimit.go:30` | api.tooManyRequests |
-| `New` | `(s *github.com/august-dev/august/backend/internal/store.Store, name string, maxHits int32, window time.Duration) *Limiter` | New returns a Limiter. name prefixes every key, so limiters do not share counts. | `backend/internal/ratelimit/ratelimit.go:47` | api.newGuard, auth.New |
-| `Limiter.Allow` | `(ctx context.Context, key string) error` | Allow counts one hit for key. | `backend/internal/ratelimit/ratelimit.go:53` | api.guard.limitAuth, auth.Service.RequestMagicLink |
+| `New` | `(s *github.com/august-dev/august/backend/internal/store.Store, name string, maxHits int32, window time.Duration) *Limiter` | New returns a Limiter. name prefixes every key, so limiters do not share counts. | `backend/internal/ratelimit/ratelimit.go:47` | api.newGuard, auth.New, invite.New |
+| `Limiter.Allow` | `(ctx context.Context, key string) error` | Allow counts one hit for key. | `backend/internal/ratelimit/ratelimit.go:53` | api.guard.limitAuth, auth.Service.RequestMagicLink, invite.Service.Create |
 | `IPKey` | `(a net/netip.Addr) string` | IPKey is the key for a client address: the address for IPv4, its /64 for IPv6, since one host usually controls a whole /64. | `backend/internal/ratelimit/ratelimit.go:68` | api.guard.limitAuth |
 
 ### `github.com/august-dev/august/backend/internal/rbac`
@@ -344,7 +361,7 @@
 | `All` | `() []Capability` | All lists every capability in declaration order. | `backend/internal/rbac/rbac.go:36` | api.opCapability |
 | `Can` | `(role github.com/august-dev/august/backend/internal/store.MemberRole, c Capability) bool` | Can reports whether role grants c. | `backend/internal/rbac/rbac.go:49` | api.guard.authorize, githubapp.Service.claim, rbac.CanAssign |
 | `Capabilities` | `(role github.com/august-dev/august/backend/internal/store.MemberRole) []Capability` | Capabilities returns what role may do, in declaration order. | `backend/internal/rbac/rbac.go:54` | api.toOrg |
-| `CanAssign` | `(actor github.com/august-dev/august/backend/internal/store.MemberRole, from github.com/august-dev/august/backend/internal/store.MemberRole, to github.com/august-dev/august/backend/internal/store.MemberRole) bool` | CanAssign reports whether actor may change a member from role `from` to role `to` (use the same value for both when removing). | `backend/internal/rbac/rbac.go:61` | org.Service.changeMember |
+| `CanAssign` | `(actor github.com/august-dev/august/backend/internal/store.MemberRole, from github.com/august-dev/august/backend/internal/store.MemberRole, to github.com/august-dev/august/backend/internal/store.MemberRole) bool` | CanAssign reports whether actor may change a member from role `from` to role `to` (use the same value for both when removing). | `backend/internal/rbac/rbac.go:61` | invite.Service.Create, invite.Service.Revoke, org.Service.changeMember |
 | `WithAccess` | `(ctx context.Context, a Access) context.Context` | WithAccess returns ctx carrying a. | `backend/internal/rbac/rbac.go:81` | api.guard.authorize |
 | `AccessFrom` | `(ctx context.Context) (Access, bool)` | AccessFrom returns the Access set by WithAccess. | `backend/internal/rbac/rbac.go:86` | api.access |
 
@@ -359,7 +376,7 @@
 | `Store.Close` | `()` | Close waits for in-flight queries and closes every connection. | `backend/internal/store/store.go:63` | app.Run, testutil.OpenStore |
 | `Store.Ping` | `(ctx context.Context) error` | Ping reports whether the database answers; it backs the readiness check. | `backend/internal/store/store.go:66` | app.Run |
 | `Tx.Pgx` | `() github.com/jackc/pgx/v5.Tx` | Pgx returns the underlying transaction. | `backend/internal/store/store.go:82` | jobs.Client.Enqueue, testutil.WorkJobs |
-| `Store.WithTx` | `(ctx context.Context, fn func(tx *Tx) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:87` | api.Server.CancelRun, artifact.Service.PrepareUploads, auth.Service.RequestMagicLink, auth.Service.SendMagicLink, +12 more |
+| `Store.WithTx` | `(ctx context.Context, fn func(tx *Tx) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:87` | api.Server.CancelRun, artifact.Service.PrepareUploads, auth.Service.RequestMagicLink, auth.Service.SendMagicLink, +16 more |
 | `Store.RiverDriver` | `() github.com/riverqueue/river/riverdriver.Driver[github.com/jackc/pgx/v5.Tx]` | RiverDriver returns the River driver over the store's pool, for the job queue (package jobs). | `backend/internal/store/store.go:97` | jobs.newClient, testutil.WorkJobs |
 | `Migrate` | `(ctx context.Context, url string, log *log/slog.Logger) error` | Migrate applies every pending migration to the database at url: August's own (goose, embedded) and then the job queue's (River's versioned migrator; ADR-0008). | `backend/internal/store/store.go:103` | migrate.run, testutil.startPostgres |
 | `Store.checkSchema` | `(ctx context.Context) error` | checkSchema compares the database's migration version with the latest embedded one. | `backend/internal/store/store.go:130` | store.Open |
@@ -444,6 +461,12 @@
 | `NewS3` | `(t testing.TB) github.com/august-dev/august/backend/internal/config.S3` | NewS3 returns storage settings for a fresh, empty bucket. | `backend/internal/testutil/s3.go:37` | exported API / interface |
 | `startSeaweed` | `(ctx context.Context) (*net/url.URL, error)` | _(no doc comment)_ | `backend/internal/testutil/s3.go:57` | testutil.NewS3 |
 | `NewTelemetry` | `(t testing.TB) *github.com/august-dev/august/backend/internal/telemetry.Telemetry` | NewTelemetry returns providers with no exporter (spans are created, not sent), shut down when the test ends. | `backend/internal/testutil/telemetry.go:11` | exported API / interface |
+
+### `github.com/august-dev/august/backend/internal/token`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `() (string, []byte)` | New returns a random 256-bit token (base64url, 43 characters) and its hash. | `backend/internal/token/token.go:12` | auth.Service.SendMagicLink, auth.Service.startSession, invite.Service.SendEmail |
+| `Hash` | `(t string) []byte` | Hash is the form in which a token is stored and looked up. | `backend/internal/token/token.go:20` | auth.Service.Authenticate, auth.Service.VerifyMagicLink, invite.Service.Accept, token.New |
 
 ### `github.com/august-dev/august/runner/cmd/august`
 | Name | Signature | Description | Defined in | Used by |

@@ -6,7 +6,6 @@ package auth
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -25,6 +24,7 @@ import (
 	"github.com/august-dev/august/backend/internal/mail"
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/store"
+	"github.com/august-dev/august/backend/internal/token"
 )
 
 // Cookie and header names.
@@ -121,11 +121,11 @@ func (id Identity) CSRFToken() string { return CSRFToken(id.token) }
 
 // Authenticate resolves a session cookie value to its user and renews the
 // session's expiry if it has not been renewed for an hour.
-func (s *Service) Authenticate(ctx context.Context, token string) (Identity, error) {
-	if token == "" {
+func (s *Service) Authenticate(ctx context.Context, raw string) (Identity, error) {
+	if raw == "" {
 		return Identity{}, ErrUnauthenticated
 	}
-	row, err := s.store.GetSessionByTokenHash(ctx, hashToken(token))
+	row, err := s.store.GetSessionByTokenHash(ctx, token.Hash(raw))
 	if errors.Is(err, store.ErrNotFound) {
 		return Identity{}, ErrUnauthenticated
 	}
@@ -138,7 +138,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Identity, err
 			return Identity{}, fmt.Errorf("extend session: %w", err)
 		}
 	}
-	return Identity{User: row.User, Session: row.Session, token: token}, nil
+	return Identity{User: row.User, Session: row.Session, token: raw}, nil
 }
 
 // Logout ends the caller's session.
@@ -157,32 +157,18 @@ func (s *Service) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID
 
 // startSession creates a session for user and returns its cookie.
 func (s *Service) startSession(ctx context.Context, userID uuid.UUID, c Client) (*http.Cookie, error) {
-	token, hash := newToken()
+	raw, hash := token.New()
 	_, err := s.store.CreateSession(ctx, store.CreateSessionParams{
 		UserID: userID, TokenHash: hash, Ip: c.IP, UserAgent: truncate(c.UserAgent, 256), TtlSeconds: SessionTTL.Seconds(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
-	return httpx.Cookie(SessionCookie, token, SessionTTL), nil
+	return httpx.Cookie(SessionCookie, raw, SessionTTL), nil
 }
 
 // ClearSessionCookie returns a cookie that deletes the session cookie.
 func ClearSessionCookie() *http.Cookie { return httpx.Cookie(SessionCookie, "", -1) }
-
-// newToken returns a random 256-bit token (base64url) and its hash.
-func newToken() (string, []byte) {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b) // crypto/rand.Read never returns an error
-	t := base64.RawURLEncoding.EncodeToString(b)
-	return t, hashToken(t)
-}
-
-// hashToken is the form in which tokens are stored and looked up.
-func hashToken(token string) []byte {
-	h := sha256.Sum256([]byte(token))
-	return h[:]
-}
 
 // CSRFToken derives the CSRF token from a session token, so it needs no
 // storage and is useless without the session it belongs to.

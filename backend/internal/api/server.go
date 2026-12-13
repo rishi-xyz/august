@@ -22,6 +22,7 @@ import (
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/githubapp"
+	"github.com/august-dev/august/backend/internal/invite"
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/ratelimit"
@@ -61,8 +62,9 @@ func New(o Options) (http.Handler, error) {
 		Store: o.Store, Log: o.Log, Jobs: q, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
 		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"), DashboardURL: o.PublicURL,
 	})
+	inv := invite.New(invite.Options{Store: o.Store, Jobs: q, PublicURL: o.PublicURL, Log: o.Log})
 	return newHandler(&Server{
-		Auth: a, Orgs: org.New(o.Store), GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)), Jobs: q, Store: o.Store, Log: o.Log,
+		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)), Jobs: q, Store: o.Store, Log: o.Log,
 	}, o.PublicURL)
 }
 
@@ -70,6 +72,7 @@ func New(o Options) (http.Handler, error) {
 type Server struct {
 	Auth      *auth.Service
 	Orgs      *org.Service
+	Invites   *invite.Service
 	GitHub    *githubapp.Service
 	Artifacts *artifact.Service
 	Jobs      jobs.Enqueuer

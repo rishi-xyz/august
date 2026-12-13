@@ -21,7 +21,10 @@ const (
 	webhookDeliveryRetention = 7 * 24 * time.Hour
 	// rateLimitRetention outlasts the longest rate-limit window.
 	rateLimitRetention = 24 * time.Hour
-	cleanupEvery       = time.Hour
+	// inviteRetention keeps unaccepted invites a while after expiry, so
+	// admins can see who never joined. Accepted invites are kept.
+	inviteRetention = 30 * 24 * time.Hour
+	cleanupEvery    = time.Hour
 )
 
 // CleanupWorker works jobs.Cleanup.
@@ -48,6 +51,7 @@ func (w *CleanupWorker) Work(ctx context.Context, _ *river.Job[jobs.Cleanup]) er
 		{"expired sign-in tokens", w.Store.DeleteLoginTokensExpiredBefore, now},
 		{"old webhook deliveries", w.Store.DeleteWebhookDeliveriesBefore, now.Add(-webhookDeliveryRetention)},
 		{"old rate-limit windows", w.Store.DeleteRateLimitsBefore, now.Add(-rateLimitRetention)},
+		{"long-expired invites", w.Store.DeleteInvitesExpiredBefore, now.Add(-inviteRetention)},
 	}
 	for _, s := range steps {
 		n, err := s.delete(ctx, s.before)
