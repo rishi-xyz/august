@@ -1,26 +1,21 @@
 package docker
 
 import (
-	"archive/tar"
 	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
-	"io"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 
+	"github.com/august-dev/august/runner/build"
 	"github.com/august-dev/august/runner/sandbox"
+	"github.com/august-dev/august/runner/sandbox/docker/dockertest"
 	"github.com/august-dev/august/runner/sandbox/sandboxtest"
 )
 
@@ -76,7 +71,7 @@ func TestHardening(t *testing.T) {
 // TestEgress needs the internet: it fetches example.com through the proxy.
 func TestEgress(t *testing.T) {
 	t.Parallel()
-	p := newProvider(t, Options{EgressImage: runnerImage(t)})
+	p := newProvider(t, Options{EgressImage: dockertest.RunnerImage(t)})
 	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{Egress: []string{"example.com"}})
 	box := sandboxtest.Sleeper(t, s, "box")
 
@@ -103,17 +98,14 @@ func TestEgress(t *testing.T) {
 	}
 }
 
-// builderImage is the rootless BuildKit image (ADR-0009).
-const builderImage = "moby/buildkit:v0.26.3-rootless"
-
 // TestBuilderProxy checks that a builder gets the build proxy, which exists
 // only while a builder does, and that other containers never get it.
 func TestBuilderProxy(t *testing.T) {
 	t.Parallel()
-	p := newProvider(t, Options{EgressImage: runnerImage(t)})
+	p := newProvider(t, Options{EgressImage: dockertest.RunnerImage(t)})
 	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{Egress: []string{"example.com"}})
 	app := sandboxtest.Sleeper(t, s, "app")
-	b, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "builder", Role: sandbox.RoleBuilder, Image: builderImage, Entrypoint: []string{"sleep"}, Cmd: []string{"3600"}})
+	b, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "builder", Role: sandbox.RoleBuilder, Image: build.Image, Entrypoint: []string{"sleep"}, Cmd: []string{"3600"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,13 +155,13 @@ func TestLoadImage(t *testing.T) {
 	t.Parallel()
 	p := newProvider(t, Options{})
 	ctx := t.Context()
-	for _, img := range []string{sandboxtest.Image, builderImage} {
+	for _, img := range []string{sandboxtest.Image, build.Image} {
 		if err := p.ensureImage(ctx, img); err != nil {
 			t.Fatal(err)
 		}
 	}
 	victim := "august-victim-" + strings.ToLower(rand.Text())[:8] + ":1"
-	if _, err := p.api.ImageTag(ctx, client.ImageTagOptions{Source: builderImage, Target: victim}); err != nil {
+	if _, err := p.api.ImageTag(ctx, client.ImageTagOptions{Source: build.Image, Target: victim}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = p.api.ImageRemove(context.WithoutCancel(ctx), victim, client.ImageRemoveOptions{}) })
@@ -239,60 +231,4 @@ func imageID(t *testing.T, p *Provider, ref string) string {
 		t.Fatal(err)
 	}
 	return img.ID
-}
-
-var runner struct {
-	once sync.Once
-	ref  string
-	err  error
-}
-
-// runnerImage builds deploy/images/runner from a fresh static binary, once
-// per test binary.
-func runnerImage(t *testing.T) string {
-	t.Helper()
-	runner.once.Do(func() { runner.ref, runner.err = buildRunnerImage(t.Context(), t.TempDir()) })
-	if runner.err != nil {
-		t.Fatal(runner.err)
-	}
-	return runner.ref
-}
-
-func buildRunnerImage(ctx context.Context, dir string) (string, error) {
-	build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(dir, "august"), "../../cmd/august")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build august: %w\n%s", err, out)
-	}
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	for name, src := range map[string]string{"Dockerfile": "../../../deploy/images/runner/Dockerfile", "august": filepath.Join(dir, "august")} {
-		b, err := os.ReadFile(src)
-		if err != nil {
-			return "", err
-		}
-		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(b))}); err != nil {
-			return "", err
-		}
-		_, _ = tw.Write(b)
-	}
-	if err := tw.Close(); err != nil {
-		return "", err
-	}
-	api, err := client.New(client.FromEnv)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = api.Close() }()
-	const ref = "august-runner:test"
-	res, err := api.ImageBuild(ctx, &buf, client.ImageBuildOptions{Tags: []string{ref}, Remove: true})
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = res.Body.Close() }()
-	log, _ := io.ReadAll(res.Body)
-	if bytes.Contains(log, []byte(`"errorDetail"`)) {
-		return "", fmt.Errorf("build runner image: %s", log)
-	}
-	return ref, nil
 }

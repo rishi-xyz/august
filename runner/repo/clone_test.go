@@ -1,8 +1,10 @@
 package repo
 
 import (
+	"archive/tar"
 	"encoding/base64"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -98,5 +100,44 @@ func TestTokenStaysSecret(t *testing.T) {
 	cfg, _ := os.ReadFile(filepath.Join(dir, ".git", "config"))
 	if strings.Contains(string(cfg), basic) || strings.Contains(string(cfg), token) {
 		t.Error("the token was written into .git/config")
+	}
+}
+
+func TestTar(t *testing.T) {
+	t.Parallel()
+	url, first := origin(t)
+	dir := filepath.Join(t.TempDir(), "c")
+	if err := Clone(t.Context(), Source{URL: url, SHA: first, AllowFile: true}, dir); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	rc := Tar(root, "ctx", 1000, 1000)
+	defer func() { _ = rc.Close() }()
+	tr := tar.NewReader(rc)
+	got := map[string]*tar.Header{}
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[h.Name] = h
+	}
+	if h := got["ctx/app.txt"]; h == nil || h.Uid != 1000 || h.Size != int64(len("first")) {
+		t.Errorf("app.txt = %+v", h)
+	}
+	if h := got["ctx/link"]; h == nil || h.Typeflag != tar.TypeSymlink || h.Linkname != "/etc/passwd" {
+		t.Errorf("link = %+v, want a symlink entry, not the target's content", h)
+	}
+	for name := range got {
+		if strings.HasPrefix(name, "ctx/.git") {
+			t.Errorf("%s is in the archive", name)
+		}
 	}
 }

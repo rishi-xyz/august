@@ -144,7 +144,10 @@ const (
 
 // DefaultBuildEgress are the image and package registries builds may use.
 var DefaultBuildEgress = []string{
-	"registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com",
+	// Docker Hub serves blobs from CDNs; these are exact hosts, because a
+	// wildcard such as *.r2.cloudflarestorage.com would admit any bucket.
+	"registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "production.cloudfront.docker.com",
+	"docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
 	"ghcr.io", "pkg-containers.githubusercontent.com", "quay.io", "cdn01.quay.io", "cdn02.quay.io", "cdn03.quay.io",
 	"registry.npmjs.org", "registry.yarnpkg.com", "pypi.org", "files.pythonhosted.org",
 	"rubygems.org", "index.rubygems.org", "proxy.golang.org", "sum.golang.org", "storage.googleapis.com",
