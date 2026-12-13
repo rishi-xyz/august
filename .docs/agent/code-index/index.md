@@ -21,8 +21,8 @@
 ### `github.com/august-dev/august/backend/cmd/worker`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `backend/cmd/worker/main.go:24` | entrypoint |
-| `work` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | work runs the job workers until ctx is canceled. | `backend/cmd/worker/main.go:29` | worker.main |
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/worker/main.go:25` | entrypoint |
+| `work` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | work runs the job workers until ctx is canceled. | `backend/cmd/worker/main.go:30` | worker.main |
 
 ### `github.com/august-dev/august/backend/internal/api`
 | Name | Signature | Description | Defined in | Used by |
@@ -150,11 +150,12 @@
 ### `github.com/august-dev/august/backend/internal/blob`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `New` | `(cfg github.com/august-dev/august/backend/internal/config.S3) *Store` | New returns a Store for cfg. | `backend/internal/blob/blob.go:32` | api.New, api.serve |
-| `Store.PresignPut` | `(ctx context.Context, key string, contentType string, size int64, ttl time.Duration) (string, net/http.Header, error)` | PresignPut returns a URL that accepts exactly one PUT of size bytes of contentType at key until ttl passes, and the headers the request must carry. | `backend/internal/blob/blob.go:60` | artifact.Service.PrepareUploads |
-| `Store.PresignGet` | `(ctx context.Context, key string, contentType string, contentDisposition string, ttl time.Duration) (string, error)` | PresignGet returns a URL that downloads key until ttl passes. | `backend/internal/blob/blob.go:79` | artifact.Service.DownloadURL |
-| `Store.Head` | `(ctx context.Context, key string) (Object, error)` | Head reads an object's size and type. | `backend/internal/blob/blob.go:96` | artifact.Service.Complete |
-| `Store.Ping` | `(ctx context.Context) error` | Ping checks that the bucket is reachable with the configured credentials. | `backend/internal/blob/blob.go:108` | api.serve |
+| `New` | `(cfg github.com/august-dev/august/backend/internal/config.S3) *Store` | New returns a Store for cfg. | `backend/internal/blob/blob.go:34` | api.New, api.serve, worker.work |
+| `Store.PresignPut` | `(ctx context.Context, key string, contentType string, size int64, ttl time.Duration) (string, net/http.Header, error)` | PresignPut returns a URL that accepts exactly one PUT of size bytes of contentType at key until ttl passes, and the headers the request must carry. | `backend/internal/blob/blob.go:62` | artifact.Service.PrepareUploads, testutil.PutObject |
+| `Store.PresignGet` | `(ctx context.Context, key string, contentType string, contentDisposition string, ttl time.Duration) (string, error)` | PresignGet returns a URL that downloads key until ttl passes. | `backend/internal/blob/blob.go:81` | artifact.Service.DownloadURL |
+| `Store.Head` | `(ctx context.Context, key string) (Object, error)` | Head reads an object's size and type. | `backend/internal/blob/blob.go:98` | artifact.Service.Complete |
+| `Store.Delete` | `(ctx context.Context, keys []string) error` | Delete removes the objects at keys. | `backend/internal/blob/blob.go:114` | maintenance.RetentionWorker.pruneRuns, maintenance.RetentionWorker.pruneUploads |
+| `Store.Ping` | `(ctx context.Context) error` | Ping checks that the bucket is reachable with the configured credentials. | `backend/internal/blob/blob.go:135` | api.serve |
 
 ### `github.com/august-dev/august/backend/internal/config`
 | Name | Signature | Description | Defined in | Used by |
@@ -288,16 +289,17 @@
 | `SyncInstallation.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:49` | exported API / interface |
 | `SyncAllInstallations.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:56` | exported API / interface |
 | `Cleanup.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:63` | exported API / interface |
-| `ReportRun.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:75` | exported API / interface |
-| `SendMagicLink.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:84` | exported API / interface |
-| `SendMagicLink.InsertOpts` | `() github.com/riverqueue/river.InsertOpts` | InsertOpts gives up after a few attempts: a link that arrives an hour late only confuses. | `backend/internal/jobs/jobs.go:88` | exported API / interface |
-| `SendInvite.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:98` | exported API / interface |
-| `SendInvite.InsertOpts` | `() github.com/riverqueue/river.InsertOpts` | InsertOpts bounds retries. | `backend/internal/jobs/jobs.go:101` | exported API / interface |
-| `NewInserter` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger) (*Client, error)` | NewInserter returns a client that only inserts jobs (the API process). | `backend/internal/jobs/jobs.go:116` | api.New, testutil.NewInserter, worker.work |
-| `NewWorker` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, workers *github.com/riverqueue/river.Workers, periodic []*github.com/riverqueue/river.PeriodicJob) (*Client, error)` | NewWorker returns a client that also works jobs (the worker process). | `backend/internal/jobs/jobs.go:124` | worker.work |
-| `newClient` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, cfg *github.com/riverqueue/river.Config) (*Client, error)` | _(no doc comment)_ | `backend/internal/jobs/jobs.go:133` | jobs.NewInserter, jobs.NewWorker |
-| `Client.Enqueue` | `(ctx context.Context, tx *github.com/august-dev/august/backend/internal/store.Tx, args github.com/riverqueue/river.JobArgs) error` | Enqueue inserts a job in tx. | `backend/internal/jobs/jobs.go:142` | exported API / interface |
-| `Client.Run` | `(ctx context.Context) error` | Run works jobs until ctx is canceled, then stops gracefully. | `backend/internal/jobs/jobs.go:154` | worker.work |
+| `Retention.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:70` | exported API / interface |
+| `ReportRun.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:82` | exported API / interface |
+| `SendMagicLink.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:91` | exported API / interface |
+| `SendMagicLink.InsertOpts` | `() github.com/riverqueue/river.InsertOpts` | InsertOpts gives up after a few attempts: a link that arrives an hour late only confuses. | `backend/internal/jobs/jobs.go:95` | exported API / interface |
+| `SendInvite.Kind` | `() string` | Kind names the job. | `backend/internal/jobs/jobs.go:105` | exported API / interface |
+| `SendInvite.InsertOpts` | `() github.com/riverqueue/river.InsertOpts` | InsertOpts bounds retries. | `backend/internal/jobs/jobs.go:108` | exported API / interface |
+| `NewInserter` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger) (*Client, error)` | NewInserter returns a client that only inserts jobs (the API process). | `backend/internal/jobs/jobs.go:123` | api.New, testutil.NewInserter, worker.work |
+| `NewWorker` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, workers *github.com/riverqueue/river.Workers, periodic []*github.com/riverqueue/river.PeriodicJob) (*Client, error)` | NewWorker returns a client that also works jobs (the worker process). | `backend/internal/jobs/jobs.go:131` | worker.work |
+| `newClient` | `(s *github.com/august-dev/august/backend/internal/store.Store, log *log/slog.Logger, cfg *github.com/riverqueue/river.Config) (*Client, error)` | _(no doc comment)_ | `backend/internal/jobs/jobs.go:140` | jobs.NewInserter, jobs.NewWorker |
+| `Client.Enqueue` | `(ctx context.Context, tx *github.com/august-dev/august/backend/internal/store.Tx, args github.com/riverqueue/river.JobArgs) error` | Enqueue inserts a job in tx. | `backend/internal/jobs/jobs.go:149` | exported API / interface |
+| `Client.Run` | `(ctx context.Context) error` | Run works jobs until ctx is canceled, then stops gracefully. | `backend/internal/jobs/jobs.go:161` | worker.work |
 
 ### `github.com/august-dev/august/backend/internal/mail`
 | Name | Signature | Description | Defined in | Used by |
@@ -312,7 +314,12 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `CleanupWorker.Work` | `(ctx context.Context, _ *github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.Cleanup]) error` | Work deletes expired and outdated rows. | `backend/internal/maintenance/maintenance.go:40` | exported API / interface |
-| `PeriodicJobs` | `() []*github.com/riverqueue/river.PeriodicJob` | PeriodicJobs are the housekeeping jobs. | `backend/internal/maintenance/maintenance.go:69` | worker.work |
+| `clock` | `(now func() time.Time) time.Time` | clock returns now() or, if now is nil, the current time. | `backend/internal/maintenance/maintenance.go:66` | maintenance.CleanupWorker.Work, maintenance.RetentionWorker.Work |
+| `PeriodicJobs` | `() []*github.com/riverqueue/river.PeriodicJob` | PeriodicJobs are the housekeeping jobs. | `backend/internal/maintenance/maintenance.go:74` | worker.work |
+| `RetentionWorker.Work` | `(ctx context.Context, _ *github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.Retention]) error` | Work prunes expired runs and abandoned uploads. | `backend/internal/maintenance/retention.go:45` | exported API / interface |
+| `RetentionWorker.Timeout` | `(*github.com/riverqueue/river.Job[github.com/august-dev/august/backend/internal/jobs.Retention]) time.Duration` | Timeout allows a large backlog. | `backend/internal/maintenance/retention.go:56` | exported API / interface |
+| `RetentionWorker.pruneRuns` | `(ctx context.Context, plan github.com/august-dev/august/backend/internal/store.OrgPlan, cutoff time.Time) error` | _(no doc comment)_ | `backend/internal/maintenance/retention.go:58` | maintenance.RetentionWorker.Work |
+| `RetentionWorker.pruneUploads` | `(ctx context.Context, before time.Time) error` | _(no doc comment)_ | `backend/internal/maintenance/retention.go:88` | maintenance.RetentionWorker.Work |
 
 ### `github.com/august-dev/august/backend/internal/ops`
 | Name | Signature | Description | Defined in | Used by |
@@ -434,8 +441,8 @@
 | `FakeGitHub.createComment` | `(w net/http.ResponseWriter, r *net/http.Request, repo FakeRepo)` | _(no doc comment)_ | `backend/internal/testutil/github_checks.go:131` | testutil.NewFakeGitHub |
 | `FakeGitHub.updateComment` | `(w net/http.ResponseWriter, r *net/http.Request, repo FakeRepo)` | _(no doc comment)_ | `backend/internal/testutil/github_checks.go:144` | testutil.NewFakeGitHub |
 | `ServeAndCheck` | `(t testing.TB, h net/http.Handler, method string, path string, wantCode int, wantBody string)` | ServeAndCheck sends method path to h and fails the test unless the response has wantCode and, when wantBody is not empty, exactly wantBody. | `backend/internal/testutil/http.go:14` | exported API / interface |
-| `PutPresigned` | `(t testing.TB, url string, h net/http.Header, body string) int` | PutPresigned uploads body to a presigned URL with the signed headers, as a runner does, and returns the response status. | `backend/internal/testutil/http.go:28` | exported API / interface |
-| `Fetch` | `(t testing.TB, url string) (int, string, net/http.Header)` | Fetch GETs url and returns the status, body and headers. | `backend/internal/testutil/http.go:44` | testutil.Mailpit.get |
+| `PutPresigned` | `(t testing.TB, url string, h net/http.Header, body string) int` | PutPresigned uploads body to a presigned URL with the signed headers, as a runner does, and returns the response status. | `backend/internal/testutil/http.go:28` | testutil.PutObject |
+| `Fetch` | `(t testing.TB, url string) (int, string, net/http.Header)` | Fetch GETs url and returns the status, body and headers. | `backend/internal/testutil/http.go:48` | testutil.Mailpit.get |
 | `WorkJobs` | `[T github.com/riverqueue/river.JobArgs](t testing.TB, s *github.com/august-dev/august/backend/internal/store.Store, w github.com/riverqueue/river.Worker[T]) int` | WorkJobs works every available job of w's kind once, the way River would, and marks each finished. | `backend/internal/testutil/jobs.go:18` | exported API / interface |
 | `NewInserter` | `(t testing.TB, s *github.com/august-dev/august/backend/internal/store.Store) *github.com/august-dev/august/backend/internal/jobs.Client` | NewInserter returns a job client that only inserts, on s. | `backend/internal/testutil/jobs.go:47` | exported API / interface |
 | `LogBuffer.Write` | `(p []byte) (int, error)` | Write appends p; it is safe to call from several goroutines. | `backend/internal/testutil/log.go:22` | exported API / interface |
@@ -459,8 +466,10 @@
 | `startPostgres` | `(ctx context.Context) (net/url.URL, error)` | startPostgres starts the container and migrates the template database. | `backend/internal/testutil/postgres.go:105` | testutil.NewDatabase |
 | `withDatabase` | `(name string) string` | withDatabase returns the shared server's URL pointing at database name. | `backend/internal/testutil/postgres.go:129` | testutil.NewDatabase |
 | `composeImage` | `(service string) (string, error)` | composeImage reads the image of service from deploy/compose/docker-compose.yml, so tests and local dev run the same pinned version (rule R2). | `backend/internal/testutil/postgres.go:137` | testutil.NewMailpit, testutil.startPostgres, testutil.startSeaweed |
-| `NewS3` | `(t testing.TB) github.com/august-dev/august/backend/internal/config.S3` | NewS3 returns storage settings for a fresh, empty bucket. | `backend/internal/testutil/s3.go:37` | exported API / interface |
-| `startSeaweed` | `(ctx context.Context) (*net/url.URL, error)` | _(no doc comment)_ | `backend/internal/testutil/s3.go:57` | testutil.NewS3 |
+| `NewS3` | `(t testing.TB) github.com/august-dev/august/backend/internal/config.S3` | NewS3 returns storage settings for a fresh, empty bucket. | `backend/internal/testutil/s3.go:40` | exported API / interface |
+| `warmUp` | `(t testing.TB, client *github.com/aws/aws-sdk-go-v2/service/s3.Client, bucket string)` | warmUp writes and deletes one object. | `backend/internal/testutil/s3.go:64` | testutil.NewS3 |
+| `startSeaweed` | `(ctx context.Context) (*net/url.URL, error)` | _(no doc comment)_ | `backend/internal/testutil/s3.go:81` | testutil.NewS3 |
+| `PutObject` | `(t testing.TB, s *github.com/august-dev/august/backend/internal/blob.Store, key string, body string)` | PutObject stores body at key through a presigned upload, as a runner would. | `backend/internal/testutil/s3.go:106` | exported API / interface |
 | `NewTelemetry` | `(t testing.TB) *github.com/august-dev/august/backend/internal/telemetry.Telemetry` | NewTelemetry returns providers with no exporter (spans are created, not sent), shut down when the test ends. | `backend/internal/testutil/telemetry.go:11` | exported API / interface |
 
 ### `github.com/august-dev/august/backend/internal/token`

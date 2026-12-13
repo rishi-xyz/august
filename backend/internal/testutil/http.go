@@ -36,7 +36,11 @@ func PutPresigned(t testing.TB, url string, h http.Header, body string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 500 {
+		b, _ := io.ReadAll(resp.Body)
+		t.Logf("PUT %s: %d %s", req.URL.Path, resp.StatusCode, b)
+	}
 	return resp.StatusCode
 }
 

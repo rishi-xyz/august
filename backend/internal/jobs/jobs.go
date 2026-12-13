@@ -62,6 +62,13 @@ type Cleanup struct{}
 // Kind names the job.
 func (Cleanup) Kind() string { return "maintenance.cleanup" }
 
+// Retention deletes runs older than their org's plan keeps them, with their
+// artifacts' objects, and uploads never completed (periodic, daily).
+type Retention struct{}
+
+// Kind names the job.
+func (Retention) Kind() string { return "maintenance.retention" }
+
 // ReportRun syncs a run's GitHub Check Run, and for a finished pull request
 // run the PR's summary comment, with the run's current state. It is enqueued
 // on every state change; like SyncInstallation it is not unique, and the

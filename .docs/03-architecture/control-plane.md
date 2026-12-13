@@ -22,6 +22,7 @@ Built in 2.9:
 - **`auth.magic_link`:** creates a sign-in token and emails the link (5 attempts). The worker owns the mailer; the API only enqueues.
 - **`github.sync_all`** (every 6 hours): enqueues `github.sync` for every active installation, catching webhooks GitHub never delivered. A sync that finds the installation gone from GitHub (404) marks it deleted with its repos.
 - **`maintenance.cleanup`** (hourly, and on start): deletes expired sessions and sign-in tokens, webhook delivery IDs older than 7 days, and rate-limit windows older than a day.
+- **`maintenance.retention`** (daily): prunes runs by plan and abandoned uploads, deleting their S3 objects ([retention](data-model.md)).
 
 The other jobs arrive with their phases: `run.phase_event` (3.x), `run.triage` (4.8). The sandbox-destroying half of `run.reap` arrives in 3.2.
 

@@ -38,10 +38,7 @@ type CleanupWorker struct {
 
 // Work deletes expired and outdated rows.
 func (w *CleanupWorker) Work(ctx context.Context, _ *river.Job[jobs.Cleanup]) error {
-	now := time.Now()
-	if w.Now != nil {
-		now = w.Now()
-	}
+	now := clock(w.Now)
 	steps := []struct {
 		what   string
 		delete func(context.Context, time.Time) (int64, error)
@@ -65,11 +62,22 @@ func (w *CleanupWorker) Work(ctx context.Context, _ *river.Job[jobs.Cleanup]) er
 	return nil
 }
 
+// clock returns now() or, if now is nil, the current time.
+func clock(now func() time.Time) time.Time {
+	if now != nil {
+		return now()
+	}
+	return time.Now()
+}
+
 // PeriodicJobs are the housekeeping jobs.
 func PeriodicJobs() []*river.PeriodicJob {
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(cleanupEvery), func() (river.JobArgs, *river.InsertOpts) {
 			return jobs.Cleanup{}, nil
 		}, &river.PeriodicJobOpts{RunOnStart: true}),
+		river.NewPeriodicJob(river.PeriodicInterval(retentionEvery), func() (river.JobArgs, *river.InsertOpts) {
+			return jobs.Retention{}, nil
+		}, nil),
 	}
 }

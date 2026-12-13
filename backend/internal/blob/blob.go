@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
 	"github.com/august-dev/august/backend/internal/config"
@@ -102,6 +104,31 @@ func (s *Store) Head(ctx context.Context, key string) (Object, error) {
 		return Object{}, fmt.Errorf("blob: head %s: %w", key, err)
 	}
 	return Object{Size: aws.ToInt64(out.ContentLength), ContentType: aws.ToString(out.ContentType)}, nil
+}
+
+// deleteBatch is S3's limit on keys per DeleteObjects call.
+const deleteBatch = 1000
+
+// Delete removes the objects at keys. Keys with no object are not an error,
+// so a retried delete succeeds.
+func (s *Store) Delete(ctx context.Context, keys []string) error {
+	for batch := range slices.Chunk(keys, deleteBatch) {
+		ids := make([]types.ObjectIdentifier, len(batch))
+		for i := range batch {
+			ids[i] = types.ObjectIdentifier{Key: &batch[i]}
+		}
+		out, err := s.api.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+			Bucket: &s.bucket, Delete: &types.Delete{Objects: ids, Quiet: aws.Bool(true)},
+		})
+		if err != nil {
+			return fmt.Errorf("blob: delete %d objects: %w", len(batch), err)
+		}
+		if len(out.Errors) > 0 {
+			e := out.Errors[0]
+			return fmt.Errorf("blob: delete %s: %s (%d of %d keys failed)", aws.ToString(e.Key), aws.ToString(e.Code), len(out.Errors), len(batch))
+		}
+	}
+	return nil
 }
 
 // Ping checks that the bucket is reachable with the configured credentials.

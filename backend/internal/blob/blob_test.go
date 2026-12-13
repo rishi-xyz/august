@@ -69,3 +69,24 @@ func TestPingMissingBucket(t *testing.T) {
 		t.Error("Ping on a missing bucket succeeded")
 	}
 }
+
+func TestDelete(t *testing.T) {
+	t.Parallel()
+	s := blob.New(testutil.NewS3(t))
+	keys := []string{key + "1", key + "2"}
+	for _, k := range keys {
+		testutil.PutObject(t, s, k, "x")
+	}
+	// A key with no object is not an error.
+	if err := s.Delete(t.Context(), append(keys, key+"-missing")); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if _, err := s.Head(t.Context(), k); !errors.Is(err, blob.ErrNotFound) {
+			t.Errorf("Head %s after delete: %v", k, err)
+		}
+	}
+	if err := s.Delete(t.Context(), nil); err != nil {
+		t.Errorf("Delete(nil): %v", err)
+	}
+}

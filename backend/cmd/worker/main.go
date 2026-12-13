@@ -13,6 +13,7 @@ import (
 
 	"github.com/august-dev/august/backend/internal/app"
 	"github.com/august-dev/august/backend/internal/auth"
+	"github.com/august-dev/august/backend/internal/blob"
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/invite"
 	"github.com/august-dev/august/backend/internal/jobs"
@@ -52,6 +53,7 @@ func work(ctx context.Context, d app.Deps) error {
 	river.AddWorker(workers, &auth.MagicLinkWorker{Service: signIn})
 	river.AddWorker(workers, &invite.EmailWorker{Service: invites})
 	river.AddWorker(workers, &maintenance.CleanupWorker{Store: d.Store, Log: d.Log})
+	river.AddWorker(workers, &maintenance.RetentionWorker{Store: d.Store, Blobs: blob.New(d.Config.S3), Log: d.Log})
 
 	periodic := slices.Concat(orchestrator.PeriodicJobs(), githubapp.PeriodicJobs(), maintenance.PeriodicJobs())
 	client, err := jobs.NewWorker(d.Store, d.Log, workers, periodic)
