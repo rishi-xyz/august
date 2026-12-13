@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/august-dev/august/backend/internal/auth"
-	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 )
@@ -34,9 +33,7 @@ func newEnv(t *testing.T, gh *testutil.FakeGitHub) env {
 	log, _ := testutil.NewLogger()
 	o := auth.Options{Store: e.store, Mailer: e.mail, Log: log, PublicURL: mustURL(t, "https://app.example.com")}
 	if gh != nil {
-		o.GitHub = &config.GitHubOAuth{
-			ClientID: gh.ClientID, ClientSecret: gh.ClientSecret, WebURL: mustURL(t, gh.URL), APIURL: mustURL(t, gh.URL),
-		}
+		o.GitHub = gh.Config(t)
 	}
 	e.svc = auth.New(o)
 	return e

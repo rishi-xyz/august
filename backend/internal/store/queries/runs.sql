@@ -1,6 +1,6 @@
 -- name: CreateRun :one
-INSERT INTO runs (org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode)
-VALUES (@org_id, @repo_id, @trigger, sqlc.narg(pr_number), @head_sha, sqlc.narg(base_sha), @branch, @mode)
+INSERT INTO runs (org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, from_fork)
+VALUES (@org_id, @repo_id, @trigger, sqlc.narg(pr_number), @head_sha, sqlc.narg(base_sha), @branch, @mode, @from_fork)
 RETURNING *;
 
 -- name: GetRun :one

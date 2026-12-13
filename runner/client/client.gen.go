@@ -120,6 +120,14 @@ type CreateOrg struct {
 	Slug string `json:"slug"`
 }
 
+// GitHubInstallation defines model for GitHubInstallation.
+type GitHubInstallation struct {
+	// AccountLogin The GitHub user or organization the App is installed on.
+	AccountLogin string             `json:"account_login"`
+	Id           openapi_types.UUID `json:"id"`
+	Suspended    bool               `json:"suspended"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -181,6 +189,18 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// Repo defines model for Repo.
+type Repo struct {
+	DefaultBranch string `json:"default_branch"`
+
+	// Enabled Whether pushes and pull requests start runs.
+	Enabled bool `json:"enabled"`
+
+	// FullName owner/name
+	FullName string             `json:"full_name"`
+	Id       openapi_types.UUID `json:"id"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -204,6 +224,11 @@ type UpdateOrg struct {
 	Name string `json:"name"`
 }
 
+// UpdateRepo defines model for UpdateRepo.
+type UpdateRepo struct {
+	Enabled bool `json:"enabled"`
+}
+
 // User defines model for User.
 type User struct {
 	AvatarUrl *string             `json:"avatar_url,omitempty"`
@@ -212,15 +237,29 @@ type User struct {
 	Name      string              `json:"name"`
 }
 
+// OAuthCode defines model for OAuthCode.
+type OAuthCode = string
+
+// OAuthError defines model for OAuthError.
+type OAuthError = string
+
+// OAuthState defines model for OAuthState.
+type OAuthState = string
+
 // OrgSlug defines model for OrgSlug.
 type OrgSlug = string
 
 // GithubLoginCallbackParams defines parameters for GithubLoginCallback.
 type GithubLoginCallbackParams struct {
-	Code                                *string `form:"code,omitempty" json:"code,omitempty"`
-	State                               *string `form:"state,omitempty" json:"state,omitempty"`
-	Error                               *string `form:"error,omitempty" json:"error,omitempty"`
-	UnderscoreUnderscoreHostAugustOauth *string `form:"__Host-august_oauth,omitempty" json:"__Host-august_oauth,omitempty"`
+	// Code GitHub's authorization code.
+	Code *OAuthCode `form:"code,omitempty" json:"code,omitempty"`
+
+	// State Must match the flow's state cookie.
+	State *OAuthState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Error Set by GitHub when the user denies access.
+	Error                               *OAuthError `form:"error,omitempty" json:"error,omitempty"`
+	UnderscoreUnderscoreHostAugustOauth *string     `form:"__Host-august_oauth,omitempty" json:"__Host-august_oauth,omitempty"`
 }
 
 // StartGithubLoginParams defines parameters for StartGithubLogin.
@@ -229,11 +268,45 @@ type StartGithubLoginParams struct {
 	ReturnTo *string `form:"return_to,omitempty" json:"return_to,omitempty"`
 }
 
+// GithubInstallCallbackParams defines parameters for GithubInstallCallback.
+type GithubInstallCallbackParams struct {
+	// Code GitHub's authorization code.
+	Code *OAuthCode `form:"code,omitempty" json:"code,omitempty"`
+
+	// State Must match the flow's state cookie.
+	State *OAuthState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Error Set by GitHub when the user denies access.
+	Error                                *OAuthError `form:"error,omitempty" json:"error,omitempty"`
+	UnderscoreUnderscoreHostAugustGithub *string     `form:"__Host-august_github,omitempty" json:"__Host-august_github,omitempty"`
+}
+
+// GithubSetupParams defines parameters for GithubSetup.
+type GithubSetupParams struct {
+	InstallationId                       *int64  `form:"installation_id,omitempty" json:"installation_id,omitempty"`
+	SetupAction                          *string `form:"setup_action,omitempty" json:"setup_action,omitempty"`
+	State                                *string `form:"state,omitempty" json:"state,omitempty"`
+	UnderscoreUnderscoreHostAugustGithub *string `form:"__Host-august_github,omitempty" json:"__Host-august_github,omitempty"`
+}
+
+// GithubWebhookJSONBody defines body for GithubWebhook for application/json ContentType.
+type GithubWebhookJSONBody = map[string]any
+
+// GithubWebhookParams defines parameters for GithubWebhook.
+type GithubWebhookParams struct {
+	XGitHubEvent     string `json:"X-GitHub-Event"`
+	XGitHubDelivery  string `json:"X-GitHub-Delivery"`
+	XHubSignature256 string `json:"X-Hub-Signature-256"`
+}
+
 // RequestMagicLinkJSONRequestBody defines body for RequestMagicLink for application/json ContentType.
 type RequestMagicLinkJSONRequestBody = MagicLinkRequest
 
 // VerifyMagicLinkJSONRequestBody defines body for VerifyMagicLink for application/json ContentType.
 type VerifyMagicLinkJSONRequestBody = MagicLinkVerify
+
+// GithubWebhookJSONRequestBody defines body for GithubWebhook for application/json ContentType.
+type GithubWebhookJSONRequestBody = GithubWebhookJSONBody
 
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = CreateOrg
@@ -243,6 +316,9 @@ type UpdateOrgJSONRequestBody = UpdateOrg
 
 // UpdateMemberJSONRequestBody defines body for UpdateMember for application/json ContentType.
 type UpdateMemberJSONRequestBody = UpdateMember
+
+// UpdateRepoJSONRequestBody defines body for UpdateRepo for application/json ContentType.
+type UpdateRepoJSONRequestBody = UpdateRepo
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -376,6 +452,38 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/magic-link/verify (the `VerifyMagicLink` operationId).
 	VerifyMagicLink(ctx context.Context, body VerifyMagicLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GithubInstallCallback OAuth callback that completes connecting GitHub
+	//
+	// Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
+	//
+	// Corresponds with GET /v1/github/install/callback (the `GithubInstallCallback` operationId).
+	GithubInstallCallback(ctx context.Context, params *GithubInstallCallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubSetup The GitHub App's setup URL (GitHub redirects here after an install)
+	//
+	// Continues to GitHub's authorize page, which proves the user can access the installation, or lands on the dashboard. installation_id alone is never trusted.
+	//
+	// Corresponds with GET /v1/github/setup (the `GithubSetup` operationId).
+	GithubSetup(ctx context.Context, params *GithubSetupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubWebhookWithBody GitHub App webhooks
+	//
+	// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+	GithubWebhookWithBody(ctx context.Context, params *GithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubWebhook GitHub App webhooks
+	//
+	// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+	GithubWebhook(ctx context.Context, params *GithubWebhookParams, body GithubWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMe The signed-in user, their orgs and the CSRF token
 	//
 	// Corresponds with GET /v1/me (the `GetMe` operationId).
@@ -424,6 +532,18 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/orgs/{org} (the `UpdateOrg` operationId).
 	UpdateOrg(ctx context.Context, org OrgSlug, body UpdateOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StartGithubInstall Start connecting GitHub (browser navigation)
+	//
+	// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
+	//
+	// Corresponds with GET /v1/orgs/{org}/github/install (the `StartGithubInstall` operationId).
+	StartGithubInstall(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGithubInstallations GitHub accounts connected to the org
+	//
+	// Corresponds with GET /v1/orgs/{org}/github/installations (the `ListGithubInstallations` operationId).
+	ListGithubInstallations(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMembers The org's members, longest-standing first
 	//
 	// Corresponds with GET /v1/orgs/{org}/members (the `ListMembers` operationId).
@@ -451,6 +571,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/orgs/{org}/members/{user_id} (the `UpdateMember` operationId).
 	UpdateMember(ctx context.Context, org OrgSlug, userId openapi_types.UUID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepos The org's connected repositories, by name
+	//
+	// Corresponds with GET /v1/orgs/{org}/repos (the `ListRepos` operationId).
+	ListRepos(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoWithBody Turn runs on or off for a repository
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+	UpdateRepoWithBody(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepo Turn runs on or off for a repository
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+	UpdateRepo(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body UpdateRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetHealthz Liveness probe
@@ -591,6 +730,78 @@ func (c *Client) VerifyMagicLink(ctx context.Context, body VerifyMagicLinkJSONRe
 	return c.Client.Do(req)
 }
 
+// GithubInstallCallback OAuth callback that completes connecting GitHub
+//
+// Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
+//
+// Corresponds with GET /v1/github/install/callback (the `GithubInstallCallback` operationId).
+func (c *Client) GithubInstallCallback(ctx context.Context, params *GithubInstallCallbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubInstallCallbackRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubSetup The GitHub App's setup URL (GitHub redirects here after an install)
+//
+// Continues to GitHub's authorize page, which proves the user can access the installation, or lands on the dashboard. installation_id alone is never trusted.
+//
+// Corresponds with GET /v1/github/setup (the `GithubSetup` operationId).
+func (c *Client) GithubSetup(ctx context.Context, params *GithubSetupParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubSetupRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubWebhookWithBody GitHub App webhooks
+//
+// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+func (c *Client) GithubWebhookWithBody(ctx context.Context, params *GithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubWebhookRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubWebhook GitHub App webhooks
+//
+// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+func (c *Client) GithubWebhook(ctx context.Context, params *GithubWebhookParams, body GithubWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubWebhookRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetMe The signed-in user, their orgs and the CSRF token
 //
 // Corresponds with GET /v1/me (the `GetMe` operationId).
@@ -719,6 +930,38 @@ func (c *Client) UpdateOrg(ctx context.Context, org OrgSlug, body UpdateOrgJSONR
 	return c.Client.Do(req)
 }
 
+// StartGithubInstall Start connecting GitHub (browser navigation)
+//
+// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
+//
+// Corresponds with GET /v1/orgs/{org}/github/install (the `StartGithubInstall` operationId).
+func (c *Client) StartGithubInstall(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartGithubInstallRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGithubInstallations GitHub accounts connected to the org
+//
+// Corresponds with GET /v1/orgs/{org}/github/installations (the `ListGithubInstallations` operationId).
+func (c *Client) ListGithubInstallations(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGithubInstallationsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListMembers The org's members, longest-standing first
 //
 // Corresponds with GET /v1/orgs/{org}/members (the `ListMembers` operationId).
@@ -777,6 +1020,55 @@ func (c *Client) UpdateMemberWithBody(ctx context.Context, org OrgSlug, userId o
 // Corresponds with PATCH /v1/orgs/{org}/members/{user_id} (the `UpdateMember` operationId).
 func (c *Client) UpdateMember(ctx context.Context, org OrgSlug, userId openapi_types.UUID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateMemberRequest(c.Server, org, userId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepos The org's connected repositories, by name
+//
+// Corresponds with GET /v1/orgs/{org}/repos (the `ListRepos` operationId).
+func (c *Client) ListRepos(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListReposRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoWithBody Turn runs on or off for a repository
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+func (c *Client) UpdateRepoWithBody(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoRequestWithBody(c.Server, org, repoId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepo Turn runs on or off for a repository
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+func (c *Client) UpdateRepo(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body UpdateRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoRequest(c.Server, org, repoId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1070,6 +1362,267 @@ func NewVerifyMagicLinkRequestWithBody(server string, contentType string, body i
 	return req, nil
 }
 
+// NewGithubInstallCallbackRequest constructs an http.Request for the GithubInstallCallback method
+func NewGithubInstallCallbackRequest(server string, params *GithubInstallCallbackParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/github/install/callback"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Code != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "code", *params.Code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Error != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "error", *params.Error, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.UnderscoreUnderscoreHostAugustGithub != nil {
+			var cookieParam0 string
+
+			cookieParam0, err = runtime.StyleParamWithOptions("simple", true, "__Host-august_github", *params.UnderscoreUnderscoreHostAugustGithub, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationCookie, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			cookie0 := &http.Cookie{
+				Name:  "__Host-august_github",
+				Value: cookieParam0,
+			}
+			req.AddCookie(cookie0)
+		}
+	}
+	return req, nil
+}
+
+// NewGithubSetupRequest constructs an http.Request for the GithubSetup method
+func NewGithubSetupRequest(server string, params *GithubSetupParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/github/setup"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.InstallationId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "installation_id", *params.InstallationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SetupAction != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "setup_action", *params.SetupAction, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.UnderscoreUnderscoreHostAugustGithub != nil {
+			var cookieParam0 string
+
+			cookieParam0, err = runtime.StyleParamWithOptions("simple", true, "__Host-august_github", *params.UnderscoreUnderscoreHostAugustGithub, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationCookie, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			cookie0 := &http.Cookie{
+				Name:  "__Host-august_github",
+				Value: cookieParam0,
+			}
+			req.AddCookie(cookie0)
+		}
+	}
+	return req, nil
+}
+
+// NewGithubWebhookRequest calls the generic GithubWebhook builder with application/json body
+func NewGithubWebhookRequest(server string, params *GithubWebhookParams, body GithubWebhookJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGithubWebhookRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewGithubWebhookRequestWithBody constructs an http.Request for the GithubWebhook method, with any body, and a specified content type
+func NewGithubWebhookRequestWithBody(server string, params *GithubWebhookParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/github/webhook"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-GitHub-Event", params.XGitHubEvent, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-GitHub-Event", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-GitHub-Delivery", params.XGitHubDelivery, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-GitHub-Delivery", headerParam1)
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "X-Hub-Signature-256", params.XHubSignature256, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Hub-Signature-256", headerParam2)
+
+	}
+
+	return req, nil
+}
+
 // NewGetMeRequest constructs an http.Request for the GetMe method
 func NewGetMeRequest(server string) (*http.Request, error) {
 	var err error
@@ -1279,6 +1832,74 @@ func NewUpdateOrgRequestWithBody(server string, org OrgSlug, contentType string,
 	return req, nil
 }
 
+// NewStartGithubInstallRequest constructs an http.Request for the StartGithubInstall method
+func NewStartGithubInstallRequest(server string, org OrgSlug) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/github/install"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListGithubInstallationsRequest constructs an http.Request for the ListGithubInstallations method
+func NewListGithubInstallationsRequest(server string, org OrgSlug) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/github/installations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMembersRequest constructs an http.Request for the ListMembers method
 func NewListMembersRequest(server string, org OrgSlug) (*http.Request, error) {
 	var err error
@@ -1408,6 +2029,94 @@ func NewUpdateMemberRequestWithBody(server string, org OrgSlug, userId openapi_t
 	return req, nil
 }
 
+// NewListReposRequest constructs an http.Request for the ListRepos method
+func NewListReposRequest(server string, org OrgSlug) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/repos"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRepoRequest calls the generic UpdateRepo builder with application/json body
+func NewUpdateRepoRequest(server string, org OrgSlug, repoId openapi_types.UUID, body UpdateRepoJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRepoRequestWithBody(server, org, repoId, "application/json", bodyReader)
+}
+
+// NewUpdateRepoRequestWithBody constructs an http.Request for the UpdateRepo method, with any body, and a specified content type
+func NewUpdateRepoRequestWithBody(server string, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo_id", repoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/repos/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1518,6 +2227,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/magic-link/verify (the `VerifyMagicLink` operationId).
 	VerifyMagicLinkWithResponse(ctx context.Context, body VerifyMagicLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyMagicLinkResponse, error)
 
+	// GithubInstallCallbackWithResponse OAuth callback that completes connecting GitHub
+	//
+	// Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/github/install/callback (the `GithubInstallCallback` operationId).
+	GithubInstallCallbackWithResponse(ctx context.Context, params *GithubInstallCallbackParams, reqEditors ...RequestEditorFn) (*GithubInstallCallbackResponse, error)
+
+	// GithubSetupWithResponse The GitHub App's setup URL (GitHub redirects here after an install)
+	//
+	// Continues to GitHub's authorize page, which proves the user can access the installation, or lands on the dashboard. installation_id alone is never trusted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/github/setup (the `GithubSetup` operationId).
+	GithubSetupWithResponse(ctx context.Context, params *GithubSetupParams, reqEditors ...RequestEditorFn) (*GithubSetupResponse, error)
+
+	// GithubWebhookWithBodyWithResponse GitHub App webhooks
+	//
+	// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+	GithubWebhookWithBodyWithResponse(ctx context.Context, params *GithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GithubWebhookResponse, error)
+
+	// GithubWebhookWithResponse GitHub App webhooks
+	//
+	// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+	GithubWebhookWithResponse(ctx context.Context, params *GithubWebhookParams, body GithubWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*GithubWebhookResponse, error)
+
 	// GetMeWithResponse The signed-in user, their orgs and the CSRF token
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -1574,6 +2319,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/orgs/{org} (the `UpdateOrg` operationId).
 	UpdateOrgWithResponse(ctx context.Context, org OrgSlug, body UpdateOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgResponse, error)
 
+	// StartGithubInstallWithResponse Start connecting GitHub (browser navigation)
+	//
+	// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/github/install (the `StartGithubInstall` operationId).
+	StartGithubInstallWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*StartGithubInstallResponse, error)
+
+	// ListGithubInstallationsWithResponse GitHub accounts connected to the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/github/installations (the `ListGithubInstallations` operationId).
+	ListGithubInstallationsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*ListGithubInstallationsResponse, error)
+
 	// ListMembersWithResponse The org's members, longest-standing first
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -1605,6 +2366,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/orgs/{org}/members/{user_id} (the `UpdateMember` operationId).
 	UpdateMemberWithResponse(ctx context.Context, org OrgSlug, userId openapi_types.UUID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
+
+	// ListReposWithResponse The org's connected repositories, by name
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/repos (the `ListRepos` operationId).
+	ListReposWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*ListReposResponse, error)
+
+	// UpdateRepoWithBodyWithResponse Turn runs on or off for a repository
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+	UpdateRepoWithBodyWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoResponse, error)
+
+	// UpdateRepoWithResponse Turn runs on or off for a repository
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+	UpdateRepoWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body UpdateRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoResponse, error)
 }
 
 type GetHealthzResponse struct {
@@ -1861,6 +2643,129 @@ func (r VerifyMagicLinkResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r VerifyMagicLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GithubInstallCallbackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubInstallCallbackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubInstallCallbackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubInstallCallbackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubInstallCallbackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GithubSetupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubSetupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubSetupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubSetupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubSetupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GithubWebhookResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GithubWebhookResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GithubWebhookResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GithubWebhookResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubWebhookResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubWebhookResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubWebhookResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubWebhookResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2183,6 +3088,95 @@ func (r UpdateOrgResponse) ContentType() string {
 	return ""
 }
 
+type StartGithubInstallResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StartGithubInstallResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartGithubInstallResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r StartGithubInstallResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartGithubInstallResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartGithubInstallResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartGithubInstallResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListGithubInstallationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]GitHubInstallation
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGithubInstallationsResponse) GetJSON200() *[]GitHubInstallation {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGithubInstallationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGithubInstallationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGithubInstallationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGithubInstallationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMembersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2341,6 +3335,95 @@ func (r UpdateMemberResponse) ContentType() string {
 	return ""
 }
 
+type ListReposResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Repo
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListReposResponse) GetJSON200() *[]Repo {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListReposResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListReposResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListReposResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListReposResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRepoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Repo
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRepoResponse) GetJSON200() *Repo {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateRepoResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRepoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRepoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRepoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRepoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetHealthzWithResponse Liveness probe
 //
 // Returns a wrapper object for the known response body format(s).
@@ -2455,6 +3538,66 @@ func (c *ClientWithResponses) VerifyMagicLinkWithResponse(ctx context.Context, b
 	return ParseVerifyMagicLinkResponse(rsp)
 }
 
+// GithubInstallCallbackWithResponse OAuth callback that completes connecting GitHub
+//
+// Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/github/install/callback (the `GithubInstallCallback` operationId).
+func (c *ClientWithResponses) GithubInstallCallbackWithResponse(ctx context.Context, params *GithubInstallCallbackParams, reqEditors ...RequestEditorFn) (*GithubInstallCallbackResponse, error) {
+	rsp, err := c.GithubInstallCallback(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubInstallCallbackResponse(rsp)
+}
+
+// GithubSetupWithResponse The GitHub App's setup URL (GitHub redirects here after an install)
+//
+// Continues to GitHub's authorize page, which proves the user can access the installation, or lands on the dashboard. installation_id alone is never trusted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/github/setup (the `GithubSetup` operationId).
+func (c *ClientWithResponses) GithubSetupWithResponse(ctx context.Context, params *GithubSetupParams, reqEditors ...RequestEditorFn) (*GithubSetupResponse, error) {
+	rsp, err := c.GithubSetup(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubSetupResponse(rsp)
+}
+
+// GithubWebhookWithBodyWithResponse GitHub App webhooks
+//
+// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+func (c *ClientWithResponses) GithubWebhookWithBodyWithResponse(ctx context.Context, params *GithubWebhookParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GithubWebhookResponse, error) {
+	rsp, err := c.GithubWebhookWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubWebhookResponse(rsp)
+}
+
+// GithubWebhookWithResponse GitHub App webhooks
+//
+// Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/github/webhook (the `GithubWebhook` operationId).
+func (c *ClientWithResponses) GithubWebhookWithResponse(ctx context.Context, params *GithubWebhookParams, body GithubWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*GithubWebhookResponse, error) {
+	rsp, err := c.GithubWebhook(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubWebhookResponse(rsp)
+}
+
 // GetMeWithResponse The signed-in user, their orgs and the CSRF token
 //
 // Returns a wrapper object for the known response body format(s).
@@ -2559,6 +3702,34 @@ func (c *ClientWithResponses) UpdateOrgWithResponse(ctx context.Context, org Org
 	return ParseUpdateOrgResponse(rsp)
 }
 
+// StartGithubInstallWithResponse Start connecting GitHub (browser navigation)
+//
+// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/github/install (the `StartGithubInstall` operationId).
+func (c *ClientWithResponses) StartGithubInstallWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*StartGithubInstallResponse, error) {
+	rsp, err := c.StartGithubInstall(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartGithubInstallResponse(rsp)
+}
+
+// ListGithubInstallationsWithResponse GitHub accounts connected to the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/github/installations (the `ListGithubInstallations` operationId).
+func (c *ClientWithResponses) ListGithubInstallationsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*ListGithubInstallationsResponse, error) {
+	rsp, err := c.ListGithubInstallations(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGithubInstallationsResponse(rsp)
+}
+
 // ListMembersWithResponse The org's members, longest-standing first
 //
 // Returns a wrapper object for the known response body format(s).
@@ -2613,6 +3784,45 @@ func (c *ClientWithResponses) UpdateMemberWithResponse(ctx context.Context, org 
 		return nil, err
 	}
 	return ParseUpdateMemberResponse(rsp)
+}
+
+// ListReposWithResponse The org's connected repositories, by name
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/repos (the `ListRepos` operationId).
+func (c *ClientWithResponses) ListReposWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*ListReposResponse, error) {
+	rsp, err := c.ListRepos(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListReposResponse(rsp)
+}
+
+// UpdateRepoWithBodyWithResponse Turn runs on or off for a repository
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+func (c *ClientWithResponses) UpdateRepoWithBodyWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoResponse, error) {
+	rsp, err := c.UpdateRepoWithBody(ctx, org, repoId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoResponse(rsp)
+}
+
+// UpdateRepoWithResponse Turn runs on or off for a repository
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/orgs/{org}/repos/{repo_id} (the `UpdateRepo` operationId).
+func (c *ClientWithResponses) UpdateRepoWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body UpdateRepoJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoResponse, error) {
+	rsp, err := c.UpdateRepo(ctx, org, repoId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoResponse(rsp)
 }
 
 // ParseGetHealthzResponse parses an HTTP response from a GetHealthzWithResponse call
@@ -2788,6 +3998,81 @@ func ParseVerifyMagicLinkResponse(rsp *http.Response) (*VerifyMagicLinkResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGithubInstallCallbackResponse parses an HTTP response from a GithubInstallCallbackWithResponse call
+func ParseGithubInstallCallbackResponse(rsp *http.Response) (*GithubInstallCallbackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubInstallCallbackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGithubSetupResponse parses an HTTP response from a GithubSetupWithResponse call
+func ParseGithubSetupResponse(rsp *http.Response) (*GithubSetupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubSetupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGithubWebhookResponse parses an HTTP response from a GithubWebhookWithResponse call
+func ParseGithubWebhookResponse(rsp *http.Response) (*GithubWebhookResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubWebhookResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 
@@ -3023,6 +4308,68 @@ func ParseUpdateOrgResponse(rsp *http.Response) (*UpdateOrgResponse, error) {
 	return response, nil
 }
 
+// ParseStartGithubInstallResponse parses an HTTP response from a StartGithubInstallWithResponse call
+func ParseStartGithubInstallResponse(rsp *http.Response) (*StartGithubInstallResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartGithubInstallResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 302:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListGithubInstallationsResponse parses an HTTP response from a ListGithubInstallationsWithResponse call
+func ParseListGithubInstallationsResponse(rsp *http.Response) (*ListGithubInstallationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGithubInstallationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []GitHubInstallation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListMembersResponse parses an HTTP response from a ListMembersWithResponse call
 func ParseListMembersResponse(rsp *http.Response) (*ListMembersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3136,6 +4483,65 @@ func ParseUpdateMemberResponse(rsp *http.Response) (*UpdateMemberResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListReposResponse parses an HTTP response from a ListReposWithResponse call
+func ParseListReposResponse(rsp *http.Response) (*ListReposResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListReposResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Repo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRepoResponse parses an HTTP response from a UpdateRepoWithResponse call
+func ParseUpdateRepoResponse(rsp *http.Response) (*UpdateRepoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRepoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Repo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

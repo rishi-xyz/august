@@ -19,6 +19,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/august-dev/august/backend/internal/config"
+	"github.com/august-dev/august/backend/internal/github"
+	"github.com/august-dev/august/backend/internal/httpx"
 	"github.com/august-dev/august/backend/internal/mail"
 	"github.com/august-dev/august/backend/internal/store"
 )
@@ -63,7 +65,7 @@ type Options struct {
 	// PublicURL is the dashboard origin; links and redirects point there.
 	PublicURL *url.URL
 	// GitHub enables GitHub sign-in when non-nil.
-	GitHub *config.GitHubOAuth
+	GitHub *config.GitHub
 	// HTTPClient calls GitHub; nil uses a client with a 10-second timeout.
 	HTTPClient *http.Client
 }
@@ -74,18 +76,18 @@ type Service struct {
 	mailer    Mailer
 	log       *slog.Logger
 	publicURL *url.URL
-	github    *github // nil when GitHub sign-in is off
+	github    *githubLogin // nil when GitHub sign-in is off
 }
 
 // New returns a Service.
 func New(o Options) *Service {
 	s := &Service{store: o.Store, mailer: o.Mailer, log: o.Log, publicURL: o.PublicURL}
-	if o.GitHub != nil {
-		client := o.HTTPClient
-		if client == nil {
-			client = &http.Client{Timeout: 10 * time.Second}
+	if gh := o.GitHub; gh != nil {
+		s.github = &githubLogin{
+			oauth: github.NewOAuth(gh.ClientID, gh.ClientSecret, gh.WebURL, o.HTTPClient,
+				s.DashboardURL("/api/v1/auth/github/callback"), "read:user", "user:email"),
+			api: github.NewClient(gh.APIURL, o.HTTPClient),
 		}
-		s.github = newGitHub(o.GitHub, client, s.DashboardURL("/api/v1/auth/github/callback"))
 	}
 	return s
 }
@@ -152,25 +154,11 @@ func (s *Service) startSession(ctx context.Context, userID uuid.UUID, c Client) 
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
-	return cookie(SessionCookie, token, SessionTTL), nil
+	return httpx.Cookie(SessionCookie, token, SessionTTL), nil
 }
 
 // ClearSessionCookie returns a cookie that deletes the session cookie.
-func ClearSessionCookie() *http.Cookie { return cookie(SessionCookie, "", -1) }
-
-// cookie builds a __Host- cookie: Secure, HttpOnly, SameSite=Lax, Path=/.
-// Lax (not Strict) so the cookie survives the top-level redirect back from GitHub.
-// maxAge < 0 deletes the cookie.
-func cookie(name, value string, maxAge time.Duration) *http.Cookie {
-	c := &http.Cookie{
-		Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		MaxAge: int(maxAge.Seconds()),
-	}
-	if maxAge < 0 {
-		c.MaxAge = -1
-	}
-	return c
-}
+func ClearSessionCookie() *http.Cookie { return httpx.Cookie(SessionCookie, "", -1) }
 
 // newToken returns a random 256-bit token (base64url) and its hash.
 func newToken() (string, []byte) {

@@ -51,4 +51,7 @@ Every port binds to `127.0.0.1` only. Data lives in the named volumes `august_po
 
 - Compose reads `.env` through `--env-file`; a missing variable fails fast (`${VAR:?}`).
 - Shells load it with `set -a; . ./.env; set +a`. Derived values such as `AUGUST_DATABASE_URL` are built from the parts with `${…}`, which both compose and the shell expand.
+- GitHub is optional locally. Magic links work without it.
+  - **Sign-in with GitHub:** create a GitHub App as in [github-integration](../03-architecture/github-integration.md#creating-the-github-app), with callback URLs on `http://localhost:3000`. Set its client ID and secret.
+  - **Connecting repositories:** also set the App variables, and keep the `.pem` outside the repo, e.g. `~/.config/august/github-app.pem`. GitHub must reach the webhook URL. Use a tunnel such as `gh webhook forward` or smee.io; no tunnel is committed or required.
 - The SeaweedFS S3 identity file is generated inside the container from `AUGUST_S3_ACCESS_KEY` / `AUGUST_S3_SECRET_KEY`, so credentials are not repeated in a second file.

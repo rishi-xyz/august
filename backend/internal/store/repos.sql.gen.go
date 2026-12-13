@@ -14,7 +14,7 @@ import (
 const createInstallation = `-- name: CreateInstallation :one
 INSERT INTO github_installations (org_id, github_installation_id, account_login)
 VALUES ($1, $2, $3)
-RETURNING id, org_id, github_installation_id, account_login, suspended_at, created_at
+RETURNING id, org_id, github_installation_id, account_login, suspended_at, created_at, deleted_at
 `
 
 type CreateInstallationParams struct {
@@ -33,6 +33,7 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 		&i.AccountLogin,
 		&i.SuspendedAt,
 		&i.CreatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -40,7 +41,7 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 const createRepo = `-- name: CreateRepo :one
 INSERT INTO repos (org_id, installation_id, github_repo_id, full_name, default_branch)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at
+RETURNING id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at, removed_at
 `
 
 type CreateRepoParams struct {
@@ -69,12 +70,44 @@ func (q *Queries) CreateRepo(ctx context.Context, arg CreateRepoParams) (Repo, e
 		&i.DefaultBranch,
 		&i.Enabled,
 		&i.CreatedAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
+const getActiveRepo = `-- name: GetActiveRepo :one
+SELECT r.id, r.org_id, r.installation_id, r.github_repo_id, r.full_name, r.default_branch, r.enabled, r.created_at, r.removed_at FROM repos r
+JOIN github_installations i ON i.org_id = r.org_id AND i.id = r.installation_id
+WHERE r.github_repo_id = $1 AND i.github_installation_id = $2
+  AND r.enabled AND r.removed_at IS NULL AND i.suspended_at IS NULL AND i.deleted_at IS NULL
+`
+
+type GetActiveRepoParams struct {
+	GithubRepoID         int64
+	GithubInstallationID int64
+}
+
+// The repository a webhook is about, if runs may start for it: enabled, still
+// in the installation, and the installation neither suspended nor deleted.
+func (q *Queries) GetActiveRepo(ctx context.Context, arg GetActiveRepoParams) (Repo, error) {
+	row := q.db.QueryRow(ctx, getActiveRepo, arg.GithubRepoID, arg.GithubInstallationID)
+	var i Repo
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.InstallationID,
+		&i.GithubRepoID,
+		&i.FullName,
+		&i.DefaultBranch,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.RemovedAt,
 	)
 	return i, err
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at FROM repos WHERE org_id = $1 AND id = $2
+SELECT id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at, removed_at FROM repos WHERE org_id = $1 AND id = $2
 `
 
 type GetRepoParams struct {
@@ -94,6 +127,131 @@ func (q *Queries) GetRepo(ctx context.Context, arg GetRepoParams) (Repo, error) 
 		&i.DefaultBranch,
 		&i.Enabled,
 		&i.CreatedAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
+const listRepos = `-- name: ListRepos :many
+SELECT id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at, removed_at FROM repos WHERE org_id = $1 AND removed_at IS NULL ORDER BY full_name
+`
+
+// The org's repositories that are still connected, by name.
+func (q *Queries) ListRepos(ctx context.Context, orgID uuid.UUID) ([]Repo, error) {
+	rows, err := q.db.Query(ctx, listRepos, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Repo{}
+	for rows.Next() {
+		var i Repo
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.InstallationID,
+			&i.GithubRepoID,
+			&i.FullName,
+			&i.DefaultBranch,
+			&i.Enabled,
+			&i.CreatedAt,
+			&i.RemovedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markReposRemoved = `-- name: MarkReposRemoved :exec
+UPDATE repos SET removed_at = now()
+WHERE org_id = $1 AND installation_id = $2 AND removed_at IS NULL
+  AND NOT (github_repo_id = ANY($3::bigint[]))
+`
+
+type MarkReposRemovedParams struct {
+	OrgID          uuid.UUID
+	InstallationID uuid.UUID
+	Keep           []int64
+}
+
+// Marks the installation's repositories that are not in keep as removed.
+func (q *Queries) MarkReposRemoved(ctx context.Context, arg MarkReposRemovedParams) error {
+	_, err := q.db.Exec(ctx, markReposRemoved, arg.OrgID, arg.InstallationID, arg.Keep)
+	return err
+}
+
+const setRepoEnabled = `-- name: SetRepoEnabled :one
+UPDATE repos SET enabled = $1 WHERE org_id = $2 AND id = $3 AND removed_at IS NULL
+RETURNING id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at, removed_at
+`
+
+type SetRepoEnabledParams struct {
+	Enabled bool
+	OrgID   uuid.UUID
+	ID      uuid.UUID
+}
+
+func (q *Queries) SetRepoEnabled(ctx context.Context, arg SetRepoEnabledParams) (Repo, error) {
+	row := q.db.QueryRow(ctx, setRepoEnabled, arg.Enabled, arg.OrgID, arg.ID)
+	var i Repo
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.InstallationID,
+		&i.GithubRepoID,
+		&i.FullName,
+		&i.DefaultBranch,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
+const upsertRepo = `-- name: UpsertRepo :one
+INSERT INTO repos (org_id, installation_id, github_repo_id, full_name, default_branch)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (github_repo_id) DO UPDATE
+  SET installation_id = EXCLUDED.installation_id, full_name = EXCLUDED.full_name,
+      default_branch = EXCLUDED.default_branch, removed_at = NULL
+  WHERE repos.org_id = EXCLUDED.org_id
+RETURNING id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at, removed_at
+`
+
+type UpsertRepoParams struct {
+	OrgID          uuid.UUID
+	InstallationID uuid.UUID
+	GithubRepoID   int64
+	FullName       string
+	DefaultBranch  string
+}
+
+// Adds or refreshes a repository of an installation. A repository already
+// owned by another org is left alone and returns no row.
+func (q *Queries) UpsertRepo(ctx context.Context, arg UpsertRepoParams) (Repo, error) {
+	row := q.db.QueryRow(ctx, upsertRepo,
+		arg.OrgID,
+		arg.InstallationID,
+		arg.GithubRepoID,
+		arg.FullName,
+		arg.DefaultBranch,
+	)
+	var i Repo
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.InstallationID,
+		&i.GithubRepoID,
+		&i.FullName,
+		&i.DefaultBranch,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.RemovedAt,
 	)
 	return i, err
 }

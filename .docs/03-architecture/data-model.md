@@ -38,11 +38,12 @@ erDiagram
 | `memberships` | org_id, user_id, role | PK (org_id, user_id); role: owner / admin / member / viewer |
 | `invites` | id, org_id, email, role, token_hash, expires_at, accepted_at? | Only the token hash is stored |
 | `sessions` | id, user_id, token_hash, expires_at, ip, user_agent | Cookie holds the opaque token |
-| `github_installations` | id, org_id, github_installation_id (unique; GitHub's ID), account_login, suspended_at? | |
-| `repos` | id, org_id, installation_id (→ `github_installations.id`), github_repo_id (unique), full_name, default_branch, enabled | |
+| `github_installations` | id, org_id, github_installation_id (unique; GitHub's ID), account_login, suspended_at?, deleted_at? | Claimed by exactly one org; uninstalling marks `deleted_at` |
+| `repos` | id, org_id, installation_id (→ `github_installations.id`), github_repo_id (unique), full_name, default_branch, enabled, removed_at? | A repo leaving the installation is marked, not deleted, so its runs stay |
+| `webhook_deliveries` | delivery_id (PK), event, received_at | Dedupe of GitHub deliveries; pruned by checklist 2.9 |
 | `repo_configs` | id, repo_id, sha, source (file / detected / dashboard), config jsonb, created_at | The resolved `august.yml` per run |
 | `secrets` | id, org_id, repo_id?, name, ciphertext, key_id, created_by, updated_at | Envelope encrypted; value never returned |
-| `runs` | id, org_id, repo_id, trigger (pull_request / push / manual), pr_number?, head_sha, base_sha?, branch, mode (cloud / selfhosted), status, check_run_id?, comment_id?, started_at, finished_at, cost_usd | State machine in [control-plane](control-plane.md#run-state-machine). No `conclusion` column: the Check conclusion is derived from `status`. `pr_number` is set exactly when trigger is `pull_request`. |
+| `runs` | id, org_id, repo_id, trigger (pull_request / push / manual), pr_number?, head_sha, base_sha?, branch, mode (cloud / selfhosted), from_fork, status, check_run_id?, comment_id?, started_at, finished_at, cost_usd | State machine in [control-plane](control-plane.md#run-state-machine). No `conclusion` column: the Check conclusion is derived from `status`. `pr_number` is set exactly when trigger is `pull_request`. |
 | `run_phases` | org_id, run_id, phase, status (pending / running / passed / failed / skipped), started_at, finished_at, summary jsonb | One row per phase |
 | `flows` | id, org_id, repo_id, name, slug, origin (explored / manual), smoke bool | |
 | `flow_versions` | id, flow_id, version, status, script text, coverage_files text[], created_from_run_id | Immutable once written |
@@ -55,6 +56,6 @@ erDiagram
 | `llm_calls` | id, org_id, run_id, purpose (explore / heal / judge / triage), model, input_tokens, output_tokens, cached_tokens, cost_usd, latency_ms | Cost and budget accounting |
 | `api_tokens` | id, org_id, name, token_hash, scopes, last_used_at, revoked_at? | Self-hosted runner tokens |
 
-**Built so far** (`00001_core.sql`, checklist 2.2): orgs, users, memberships, github_installations, repos, runs, run_phases, artifacts, flows, flow_versions, flow_runs, steps, findings, finding_evidence. `00002_auth.sql` (2.3): sessions, login_tokens. Each remaining table arrives with the task that first needs it: invites (2.10), secrets and repo_configs (2.5), suppressions and llm_calls (phase 3), api_tokens (phase 4).
+**Built so far** (`00001_core.sql`, checklist 2.2): orgs, users, memberships, github_installations, repos, runs, run_phases, artifacts, flows, flow_versions, flow_runs, steps, findings, finding_evidence. `00002_auth.sql` (2.3): sessions, login_tokens. `00003_github.sql` (2.5): webhook_deliveries, installation and repo lifecycle columns, runs.from_fork. Each remaining table arrives with the task that first needs it: invites (2.10), repo_configs (3.4), secrets (5.7), suppressions and llm_calls (phase 3), api_tokens (phase 4).
 
 **Retention:** artifacts and runs are pruned by plan (Free 7 days, Team 90 days) with a daily job; findings keep their fingerprints for dedupe.

@@ -39,6 +39,17 @@ func (a testAPI) join(t *testing.T, orgID string, u user, role store.MemberRole)
 	}
 }
 
+// createOrg creates the org "acme" owned by u and returns it.
+func (a testAPI) createOrg(t *testing.T, u user) Org {
+	t.Helper()
+	rec := a.do(t, req{method: "POST", path: "/v1/orgs", body: `{"slug":"acme","name":"Acme"}`, session: u.session, csrf: u.csrf})
+	var o Org
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &o) != nil {
+		t.Fatalf("create org: %d %s", rec.Code, rec.Body)
+	}
+	return o
+}
+
 func TestCreateOrgAndMe(t *testing.T) {
 	t.Parallel()
 	a := newTestAPI(t, nil)
@@ -70,9 +81,7 @@ func TestOrgPermissions(t *testing.T) {
 		users[role] = a.newUser(t, string(role)+"@example.com")
 	}
 	outsider := a.newUser(t, "outsider@example.com")
-	rec := a.do(t, req{method: "POST", path: "/v1/orgs", body: `{"slug":"acme","name":"Acme"}`, session: users[store.MemberRoleOwner].session, csrf: users[store.MemberRoleOwner].csrf})
-	var o Org
-	_ = json.Unmarshal(rec.Body.Bytes(), &o)
+	o := a.createOrg(t, users[store.MemberRoleOwner])
 	for _, role := range []store.MemberRole{store.MemberRoleAdmin, store.MemberRoleMember, store.MemberRoleViewer} {
 		a.join(t, o.Id.String(), users[role], role)
 	}
@@ -112,9 +121,7 @@ func TestMemberRules(t *testing.T) {
 	t.Parallel()
 	a := newTestAPI(t, nil)
 	owner, admin, viewer := a.newUser(t, "o@example.com"), a.newUser(t, "a@example.com"), a.newUser(t, "v@example.com")
-	rec := a.do(t, req{method: "POST", path: "/v1/orgs", body: `{"slug":"acme","name":"Acme"}`, session: owner.session, csrf: owner.csrf})
-	var o Org
-	_ = json.Unmarshal(rec.Body.Bytes(), &o)
+	o := a.createOrg(t, owner)
 	a.join(t, o.Id.String(), admin, store.MemberRoleAdmin)
 	a.join(t, o.Id.String(), viewer, store.MemberRoleViewer)
 	member := func(id string) string { return "/v1/orgs/acme/members/" + id }
@@ -140,7 +147,7 @@ func TestMemberRules(t *testing.T) {
 	}
 
 	var members []Member
-	rec = a.do(t, req{method: "GET", path: "/v1/orgs/acme/members", session: owner.session})
+	rec := a.do(t, req{method: "GET", path: "/v1/orgs/acme/members", session: owner.session})
 	if json.Unmarshal(rec.Body.Bytes(), &members) != nil || len(members) != 2 || members[0].Role != MemberRoleOwner {
 		t.Errorf("members = %+v", members)
 	}

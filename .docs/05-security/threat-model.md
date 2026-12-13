@@ -39,12 +39,13 @@ See [system overview](../03-architecture/system-overview.md#trust-boundaries): c
 | T8 | Prompt injection in the app's pages steers the agent | T/E | Agent tools are limited to browser actions inside the sandbox; no tool reaches outside; budgets cap cost; tool arguments validated; page text is passed as data, with instructions fenced | design |
 | T9 | Leaking secrets through screenshots, video, HAR or logs | I | Mask password inputs and `mask_selectors`; redact known secret values from logs and HAR; artifact access needs a viewer role; presigned URLs ≤ 5 min | design |
 | T10 | Cross-tenant data access through the API (IDOR) | I/E | `org_id` on every row and query; RBAC middleware; authz tests per endpoint; UUIDv7 IDs (not guessable, but not relied on) | design |
-| T11 | Webhook spoofing or replay | S/T | HMAC-SHA256 verify (constant time); dedupe by delivery ID | design |
+| T11 | Webhook spoofing or replay | S/T | HMAC-SHA256 over the raw body, constant-time compare; dedupe by delivery ID in the same transaction as the effects | built (2.5) |
 | T12 | Session or token theft, CSRF, login CSRF | S | `__Host-` HttpOnly Secure SameSite=Lax cookies; HMAC-derived CSRF token + same-origin check on every mutation; tokens stored as SHA-256; single-use 15-min magic links delivered in the URL fragment and redeemed by POST; OAuth state + PKCE; per-email rate limit (per-IP: checklist 2.9) | built (2.3) |
 | T13 | Secrets at rest compromised (DB dump) | I | Envelope encryption with a KMS-wrapped per-org key; values write-only through the API | design |
 | T14 | DAST hits non-sandbox targets | T/D | ZAP target is hard-coded to the `app` service; the egress proxy blocks everything else | design |
 | T15 | Supply chain: our dependencies, images or Action | T | Pinned versions + checksums; signed images (cosign); Action downloads a checksum-verified binary; Renovate; govulncheck + osv in CI | planned |
 | T16 | Runaway LLM or compute cost (abuse or a bug) | D | Per-run token and step caps; per-org monthly caps; free-tier limits (10 cloud runs) | design |
+| T17 | Claiming another account's GitHub installation by editing `installation_id` in the setup redirect | S/E | The id is never trusted alone: the user's own GitHub token must list the installation (`GET /user/installations`); state cookie bound to the user; an installation belongs to one org | built (2.5) |
 
 ## Self-hosted mode
 Code custody moves to the customer: their runner, their LLM key. We receive only results metadata and the artifacts they choose to upload (or nothing). Mitigations T6–T7 and T10–T13 still apply to the dashboard path.

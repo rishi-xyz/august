@@ -12,9 +12,9 @@ import (
 )
 
 const createRun = `-- name: CreateRun :one
-INSERT INTO runs (org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at
+INSERT INTO runs (org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, from_fork)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork
 `
 
 type CreateRunParams struct {
@@ -26,6 +26,7 @@ type CreateRunParams struct {
 	BaseSha  *string
 	Branch   string
 	Mode     RunMode
+	FromFork bool
 }
 
 func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, error) {
@@ -38,6 +39,7 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, erro
 		arg.BaseSha,
 		arg.Branch,
 		arg.Mode,
+		arg.FromFork,
 	)
 	var i Run
 	err := row.Scan(
@@ -57,12 +59,13 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, erro
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.FromFork,
 	)
 	return i, err
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at FROM runs WHERE org_id = $1 AND id = $2
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs WHERE org_id = $1 AND id = $2
 `
 
 type GetRunParams struct {
@@ -90,12 +93,13 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (Run, error) {
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.FromFork,
 	)
 	return i, err
 }
 
 const listRunsByRepo = `-- name: ListRunsByRepo :many
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at FROM runs
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs
 WHERE org_id = $1 AND repo_id = $2
   AND ($3::uuid IS NULL OR id < $3::uuid)
 ORDER BY id DESC
@@ -142,6 +146,7 @@ func (q *Queries) ListRunsByRepo(ctx context.Context, arg ListRunsByRepoParams) 
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.FromFork,
 		); err != nil {
 			return nil, err
 		}
@@ -160,7 +165,7 @@ UPDATE runs SET
   finished_at = CASE WHEN $1::run_status IN ('passed', 'failed', 'blocked', 'canceled', 'timed_out')
                      THEN now() ELSE finished_at END
 WHERE org_id = $2 AND id = $3 AND status = $4::run_status
-RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at
+RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork
 `
 
 type TransitionRunStatusParams struct {
@@ -198,6 +203,7 @@ func (q *Queries) TransitionRunStatus(ctx context.Context, arg TransitionRunStat
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.FromFork,
 	)
 	return i, err
 }

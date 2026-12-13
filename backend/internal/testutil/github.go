@@ -1,15 +1,26 @@
 package testutil
 
 import (
+	"crypto"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/august-dev/august/backend/internal/config"
 )
 
 // GitHubUser is the account the fake GitHub signs in.
@@ -28,33 +39,105 @@ type GitHubEmail struct {
 	Verified bool   `json:"verified"`
 }
 
-// FakeGitHub serves the OAuth and API endpoints that sign-in uses. It checks
-// the client credentials and the PKCE verifier like the real service.
+// FakeInstallation is an installation of the fake GitHub App.
+type FakeInstallation struct {
+	ID      int64
+	Account string
+	Repos   []FakeRepo
+	// Users are the GitHub user IDs that can access the installation.
+	Users []int64
+}
+
+// FakeRepo is a repository an installation can access.
+type FakeRepo struct {
+	ID            int64  `json:"id"`
+	FullName      string `json:"full_name"`
+	DefaultBranch string `json:"default_branch"`
+}
+
+// Fake GitHub App settings.
+const (
+	FakeAppID         = 4242
+	FakeAppSlug       = "august-test"
+	FakeWebhookSecret = "webhook-secret"
+	fakeUserToken     = "gho_test"
+)
+
+// FakeGitHub serves the OAuth, API and GitHub App endpoints that August
+// uses. It checks client credentials, PKCE verifiers and App JWTs like the
+// real service.
 type FakeGitHub struct {
 	URL          string // web and API base URL
 	ClientID     string
 	ClientSecret string
 
-	mu     sync.Mutex
-	user   GitHubUser
-	codes  map[string]string // code → PKCE challenge
-	tokens map[string]bool   // issued access tokens
+	mu            sync.Mutex
+	user          GitHubUser
+	codes         map[string]string // code → PKCE challenge
+	tokens        map[string]bool   // issued user access tokens
+	appKey        *rsa.PrivateKey   // nil until EnableApp
+	installations map[int64]FakeInstallation
+	instTokens    map[string]int64 // installation token → installation ID
 }
 
 // NewFakeGitHub starts a fake GitHub that signs in user; it stops with the test.
 func NewFakeGitHub(t testing.TB, user GitHubUser) *FakeGitHub {
 	t.Helper()
-	g := &FakeGitHub{ClientID: "client-id", ClientSecret: "client-secret", user: user, codes: map[string]string{}, tokens: map[string]bool{}}
+	g := &FakeGitHub{
+		ClientID: "client-id", ClientSecret: "client-secret", user: user,
+		codes: map[string]string{}, tokens: map[string]bool{},
+		installations: map[int64]FakeInstallation{}, instTokens: map[string]int64{},
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /login/oauth/access_token", g.token)
-	mux.HandleFunc("GET /user", g.api(func() any {
+	mux.HandleFunc("GET /user", g.userAPI(func() any {
 		return map[string]any{"id": g.user.ID, "login": g.user.Login, "name": g.user.Name, "avatar_url": g.user.AvatarURL}
 	}))
-	mux.HandleFunc("GET /user/emails", g.api(func() any { return g.user.Emails }))
+	mux.HandleFunc("GET /user/emails", g.userAPI(func() any { return g.user.Emails }))
+	mux.HandleFunc("GET /user/installations", g.userAPI(g.userInstallations))
+	mux.HandleFunc("GET /app/installations/{id}", g.appAPI(g.installation))
+	mux.HandleFunc("POST /app/installations/{id}/access_tokens", g.appAPI(g.installationToken))
+	mux.HandleFunc("GET /installation/repositories", g.installationRepos)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	g.URL = srv.URL
 	return g
+}
+
+// EnableApp makes the fake a GitHub App as well, with a fresh private key.
+func (g *FakeGitHub) EnableApp(t testing.TB) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.mu.Lock()
+	g.appKey = key
+	g.mu.Unlock()
+}
+
+// Config returns the configuration that points August at this fake; it
+// includes the App after EnableApp.
+func (g *FakeGitHub) Config(t testing.TB) *config.GitHub {
+	t.Helper()
+	u, err := url.Parse(g.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &config.GitHub{ClientID: g.ClientID, ClientSecret: g.ClientSecret, WebURL: u, APIURL: u}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.appKey != nil {
+		c.App = &config.GitHubApp{ID: FakeAppID, Slug: FakeAppSlug, PrivateKey: g.appKey, WebhookSecret: []byte(FakeWebhookSecret)}
+	}
+	return c
+}
+
+// SetInstallation adds or replaces an installation of the App.
+func (g *FakeGitHub) SetInstallation(inst FakeInstallation) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.installations[inst.ID] = inst
 }
 
 // Authorize plays the user approving the consent page opened at authURL and
@@ -76,6 +159,13 @@ func (g *FakeGitHub) Authorize(t testing.TB, authURL string) url.Values {
 	return url.Values{"code": {code}, "state": {q.Get("state")}}
 }
 
+// SignWebhook returns the X-Hub-Signature-256 value GitHub sends for body.
+func SignWebhook(body []byte) string {
+	mac := hmac.New(sha256.New, []byte(FakeWebhookSecret))
+	mac.Write(body)
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
 // token exchanges a code for an access token after checking the PKCE verifier.
 func (g *FakeGitHub) token(w http.ResponseWriter, r *http.Request) {
 	if r.ParseForm() != nil || r.Form.Get("client_id") != g.ClientID || r.Form.Get("client_secret") != g.ClientSecret {
@@ -91,23 +181,130 @@ func (g *FakeGitHub) token(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad code or verifier", http.StatusBadRequest)
 		return
 	}
-	g.tokens["gho_test"] = true
+	g.tokens[fakeUserToken] = true
 	g.mu.Unlock()
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "gho_test", "token_type": "bearer"})
+	writeJSON(w, map[string]string{"access_token": fakeUserToken, "token_type": "bearer"})
 }
 
-// api wraps a JSON API endpoint that needs an issued access token.
-func (g *FakeGitHub) api(body func() any) http.HandlerFunc {
+// userAPI wraps an endpoint that needs an issued user access token.
+func (g *FakeGitHub) userAPI(body func() any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
-		ok := g.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		ok := g.tokens[bearer(r)]
 		g.mu.Unlock()
 		if !ok {
 			http.Error(w, "bad token", http.StatusUnauthorized)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(body())
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		writeJSON(w, body())
 	}
+}
+
+// userInstallations lists the installations the signed-in user can access.
+func (g *FakeGitHub) userInstallations() any {
+	var out []map[string]int64
+	for _, inst := range g.installations {
+		if slices.Contains(inst.Users, g.user.ID) {
+			out = append(out, map[string]int64{"id": inst.ID})
+		}
+	}
+	return map[string]any{"total_count": len(out), "installations": out}
+}
+
+// appAPI wraps an endpoint that needs a valid App JWT; fn gets the
+// installation named in the path, or answers 404 itself.
+func (g *FakeGitHub) appAPI(fn func(w http.ResponseWriter, inst FakeInstallation)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if err := g.verifyJWT(bearer(r)); err != nil {
+			http.Error(w, err.Error(), http.StatusUnauthorized)
+			return
+		}
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		inst, ok := g.installations[id]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		fn(w, inst)
+	}
+}
+
+func (g *FakeGitHub) installation(w http.ResponseWriter, inst FakeInstallation) {
+	writeJSON(w, map[string]any{"id": inst.ID, "account": map[string]string{"login": inst.Account}})
+}
+
+func (g *FakeGitHub) installationToken(w http.ResponseWriter, inst FakeInstallation) {
+	tok := "ghs_" + rand.Text()
+	g.instTokens[tok] = inst.ID
+	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, map[string]any{"token": tok, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
+}
+
+// installationRepos pages through the installation's repositories.
+func (g *FakeGitHub) installationRepos(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id, ok := g.instTokens[bearer(r)]
+	if !ok {
+		http.Error(w, "bad installation token", http.StatusUnauthorized)
+		return
+	}
+	repos := g.installations[id].Repos
+	per, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	per, page = max(per, 30), max(page, 1)
+	start := min((page-1)*per, len(repos))
+	end := min(start+per, len(repos))
+	writeJSON(w, map[string]any{"total_count": len(repos), "repositories": repos[start:end]})
+}
+
+// verifyJWT checks an RS256 App JWT like GitHub does: signature, issuer, expiry.
+func (g *FakeGitHub) verifyJWT(tok string) error {
+	if g.appKey == nil {
+		return fmt.Errorf("app not enabled")
+	}
+	parts := strings.Split(tok, ".")
+	if len(parts) != 3 {
+		return fmt.Errorf("not a JWT")
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	if err := rsa.VerifyPKCS1v15(&g.appKey.PublicKey, crypto.SHA256, sum[:], sig); err != nil {
+		return fmt.Errorf("bad signature: %w", err)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return err
+	}
+	var c struct {
+		Iss string `json:"iss"`
+		Iat int64  `json:"iat"`
+		Exp int64  `json:"exp"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if c.Iss != strconv.Itoa(FakeAppID) || c.Iat > now || c.Exp <= now || c.Exp-c.Iat > 600 {
+		return fmt.Errorf("bad claims %+v", c)
+	}
+	return nil
+}
+
+func bearer(r *http.Request) string {
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	if w.Header().Get("Content-Type") == "" {
+		w.Header().Set("Content-Type", "application/json")
+	}
+	_ = json.NewEncoder(w).Encode(v)
 }

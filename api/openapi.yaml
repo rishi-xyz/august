@@ -83,9 +83,9 @@ paths:
       tags: [auth]
       security: []
       parameters:
-        - { name: code, in: query, schema: { type: string } }
-        - { name: state, in: query, schema: { type: string } }
-        - { name: error, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/OAuthCode"
+        - $ref: "#/components/parameters/OAuthState"
+        - $ref: "#/components/parameters/OAuthError"
         - { name: __Host-august_oauth, in: cookie, schema: { type: string } }
       responses:
         "302": { description: Redirect to the dashboard. }
@@ -235,8 +235,131 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/github/install:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: startGithubInstall
+      summary: Start connecting GitHub (browser navigation)
+      description: Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
+      tags: [github]
+      x-august-capability: manage_repos
+      responses:
+        "302": { description: Redirect to GitHub. }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/github/installations:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listGithubInstallations
+      summary: GitHub accounts connected to the org
+      tags: [github]
+      x-august-capability: view
+      responses:
+        "200":
+          description: Installations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GitHubInstallation" }
+  /v1/orgs/{org}/repos:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listRepos
+      summary: The org's connected repositories, by name
+      tags: [github]
+      x-august-capability: view
+      responses:
+        "200":
+          description: Repositories.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Repo" }
+  /v1/orgs/{org}/repos/{repo_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: repo_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateRepo
+      summary: Turn runs on or off for a repository
+      tags: [github]
+      x-august-capability: manage_repos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRepo" }
+      responses:
+        "200":
+          description: The updated repository.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repo" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/github/setup:
+    get:
+      operationId: githubSetup
+      summary: The GitHub App's setup URL (GitHub redirects here after an install)
+      description: >
+        Continues to GitHub's authorize page, which proves the user can access
+        the installation, or lands on the dashboard. installation_id alone is
+        never trusted.
+      tags: [github]
+      parameters:
+        - { name: installation_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: setup_action, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: __Host-august_github, in: cookie, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to GitHub or the dashboard. }
+  /v1/github/install/callback:
+    get:
+      operationId: githubInstallCallback
+      summary: OAuth callback that completes connecting GitHub
+      description: Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
+      tags: [github]
+      parameters:
+        - $ref: "#/components/parameters/OAuthCode"
+        - $ref: "#/components/parameters/OAuthState"
+        - $ref: "#/components/parameters/OAuthError"
+        - { name: __Host-august_github, in: cookie, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to the dashboard. }
+  /v1/github/webhook:
+    post:
+      operationId: githubWebhook
+      summary: GitHub App webhooks
+      description: >
+        Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook
+        secret), not a session. A redelivered X-GitHub-Delivery is a no-op.
+        Served outside the generated server because the signature covers the
+        raw body.
+      tags: [github]
+      security: []
+      parameters:
+        - { name: X-GitHub-Event, in: header, required: true, schema: { type: string } }
+        - { name: X-GitHub-Delivery, in: header, required: true, schema: { type: string } }
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "202": { description: Accepted (processed, a duplicate, or an event August ignores). }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   parameters:
+    OAuthCode: { name: code, in: query, description: GitHub's authorization code., schema: { type: string } }
+    OAuthState: { name: state, in: query, description: Must match the flow's state cookie., schema: { type: string } }
+    OAuthError: { name: error, in: query, description: Set by GitHub when the user denies access., schema: { type: string } }
     OrgSlug:
       name: org
       in: path
@@ -281,6 +404,26 @@ components:
     MemberRole:
       type: string
       enum: [owner, admin, member, viewer]
+    GitHubInstallation:
+      type: object
+      required: [id, account_login, suspended]
+      properties:
+        id: { type: string, format: uuid }
+        account_login: { type: string, description: The GitHub user or organization the App is installed on. }
+        suspended: { type: boolean }
+    Repo:
+      type: object
+      required: [id, full_name, default_branch, enabled]
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string, description: "owner/name" }
+        default_branch: { type: string }
+        enabled: { type: boolean, description: Whether pushes and pull requests start runs. }
+    UpdateRepo:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
     Capability:
       description: Something a role may do in an org (backend/internal/rbac).
       type: string

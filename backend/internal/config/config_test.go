@@ -1,9 +1,16 @@
 package config
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -69,13 +76,33 @@ func TestLoad(t *testing.T) {
 			name: "github sign-in with default URLs",
 			env:  map[string]string{"AUGUST_GITHUB_CLIENT_ID": "id", "AUGUST_GITHUB_CLIENT_SECRET": "secret"},
 			edit: func(c *Config) {
-				c.GitHubOAuth = &GitHubOAuth{
+				c.GitHub = &GitHub{
 					ClientID: "id", ClientSecret: "secret",
 					WebURL: mustURL("https://github.com"), APIURL: mustURL("https://api.github.com"),
 				}
 			},
 		},
 	}
+	keyFile, key := writeKey(t)
+	tests = append(tests, struct {
+		name string
+		env  map[string]string
+		edit func(*Config)
+	}{
+		name: "github app",
+		env: map[string]string{
+			"AUGUST_GITHUB_CLIENT_ID": "id", "AUGUST_GITHUB_CLIENT_SECRET": "secret",
+			"AUGUST_GITHUB_APP_ID": "42", "AUGUST_GITHUB_APP_SLUG": "august-dev",
+			"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": keyFile, "AUGUST_GITHUB_WEBHOOK_SECRET": "whsec",
+		},
+		edit: func(c *Config) {
+			c.GitHub = &GitHub{
+				ClientID: "id", ClientSecret: "secret",
+				WebURL: mustURL("https://github.com"), APIURL: mustURL("https://api.github.com"),
+				App: &GitHubApp{ID: 42, Slug: "august-dev", PrivateKey: key, WebhookSecret: []byte("whsec")},
+			}
+		},
+	})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -92,9 +119,41 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// writeKey writes a fresh RSA key as PKCS #1 PEM, the form GitHub issues.
+func writeKey(t *testing.T) (string, *rsa.PrivateKey) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "app.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "RSA " + "PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path, key
+}
+
 func TestLoadInvalid(t *testing.T) {
 	t.Parallel()
+	app := func(extra map[string]string) map[string]string {
+		m := map[string]string{
+			"AUGUST_GITHUB_CLIENT_ID": "id", "AUGUST_GITHUB_CLIENT_SECRET": "s", "AUGUST_GITHUB_APP_ID": "1",
+			"AUGUST_GITHUB_APP_SLUG": "a", "AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": "/nonexistent", "AUGUST_GITHUB_WEBHOOK_SECRET": "w",
+		}
+		maps.Copy(m, extra)
+		return m
+	}
+	notPEM := filepath.Join(t.TempDir(), "x.pem")
+	if err := os.WriteFile(notPEM, []byte("not a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keyFile, _ := writeKey(t)
 	tests := map[string]map[string]string{
+		"github app missing key file":  app(nil),
+		"github app key not pem":       app(map[string]string{"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": notPEM}),
+		"github app bad id":            app(map[string]string{"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": keyFile, "AUGUST_GITHUB_APP_ID": "x"}),
+		"github app without client id": {"AUGUST_GITHUB_APP_ID": "1"},
+		"github app partly set":        app(map[string]string{"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": keyFile, "AUGUST_GITHUB_WEBHOOK_SECRET": ""}),
 		"missing database url":         {"AUGUST_DATABASE_URL": " "},
 		"unknown env":                  {"AUGUST_ENV": "prod"},
 		"bad log level":                {"AUGUST_LOG_LEVEL": "loud"},

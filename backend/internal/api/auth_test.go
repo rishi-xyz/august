@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/august-dev/august/backend/internal/auth"
-	"github.com/august-dev/august/backend/internal/config"
-	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 )
@@ -24,6 +22,7 @@ type testAPI struct {
 	h    http.Handler
 	mail *testutil.Mailbox
 	db   *store.Store
+	gh   *testutil.FakeGitHub // set by newGitHubAPI
 }
 
 // newTestAPI serves the API on a fresh database; gh may be nil (GitHub off).
@@ -33,12 +32,11 @@ func newTestAPI(t *testing.T, gh *testutil.FakeGitHub) testAPI {
 	db := testutil.NewStore(t)
 	log, _ := testutil.NewLogger()
 	mb := &testutil.Mailbox{}
-	o := auth.Options{Store: db, Mailer: mb, Log: log, PublicURL: pub}
+	o := Options{Store: db, Mailer: mb, Log: log, PublicURL: pub}
 	if gh != nil {
-		ghURL, _ := url.Parse(gh.URL)
-		o.GitHub = &config.GitHubOAuth{ClientID: gh.ClientID, ClientSecret: gh.ClientSecret, WebURL: ghURL, APIURL: ghURL}
+		o.GitHub = gh.Config(t)
 	}
-	h, err := NewHandler(&Server{Auth: auth.New(o), Orgs: org.New(db), Store: db, Log: log}, pub)
+	h, err := New(o)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,10 +9,8 @@ import (
 
 	"github.com/august-dev/august/backend/internal/api"
 	"github.com/august-dev/august/backend/internal/app"
-	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/httpx"
 	"github.com/august-dev/august/backend/internal/mail"
-	"github.com/august-dev/august/backend/internal/org"
 )
 
 func main() {
@@ -25,10 +23,9 @@ func serve(ctx context.Context, d app.Deps) error {
 	if err != nil {
 		return err
 	}
-	authSvc := auth.New(auth.Options{
-		Store: d.Store, Mailer: mailer, Log: d.Log, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHubOAuth,
+	h, err := api.New(api.Options{
+		Store: d.Store, Log: d.Log, Mailer: mailer, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHub,
 	})
-	h, err := api.NewHandler(&api.Server{Auth: authSvc, Orgs: org.New(d.Store), Store: d.Store, Log: d.Log}, d.Config.PublicURL)
 	if err != nil {
 		return err
 	}

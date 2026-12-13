@@ -249,6 +249,150 @@ export interface paths {
     patch: operations["updateMember"];
     trace?: never;
   };
+  "/v1/orgs/{org}/github/install": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /**
+     * Start connecting GitHub (browser navigation)
+     * @description Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
+     */
+    get: operations["startGithubInstall"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/github/installations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /** GitHub accounts connected to the org */
+    get: operations["listGithubInstallations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/repos": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /** The org's connected repositories, by name */
+    get: operations["listRepos"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/repos/{repo_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Turn runs on or off for a repository */
+    patch: operations["updateRepo"];
+    trace?: never;
+  };
+  "/v1/github/setup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The GitHub App's setup URL (GitHub redirects here after an install)
+     * @description Continues to GitHub's authorize page, which proves the user can access the installation, or lands on the dashboard. installation_id alone is never trusted.
+     */
+    get: operations["githubSetup"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/github/install/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * OAuth callback that completes connecting GitHub
+     * @description Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
+     */
+    get: operations["githubInstallCallback"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/github/webhook": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * GitHub App webhooks
+     * @description Authenticated by X-Hub-Signature-256 (HMAC-SHA256 with the webhook secret), not a session. A redelivered X-GitHub-Delivery is a no-op. Served outside the generated server because the signature covers the raw body.
+     */
+    post: operations["githubWebhook"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -270,6 +414,25 @@ export interface components {
     };
     /** @enum {string} */
     MemberRole: "owner" | "admin" | "member" | "viewer";
+    GitHubInstallation: {
+      /** Format: uuid */
+      id: string;
+      /** @description The GitHub user or organization the App is installed on. */
+      account_login: string;
+      suspended: boolean;
+    };
+    Repo: {
+      /** Format: uuid */
+      id: string;
+      /** @description owner/name */
+      full_name: string;
+      default_branch: string;
+      /** @description Whether pushes and pull requests start runs. */
+      enabled: boolean;
+    };
+    UpdateRepo: {
+      enabled: boolean;
+    };
     /**
      * @description Something a role may do in an org (backend/internal/rbac).
      * @enum {string}
@@ -411,6 +574,12 @@ export interface components {
     };
   };
   parameters: {
+    /** @description GitHub's authorization code. */
+    OAuthCode: string;
+    /** @description Must match the flow's state cookie. */
+    OAuthState: string;
+    /** @description Set by GitHub when the user denies access. */
+    OAuthError: string;
     /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
     OrgSlug: string;
   };
@@ -513,9 +682,12 @@ export interface operations {
   githubLoginCallback: {
     parameters: {
       query?: {
-        code?: string;
-        state?: string;
-        error?: string;
+        /** @description GitHub's authorization code. */
+        code?: components["parameters"]["OAuthCode"];
+        /** @description Must match the flow's state cookie. */
+        state?: components["parameters"]["OAuthState"];
+        /** @description Set by GitHub when the user denies access. */
+        error?: components["parameters"]["OAuthError"];
       };
       header?: never;
       path?: never;
@@ -775,6 +947,184 @@ export interface operations {
       403: components["responses"]["Problem"];
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
+    };
+  };
+  startGithubInstall: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to GitHub. */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+    };
+  };
+  listGithubInstallations: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Installations. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitHubInstallation"][];
+        };
+      };
+    };
+  };
+  listRepos: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Repositories. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Repo"][];
+        };
+      };
+    };
+  };
+  updateRepo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateRepo"];
+      };
+    };
+    responses: {
+      /** @description The updated repository. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Repo"];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  githubSetup: {
+    parameters: {
+      query?: {
+        installation_id?: number;
+        setup_action?: string;
+        state?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        "__Host-august_github"?: string;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to GitHub or the dashboard. */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  githubInstallCallback: {
+    parameters: {
+      query?: {
+        /** @description GitHub's authorization code. */
+        code?: components["parameters"]["OAuthCode"];
+        /** @description Must match the flow's state cookie. */
+        state?: components["parameters"]["OAuthState"];
+        /** @description Set by GitHub when the user denies access. */
+        error?: components["parameters"]["OAuthError"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        "__Host-august_github"?: string;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to the dashboard. */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  githubWebhook: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-GitHub-Event": string;
+        "X-GitHub-Delivery": string;
+        "X-Hub-Signature-256": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Accepted (processed */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
     };
   };
 }

@@ -1139,6 +1139,7 @@ type GithubInstallation struct {
 	AccountLogin         string
 	SuspendedAt          *time.Time
 	CreatedAt            time.Time
+	DeletedAt            *time.Time
 }
 
 type LoginToken struct {
@@ -1173,6 +1174,7 @@ type Repo struct {
 	DefaultBranch  string
 	Enabled        bool
 	CreatedAt      time.Time
+	RemovedAt      *time.Time
 }
 
 type Run struct {
@@ -1192,6 +1194,7 @@ type Run struct {
 	CreatedAt  time.Time
 	StartedAt  *time.Time
 	FinishedAt *time.Time
+	FromFork   bool
 }
 
 type RunPhase struct {
@@ -1234,4 +1237,10 @@ type User struct {
 	AvatarUrl    *string
 	GithubUserID *int64
 	CreatedAt    time.Time
+}
+
+type WebhookDelivery struct {
+	DeliveryID string
+	Event      string
+	ReceivedAt time.Time
 }

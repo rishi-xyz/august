@@ -8,7 +8,7 @@
 | Dashboard | `HttpOnly; Secure; SameSite=Lax` session cookie, plus a CSRF token on mutations | User's memberships + role ([RBAC](../04-frontend/auth-and-rbac.md)) |
 | Cloud runner | **Run token**: signed, one run, expires at TTL | Only that run's runner endpoints |
 | Self-hosted runner | **Org API token** (`aug_…`, stored hashed) | Create runs and upload results for that org's repos |
-| GitHub | HMAC-SHA256 webhook signature | `/webhooks/github` only |
+| GitHub | HMAC-SHA256 webhook signature | `POST /v1/github/webhook` only |
 
 ## Auth endpoints
 | Method & path | Purpose |
@@ -19,7 +19,15 @@
 | `POST /v1/auth/logout` | End the session |
 | `GET /v1/me/sessions` · `DELETE /v1/me/sessions/{id}` | List and revoke own sessions |
 
-The dashboard reaches the API through its `/api` rewrite, so the GitHub callback URL is `<AUGUST_PUBLIC_URL>/api/v1/auth/github/callback`. Register that URL on the GitHub OAuth app.
+The dashboard reaches the API through its `/api` rewrite, so GitHub's callback URLs are `<AUGUST_PUBLIC_URL>/api/v1/auth/github/callback` and `…/api/v1/github/install/callback` ([setup](github-integration.md#creating-the-github-app)).
+
+## GitHub endpoints
+| Method & path | Purpose | Role |
+|---|---|---|
+| `GET /v1/orgs/{org}/github/install` | Start connecting GitHub (browser navigation) | admin |
+| `GET /v1/github/setup` · `GET /v1/github/install/callback` | Install flow redirects ([how it proves access](github-integration.md#connecting-an-org-built-in-checklist-25)) | signed in |
+| `GET /v1/orgs/{org}/github/installations` | Connected GitHub accounts | viewer |
+| `POST /v1/github/webhook` | GitHub App webhooks, signature-checked | – |
 
 ## Resources (dashboard)
 | Method & path | Purpose | Min role |
@@ -28,7 +36,7 @@ The dashboard reaches the API through its `/api` rewrite, so the GitHub callback
 | `POST /v1/orgs` · `GET/PATCH /v1/orgs/{org}` | Create (caller becomes owner) / read / rename an org | any / view / owner |
 | `GET /v1/orgs/{org}/members` · `PATCH/DELETE …/members/{user}` | Members and roles (members join through invites) | view / admin |
 | `POST /v1/orgs/{org}/invites` · `POST /v1/invites/{token}/accept` | Invites | admin |
-| `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo}` | List; enable or disable | member / admin |
+| `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo_id}` | List connected repos; turn runs on or off | viewer / admin |
 | `POST …/repos/{repo}/detect` | Detect stack + AI-proposed `august.yml` | admin |
 | `GET/PUT/DELETE …/repos/{repo}/secrets/{name}` | Secrets (values write-only) | admin |
 | `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs | viewer / member |

@@ -11,3 +11,6 @@ output-options:
   # Generate every schema, not only those referenced by an operation, so shared
   # types such as Problem have one Go definition (rule R2).
   skip-prune: true
+  # Served by a plain handler: the webhook signature covers the raw body,
+  # which the generated server would decode first.
+  exclude-operation-ids: [githubWebhook]

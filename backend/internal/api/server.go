@@ -14,6 +14,9 @@ import (
 	"net/url"
 
 	"github.com/august-dev/august/backend/internal/auth"
+	"github.com/august-dev/august/backend/internal/config"
+	"github.com/august-dev/august/backend/internal/github"
+	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
@@ -23,20 +26,47 @@ import (
 // storage through presigned URLs, never through the API.
 const maxBodyBytes = 1 << 20
 
+// Options configures New.
+type Options struct {
+	Store  *store.Store
+	Log    *slog.Logger
+	Mailer auth.Mailer
+	// PublicURL is the dashboard origin (config.Config.PublicURL).
+	PublicURL *url.URL
+	// GitHub enables GitHub sign-in, and with an App, connecting repositories.
+	GitHub *config.GitHub
+	// HTTPClient calls GitHub; nil uses one with a 10-second timeout.
+	HTTPClient *http.Client
+}
+
+// New builds the services and returns the handler for the whole API. It is
+// the one place they are wired together, for cmd/api and for tests.
+func New(o Options) (http.Handler, error) {
+	a := auth.New(auth.Options{
+		Store: o.Store, Mailer: o.Mailer, Log: o.Log, PublicURL: o.PublicURL, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
+	})
+	gh := githubapp.New(githubapp.Options{
+		Store: o.Store, Log: o.Log, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
+		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"),
+	})
+	return newHandler(&Server{Auth: a, Orgs: org.New(o.Store), GitHub: gh, Store: o.Store, Log: o.Log}, o.PublicURL)
+}
+
 // Server implements every operation of the generated StrictServerInterface.
 type Server struct {
-	Auth  *auth.Service
-	Orgs  *org.Service
-	Store *store.Store
-	Log   *slog.Logger
+	Auth   *auth.Service
+	Orgs   *org.Service
+	GitHub *githubapp.Service
+	Store  *store.Store
+	Log    *slog.Logger
 }
 
 var _ StrictServerInterface = (*Server)(nil)
 
-// NewHandler returns the http.Handler that serves the whole API through the
+// newHandler returns the http.Handler that serves the whole API through the
 // generated router. publicURL is the dashboard origin that browser requests
 // must come from. Errors become RFC 9457 problems; unexpected ones go to s.Log.
-func NewHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
+func newHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
 	g, err := newGuard(s.Auth, s.Store, publicURL)
 	if err != nil {
 		return nil, err
@@ -55,8 +85,10 @@ func NewHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
 			WriteProblem(w, r, http.StatusInternalServerError, "")
 		},
 	})
-	h := HandlerWithOptions(strict, StdHTTPServerOptions{ErrorHandlerFunc: badRequest})
-	return http.MaxBytesHandler(h, maxBodyBytes), nil
+	mux := http.NewServeMux()
+	mux.Handle("POST /v1/github/webhook", http.MaxBytesHandler(http.HandlerFunc(s.githubWebhook), github.MaxWebhookBody))
+	mux.Handle("/", http.MaxBytesHandler(HandlerWithOptions(strict, StdHTTPServerOptions{ErrorHandlerFunc: badRequest}), maxBodyBytes))
+	return mux, nil
 }
 
 // problemError makes a handler or the guard answer with a problem response.

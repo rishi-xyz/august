@@ -4,10 +4,15 @@
 package config
 
 import (
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
 )
 
@@ -44,8 +49,8 @@ type Config struct {
 	SMTPURL *url.URL
 	// MailFrom is the From address of every email.
 	MailFrom string
-	// GitHubOAuth is the GitHub sign-in app; nil disables "Continue with GitHub".
-	GitHubOAuth *GitHubOAuth
+	// GitHub is the GitHub App (sign-in and repositories); nil disables both.
+	GitHub *GitHub
 	// OTLPEndpoint is the base URL of an OTLP/HTTP collector, e.g.
 	// "http://127.0.0.1:4318". Empty disables trace export (traces are still
 	// created, so logs keep their trace IDs). Read from the standard
@@ -53,10 +58,14 @@ type Config struct {
 	OTLPEndpoint string
 }
 
-// GitHubOAuth configures sign-in with GitHub.
-type GitHubOAuth struct {
+// GitHub configures the GitHub App. Its client ID and secret sign users in
+// ("Continue with GitHub") and prove who installed the App; App enables
+// connecting repositories. An OAuth app's credentials work for sign-in only.
+type GitHub struct {
 	ClientID     string
 	ClientSecret string
+	// App is nil when only sign-in is configured.
+	App *GitHubApp
 	// WebURL and APIURL default to github.com; tests and GitHub Enterprise override them.
 	WebURL *url.URL
 	APIURL *url.URL
@@ -102,7 +111,7 @@ func Load(getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
-// loadWeb reads the settings for users and browsers: public URL, mail and GitHub sign-in.
+// loadWeb reads the settings for users and browsers: public URL, mail and GitHub.
 func loadWeb(cfg *Config, getenv func(string) string) error {
 	var err error
 	if cfg.PublicURL, err = parseHTTPURL(withDefault(getenv("AUGUST_PUBLIC_URL"), "http://localhost:3000")); err != nil {
@@ -124,17 +133,90 @@ func loadWeb(cfg *Config, getenv func(string) string) error {
 		return fmt.Errorf("%w: set both AUGUST_GITHUB_CLIENT_ID and AUGUST_GITHUB_CLIENT_SECRET, or neither", ErrInvalid)
 	}
 	if id == "" {
+		for _, k := range gitHubAppVars {
+			if strings.TrimSpace(getenv(k)) != "" {
+				return fmt.Errorf("%w: %s needs AUGUST_GITHUB_CLIENT_ID and AUGUST_GITHUB_CLIENT_SECRET (the App's own)", ErrInvalid, k)
+			}
+		}
 		return nil
 	}
-	gh := &GitHubOAuth{ClientID: id, ClientSecret: secret}
+	gh := &GitHub{ClientID: id, ClientSecret: secret}
 	if gh.WebURL, err = parseHTTPURL(withDefault(getenv("AUGUST_GITHUB_URL"), "https://github.com")); err != nil {
 		return fmt.Errorf("%w: AUGUST_GITHUB_URL: %w", ErrInvalid, err)
 	}
 	if gh.APIURL, err = parseHTTPURL(withDefault(getenv("AUGUST_GITHUB_API_URL"), "https://api.github.com")); err != nil {
 		return fmt.Errorf("%w: AUGUST_GITHUB_API_URL: %w", ErrInvalid, err)
 	}
-	cfg.GitHubOAuth = gh
+	if gh.App, err = loadGitHubApp(getenv); err != nil {
+		return err
+	}
+	cfg.GitHub = gh
 	return nil
+}
+
+// GitHubApp holds what acting as the GitHub App needs.
+type GitHubApp struct {
+	// ID is the App ID from the App's settings page.
+	ID int64
+	// Slug is the App's URL name: github.com/apps/<slug>.
+	Slug string
+	// PrivateKey signs the App's JWTs. It is read from a file that the
+	// secrets manager mounts (LR-000: never in the repo or the environment).
+	PrivateKey *rsa.PrivateKey
+	// WebhookSecret verifies X-Hub-Signature-256 on webhooks.
+	WebhookSecret []byte
+}
+
+// gitHubAppVars must be set together.
+var gitHubAppVars = []string{"AUGUST_GITHUB_APP_ID", "AUGUST_GITHUB_APP_SLUG", "AUGUST_GITHUB_APP_PRIVATE_KEY_FILE", "AUGUST_GITHUB_WEBHOOK_SECRET"}
+
+// loadGitHubApp reads the App settings; it returns nil when none are set.
+func loadGitHubApp(getenv func(string) string) (*GitHubApp, error) {
+	v := map[string]string{}
+	for _, k := range gitHubAppVars {
+		if s := strings.TrimSpace(getenv(k)); s != "" {
+			v[k] = s
+		}
+	}
+	if len(v) == 0 {
+		return nil, nil //nolint:nilnil // no App configured is a valid state
+	}
+	if len(v) != len(gitHubAppVars) {
+		return nil, fmt.Errorf("%w: set all of %s, or none", ErrInvalid, strings.Join(gitHubAppVars, ", "))
+	}
+	id, err := strconv.ParseInt(v["AUGUST_GITHUB_APP_ID"], 10, 64)
+	if err != nil || id <= 0 {
+		return nil, fmt.Errorf("%w: AUGUST_GITHUB_APP_ID must be a positive integer", ErrInvalid)
+	}
+	key, err := readRSAKey(v["AUGUST_GITHUB_APP_PRIVATE_KEY_FILE"])
+	if err != nil {
+		return nil, fmt.Errorf("%w: AUGUST_GITHUB_APP_PRIVATE_KEY_FILE: %w", ErrInvalid, err)
+	}
+	return &GitHubApp{ID: id, Slug: v["AUGUST_GITHUB_APP_SLUG"], PrivateKey: key, WebhookSecret: []byte(v["AUGUST_GITHUB_WEBHOOK_SECRET"])}, nil
+}
+
+// readRSAKey reads a PEM RSA private key in PKCS #1 (as GitHub issues it) or PKCS #8 form.
+func readRSAKey(path string) (*rsa.PrivateKey, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // the path comes from the operator's config
+	if err != nil {
+		return nil, fmt.Errorf("read key: %w", err)
+	}
+	block, _ := pem.Decode(b)
+	if block == nil {
+		return nil, errors.New("no PEM block")
+	}
+	if key, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		return key, nil
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("parse key: %w", err)
+	}
+	key, ok := parsed.(*rsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("not an RSA key")
+	}
+	return key, nil
 }
 
 // parseHTTPURL parses s, which must be an absolute http(s) URL with a host.
