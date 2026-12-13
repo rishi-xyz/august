@@ -22,6 +22,14 @@ Built in 3.1. Callers use only these two interfaces ([`sandbox.go`](../../runner
 | `selfhosted` | Customer's GitHub Actions / self-hosted runner | Whatever the customer's runner gives (Docker on the runner); their infrastructure, their trust | MVP |
 | `firecracker` | Our cloud at scale | microVM per run | later |
 
+## Docker provider (`runner/sandbox/docker`)
+Built in 3.2. Every resource carries the labels `dev.august.sandbox=<run id>` and `dev.august.expires=<unix time>`; `Destroy` and `Sweep` select by them, so a crashed runner's leftovers are found.
+- **Runtime:** gVisor (`runsc`) when the daemon has it, else `runc` with a logged warning. A spec that requires `runsc` fails with `ErrUnavailable` where it is missing.
+- **Network:** one `internal` bridge network per run (`august-run-<id>`); containers find each other by name. Until the egress proxy lands, a spec with an allowlist is refused rather than ignored.
+- **Each container:** all capabilities dropped except `CHOWN DAC_OVERRIDE FOWNER FSETID KILL SETGID SETUID NET_BIND_SERVICE`; `no-new-privileges`; an init process; CPU, memory (no swap) and pid caps from the `Budget`; logs capped at 10 MB.
+- **Not yet enforced:** the disk limit (Docker's size option needs overlay2 on xfs with project quotas), and killing an exec past its timeout (Docker has no API for it; the process ends with the sandbox).
+- **Tests:** `runner/sandbox/sandboxtest` is the conformance suite every provider must pass: exec, timeouts, name-based networking, **no egress** (1.1.1.1, the metadata address, example.com), copy in/out, logs, budget, destroy, sweep, and refusing another sandbox's container.
+
 ## Layout of one run
 ```
 network: august-run-<id>   (internal, no default route)
