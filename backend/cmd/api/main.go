@@ -9,6 +9,7 @@ import (
 
 	"github.com/august-dev/august/backend/internal/api"
 	"github.com/august-dev/august/backend/internal/app"
+	"github.com/august-dev/august/backend/internal/blob"
 	"github.com/august-dev/august/backend/internal/httpx"
 	"github.com/august-dev/august/backend/internal/mail"
 )
@@ -24,10 +25,14 @@ func serve(ctx context.Context, d app.Deps) error {
 		return err
 	}
 	h, err := api.New(api.Options{
-		Store: d.Store, Log: d.Log, Mailer: mailer, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHub,
+		Store: d.Store, Log: d.Log, Mailer: mailer, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHub, S3: d.Config.S3,
 	})
 	if err != nil {
 		return err
+	}
+	// Storage only backs artifacts, so the API serves without it; say so loudly.
+	if err := blob.New(d.Config.S3).Ping(ctx); err != nil {
+		d.Log.WarnContext(ctx, "artifact storage unreachable; artifact downloads will fail", "err", err)
 	}
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", d.Config.HTTPAddr)
 	if err != nil {

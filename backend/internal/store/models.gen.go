@@ -1071,6 +1071,8 @@ type Artifact struct {
 	Bytes       int64
 	Sha256      []byte
 	CreatedAt   time.Time
+	Name        string
+	UploadedAt  *time.Time
 }
 
 type Finding struct {

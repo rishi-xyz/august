@@ -15,7 +15,7 @@ import (
 
 // newGitHubAPI serves the API with a GitHub App whose one installation (two
 // repositories) the fake's signed-in GitHub user can access.
-func newGitHubAPI(t *testing.T) testAPI {
+func newGitHubAPI(t *testing.T, opts ...func(*Options)) testAPI {
 	t.Helper()
 	gh := testutil.NewFakeGitHub(t, testutil.GitHubUser{ID: 5, Login: "octo"})
 	gh.EnableApp(t)
@@ -23,7 +23,7 @@ func newGitHubAPI(t *testing.T) testAPI {
 		{ID: 1, FullName: "acme-gh/web", DefaultBranch: "main", Branches: map[string]string{"main": testutil.TestSHA, "feature": strings.Repeat("f", 40)}},
 		{ID: 2, FullName: "acme-gh/api", DefaultBranch: "main"},
 	}})
-	a := newTestAPI(t, gh)
+	a := newTestAPI(t, gh, opts...)
 	a.gh = gh
 	return a
 }

@@ -25,11 +25,3 @@ SELECT EXISTS (
 INSERT INTO finding_evidence (org_id, finding_id, artifact_id)
 VALUES (@org_id, @finding_id, @artifact_id)
 ON CONFLICT DO NOTHING;
-
--- name: CreateArtifact :one
-INSERT INTO artifacts (org_id, run_id, kind, s3_key, content_type, bytes, sha256)
-VALUES (@org_id, @run_id, @kind, @s3_key, @content_type, @bytes, @sha256)
-RETURNING *;
-
--- name: ListArtifactsByRun :many
-SELECT * FROM artifacts WHERE org_id = @org_id AND run_id = @run_id ORDER BY id;

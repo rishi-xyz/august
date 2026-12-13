@@ -1,9 +1,7 @@
 package testutil
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"testing"
@@ -65,19 +63,11 @@ func (m *Mailpit) Latest(t testing.TB) MailpitMessage {
 
 func (m *Mailpit) get(t testing.TB, path string, out any) {
 	t.Helper()
-	req, err := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodGet, m.api+path, nil)
-	if err != nil {
-		t.Fatal(err)
+	code, body, _ := Fetch(t, m.api+path)
+	if code != http.StatusOK {
+		t.Fatalf("mailpit GET %s: %d", path, code)
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatal(fmt.Errorf("mailpit GET %s: %s", path, resp.Status))
-	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+	if err := json.Unmarshal([]byte(body), out); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -43,7 +43,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET …/runs/{run}/events` | Server-Sent Events: live phase updates (with phase events, 3.x / 5.4) | viewer |
 | `GET …/runs/{run}/findings` · `PATCH …/findings/{id}` | Findings; triage status | viewer / member |
 | `GET …/flows` · `POST …/flows/{flow}/versions/{v}/approve` · `GET …/export` | Flows; approve; export Playwright | viewer / member |
-| `GET …/artifacts/{id}` | 302 to a presigned URL | viewer |
+| `GET …/runs/{run}/artifacts` · `GET …/artifacts/{id}/download` | A run's uploaded artifacts; download = 302 to a 5-minute presigned URL, `Cache-Control: no-store` (built in 2.7) | viewer |
 | `GET …/metrics` | Trends: pass rate, flake rate, duration, cost | viewer |
 | `GET/POST/DELETE /v1/orgs/{org}/tokens` | Runner API tokens | admin |
 
@@ -53,9 +53,17 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `POST /v1/runner/runs` | (self-hosted) register a run: repo, SHA, PR → returns run ID + run token |
 | `GET /v1/runner/runs/{run}/config` | Resolved config + secrets (cloud mode; fetched once over TLS, never logged) |
 | `POST /v1/runner/runs/{run}/events` | Phase started / finished, progress (batched) |
-| `POST /v1/runner/runs/{run}/artifacts` | Request presigned PUT URLs for a batch of artifacts |
+| `POST /v1/runner/runs/{run}/artifacts` · `POST …/artifacts/{id}/complete` | Request presigned PUT URLs for a batch of artifacts (≤ 100), then confirm each upload. The service behind both is built (`internal/artifact`, 2.7); the endpoints arrive with run tokens (3.6) |
 | `POST /v1/runner/runs/{run}/results` | Final normalized results ([test-phases](test-phases.md#normalized-result-shared-schema-in-apiopenapiyaml)) |
 | `POST /v1/runner/llm/messages` | (cloud) LLM proxy: budget-checked, cost-logged |
+
+### Artifact storage (built in 2.7)
+- **Keys are IDs only:** `orgs/<org>/runs/<run>/<artifact>`. A file name is stored as data and sent back in `Content-Disposition`; it never reaches a storage path.
+- **Per-kind rules** (`internal/artifact`): each kind allows a fixed set of content types and a size cap (screenshot 20 MiB, video 500 MiB, trace 200 MiB, others 50–100 MiB). A test keeps the rules in step with the `artifact_kind` enum.
+- **The upload signature pins size and type**, so storage refuses any other body. The runner reports the SHA-256; the API records it but cannot recompute it without reading the object.
+- **Two steps:** a row is created when the upload is prepared, and it is listed or served only after `complete` finds an object of the declared size and type (`uploaded_at`).
+- **Downloads:** screenshots and videos are served `inline`; every other kind, HTML reports included, is an `attachment` and is served with the stored content type forced by the signature. Storage content never renders as a page on the storage origin.
+- **Config:** `AUGUST_S3_BUCKET` (required), `AUGUST_S3_REGION` (default `us-east-1`), `AUGUST_S3_ENDPOINT` (path-style, for SeaweedFS or another S3-compatible store), `AUGUST_S3_PUBLIC_ENDPOINT` (the host in presigned URLs when browsers and sandboxes reach storage by another name), keys as a pair or neither (then the AWS default credential chain). The API logs a warning at startup when the bucket is unreachable and keeps serving.
 
 ## Conventions
 Cursor pagination (`?cursor=&limit=`) · `Idempotency-Key` header on POSTs from runners · timestamps in RFC 3339 UTC · resource IDs are UUIDv7 strings · rate limits per token and per IP (`429` + `Retry-After`).

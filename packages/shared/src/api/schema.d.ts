@@ -416,6 +416,51 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/runs/{run_id}/artifacts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    /** A run's uploaded artifacts */
+    get: operations["listRunArtifacts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/artifacts/{artifact_id}/download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        artifact_id: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * Redirect to a 5-minute download URL
+     * @description Media (screenshots, videos) are served inline; every other kind, HTML reports included, downloads as an attachment.
+     */
+    get: operations["downloadArtifact"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/github/setup": {
     parameters: {
       query?: never;
@@ -589,6 +634,23 @@ export interface components {
       detail?: string;
       instance?: string;
       request_id?: string;
+    };
+    /** @enum {string} */
+    ArtifactKind: "screenshot" | "video" | "trace" | "log" | "har" | "sarif" | "report";
+    Artifact: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      run_id: string;
+      kind: components["schemas"]["ArtifactKind"];
+      name: string;
+      content_type: string;
+      /** Format: int64 */
+      bytes: number;
+      /** @description Hex SHA-256 as reported by the runner. */
+      sha256: string;
+      /** Format: date-time */
+      created_at: string;
     };
     /** @enum {string} */
     RunTrigger: "pull_request" | "push" | "manual";
@@ -1283,6 +1345,54 @@ export interface operations {
       };
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
+    };
+  };
+  listRunArtifacts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Artifacts. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Artifact"][];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  downloadArtifact: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        artifact_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to the storage URL. */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components["responses"]["Problem"];
     };
   };
   githubSetup: {

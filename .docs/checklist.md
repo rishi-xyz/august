@@ -41,10 +41,11 @@
 - [x] 2.4 RBAC: Owner / Admin / Member / Viewer, enforced in middleware
 - [x] 2.5 GitHub App: install flow, webhook signature verification, push/PR events
 - [x] 2.6 Runs API + River job queue + orchestrator state machine (also: enqueue runs from webhooks, cancel a PR's older runs, repo sync as a job)
-- [ ] 2.7 Artifact storage (S3; SeaweedFS locally) with signed URLs
+- [x] 2.7 Artifact storage (S3; SeaweedFS locally) with signed URLs
 - [ ] 2.8 GitHub Check Runs + PR summary comment
 - [ ] 2.9 Auth hardening: per-IP rate limits on `/v1/auth/*` (client IP from a trusted proxy), send sign-in email from a River job, periodic cleanup of expired sessions, login tokens and old webhook deliveries, periodic `github.sync` reconcile of every installation
 - [ ] 2.10 Invites API: create (emailed link, role ≤ inviter's), list, revoke, accept on sign-in; `invites` table
+- [ ] 2.11 Retention: a daily job prunes runs and artifacts by plan (Free 7 days, Team 90) and deletes their objects; drops uploads never completed after a day
 
 ## Phase 3: Sandbox and runner
 - [ ] 3.1 Sandbox provider interface
@@ -52,6 +53,7 @@
 - [ ] 3.3 Repo boot: clone at SHA, stack auto-detect, compose/devcontainer support, DB + seed + test users
 - [ ] 3.4 `august.yml` parser + validation + "blocker" reporting when the app won't boot
 - [ ] 3.5 Third-party stubs: Mailpit, mock OAuth IdP, Stripe test mode, egress allowlist
+- [ ] 3.6 Runner protocol: per-run tokens (scoped to one run, TTL), config / events / artifacts (+ complete) / results endpoints, `Idempotency-Key`
 
 ## Phase 4: AI test agent
 - [ ] 4.1 LLM gateway (provider-agnostic, Claude default), token budgets, cost logging

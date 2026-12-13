@@ -28,47 +28,6 @@ func (q *Queries) AddFindingEvidence(ctx context.Context, arg AddFindingEvidence
 	return err
 }
 
-const createArtifact = `-- name: CreateArtifact :one
-INSERT INTO artifacts (org_id, run_id, kind, s3_key, content_type, bytes, sha256)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, org_id, run_id, kind, s3_key, content_type, bytes, sha256, created_at
-`
-
-type CreateArtifactParams struct {
-	OrgID       uuid.UUID
-	RunID       uuid.UUID
-	Kind        ArtifactKind
-	S3Key       string
-	ContentType string
-	Bytes       int64
-	Sha256      []byte
-}
-
-func (q *Queries) CreateArtifact(ctx context.Context, arg CreateArtifactParams) (Artifact, error) {
-	row := q.db.QueryRow(ctx, createArtifact,
-		arg.OrgID,
-		arg.RunID,
-		arg.Kind,
-		arg.S3Key,
-		arg.ContentType,
-		arg.Bytes,
-		arg.Sha256,
-	)
-	var i Artifact
-	err := row.Scan(
-		&i.ID,
-		&i.OrgID,
-		&i.RunID,
-		&i.Kind,
-		&i.S3Key,
-		&i.ContentType,
-		&i.Bytes,
-		&i.Sha256,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const createFinding = `-- name: CreateFinding :one
 INSERT INTO findings (
   org_id, repo_id, run_id, phase, kind, severity, title, detail, fingerprint,
@@ -162,45 +121,6 @@ func (q *Queries) FingerprintSeenBefore(ctx context.Context, arg FingerprintSeen
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const listArtifactsByRun = `-- name: ListArtifactsByRun :many
-SELECT id, org_id, run_id, kind, s3_key, content_type, bytes, sha256, created_at FROM artifacts WHERE org_id = $1 AND run_id = $2 ORDER BY id
-`
-
-type ListArtifactsByRunParams struct {
-	OrgID uuid.UUID
-	RunID uuid.UUID
-}
-
-func (q *Queries) ListArtifactsByRun(ctx context.Context, arg ListArtifactsByRunParams) ([]Artifact, error) {
-	rows, err := q.db.Query(ctx, listArtifactsByRun, arg.OrgID, arg.RunID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Artifact{}
-	for rows.Next() {
-		var i Artifact
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgID,
-			&i.RunID,
-			&i.Kind,
-			&i.S3Key,
-			&i.ContentType,
-			&i.Bytes,
-			&i.Sha256,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listFindingsByRun = `-- name: ListFindingsByRun :many

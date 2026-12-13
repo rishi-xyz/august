@@ -28,7 +28,7 @@ func envMap(m map[string]string) func(string) string {
 		if v, ok := m[k]; ok {
 			return v
 		}
-		return map[string]string{"AUGUST_DATABASE_URL": dbURL, "AUGUST_SMTP_URL": smtpURL}[k]
+		return map[string]string{"AUGUST_DATABASE_URL": dbURL, "AUGUST_SMTP_URL": smtpURL, "AUGUST_S3_BUCKET": "artifacts"}[k]
 	}
 }
 
@@ -45,7 +45,7 @@ func defaults() Config {
 	return Config{
 		Env: EnvLocal, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, DatabaseURL: dbURL,
 		PublicURL: mustURL("http://localhost:3000"), SMTPURL: mustURL(smtpURL), MailFrom: "August <noreply@localhost>",
-		RunTimeout: 30 * time.Minute,
+		RunTimeout: 30 * time.Minute, S3: S3{Region: "us-east-1", Bucket: "artifacts"},
 	}
 }
 
@@ -74,6 +74,19 @@ func TestLoad(t *testing.T) {
 			name: "whitespace is trimmed",
 			env:  map[string]string{"AUGUST_ENV": "  staging  ", "OTEL_EXPORTER_OTLP_ENDPOINT": " http://c:4318 "},
 			edit: func(c *Config) { c.Env, c.OTLPEndpoint = EnvStaging, "http://c:4318" },
+		},
+		{
+			name: "s3 with endpoints and keys",
+			env: map[string]string{
+				"AUGUST_S3_ENDPOINT": "http://seaweedfs:8333", "AUGUST_S3_PUBLIC_ENDPOINT": "https://files.example.com",
+				"AUGUST_S3_REGION": "eu-west-1", "AUGUST_S3_ACCESS_KEY": "ak", "AUGUST_S3_SECRET_KEY": "sk",
+			},
+			edit: func(c *Config) {
+				c.S3 = S3{
+					Endpoint: mustURL("http://seaweedfs:8333"), PublicEndpoint: mustURL("https://files.example.com"),
+					Region: "eu-west-1", Bucket: "artifacts", AccessKey: "ak", SecretKey: "sk",
+				}
+			},
 		},
 		{
 			name: "github sign-in with default URLs",
@@ -159,6 +172,9 @@ func TestLoadInvalid(t *testing.T) {
 		"github app partly set":        app(map[string]string{"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": keyFile, "AUGUST_GITHUB_WEBHOOK_SECRET": ""}),
 		"missing database url":         {"AUGUST_DATABASE_URL": " "},
 		"run timeout not a duration":   {"AUGUST_RUN_TIMEOUT": "30"},
+		"missing s3 bucket":            {"AUGUST_S3_BUCKET": ""},
+		"s3 key without secret":        {"AUGUST_S3_ACCESS_KEY": "ak"},
+		"s3 endpoint not a url":        {"AUGUST_S3_ENDPOINT": "seaweedfs:8333"},
 		"run timeout too short":        {"AUGUST_RUN_TIMEOUT": "5s"},
 		"unknown env":                  {"AUGUST_ENV": "prod"},
 		"bad log level":                {"AUGUST_LOG_LEVEL": "loud"},

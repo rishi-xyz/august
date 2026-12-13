@@ -16,6 +16,39 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ArtifactKind.
+const (
+	Har        ArtifactKind = "har"
+	Log        ArtifactKind = "log"
+	Report     ArtifactKind = "report"
+	Sarif      ArtifactKind = "sarif"
+	Screenshot ArtifactKind = "screenshot"
+	Trace      ArtifactKind = "trace"
+	Video      ArtifactKind = "video"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactKind enum.
+func (e ArtifactKind) Valid() bool {
+	switch e {
+	case Har:
+		return true
+	case Log:
+		return true
+	case Report:
+		return true
+	case Sarif:
+		return true
+	case Screenshot:
+		return true
+	case Trace:
+		return true
+	case Video:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Capability.
 const (
 	ManageMembers Capability = "manage_members"
@@ -189,6 +222,23 @@ func (e RunTrigger) Valid() bool {
 		return false
 	}
 }
+
+// Artifact defines model for Artifact.
+type Artifact struct {
+	Bytes       int64              `json:"bytes"`
+	ContentType string             `json:"content_type"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        ArtifactKind       `json:"kind"`
+	Name        string             `json:"name"`
+	RunId       openapi_types.UUID `json:"run_id"`
+
+	// Sha256 Hex SHA-256 as reported by the runner.
+	Sha256 string `json:"sha256"`
+}
+
+// ArtifactKind defines model for ArtifactKind.
+type ArtifactKind string
 
 // Capability Something a role may do in an org (backend/internal/rbac).
 type Capability string
@@ -675,6 +725,13 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/orgs/{org} (the `UpdateOrg` operationId).
 	UpdateOrg(ctx context.Context, org OrgSlug, body UpdateOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DownloadArtifact Redirect to a 5-minute download URL
+	//
+	// Media (screenshots, videos) are served inline; every other kind, HTML reports included, downloads as an attachment.
+	//
+	// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+	DownloadArtifact(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// StartGithubInstall Start connecting GitHub (browser navigation)
 	//
 	// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -757,6 +814,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/orgs/{org}/runs/{run_id} (the `GetRun` operationId).
 	GetRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunArtifacts A run's uploaded artifacts
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/artifacts (the `ListRunArtifacts` operationId).
+	ListRunArtifacts(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CancelRun Cancel a queued, booting or testing run
 	//
@@ -1102,6 +1164,23 @@ func (c *Client) UpdateOrg(ctx context.Context, org OrgSlug, body UpdateOrgJSONR
 	return c.Client.Do(req)
 }
 
+// DownloadArtifact Redirect to a 5-minute download URL
+//
+// Media (screenshots, videos) are served inline; every other kind, HTML reports included, downloads as an attachment.
+//
+// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+func (c *Client) DownloadArtifact(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadArtifactRequest(c.Server, org, artifactId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // StartGithubInstall Start connecting GitHub (browser navigation)
 //
 // Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -1305,6 +1384,21 @@ func (c *Client) ListRuns(ctx context.Context, org OrgSlug, params *ListRunsPara
 // Corresponds with GET /v1/orgs/{org}/runs/{run_id} (the `GetRun` operationId).
 func (c *Client) GetRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRunRequest(c.Server, org, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunArtifacts A run's uploaded artifacts
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/artifacts (the `ListRunArtifacts` operationId).
+func (c *Client) ListRunArtifacts(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunArtifactsRequest(c.Server, org, runId)
 	if err != nil {
 		return nil, err
 	}
@@ -2083,6 +2177,47 @@ func NewUpdateOrgRequestWithBody(server string, org OrgSlug, contentType string,
 	return req, nil
 }
 
+// NewDownloadArtifactRequest constructs an http.Request for the DownloadArtifact method
+func NewDownloadArtifactRequest(server string, org OrgSlug, artifactId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/artifacts/" + pathParam1 + "/download"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewStartGithubInstallRequest constructs an http.Request for the StartGithubInstall method
 func NewStartGithubInstallRequest(server string, org OrgSlug) (*http.Request, error) {
 	var err error
@@ -2548,6 +2683,47 @@ func NewGetRunRequest(server string, org OrgSlug, runId openapi_types.UUID) (*ht
 	return req, nil
 }
 
+// NewListRunArtifactsRequest constructs an http.Request for the ListRunArtifacts method
+func NewListRunArtifactsRequest(server string, org OrgSlug, runId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/runs/" + pathParam1 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCancelRunRequest constructs an http.Request for the CancelRun method
 func NewCancelRunRequest(server string, org OrgSlug, runId openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -2791,6 +2967,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/orgs/{org} (the `UpdateOrg` operationId).
 	UpdateOrgWithResponse(ctx context.Context, org OrgSlug, body UpdateOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgResponse, error)
 
+	// DownloadArtifactWithResponse Redirect to a 5-minute download URL
+	//
+	// Media (screenshots, videos) are served inline; every other kind, HTML reports included, downloads as an attachment.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+	DownloadArtifactWithResponse(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadArtifactResponse, error)
+
 	// StartGithubInstallWithResponse Start connecting GitHub (browser navigation)
 	//
 	// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -2887,6 +3072,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/orgs/{org}/runs/{run_id} (the `GetRun` operationId).
 	GetRunWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRunResponse, error)
+
+	// ListRunArtifactsWithResponse A run's uploaded artifacts
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/artifacts (the `ListRunArtifacts` operationId).
+	ListRunArtifactsWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListRunArtifactsResponse, error)
 
 	// CancelRunWithResponse Cancel a queued, booting or testing run
 	//
@@ -3595,6 +3787,47 @@ func (r UpdateOrgResponse) ContentType() string {
 	return ""
 }
 
+type DownloadArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DownloadArtifactResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type StartGithubInstallResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4082,6 +4315,54 @@ func (r GetRunResponse) ContentType() string {
 	return ""
 }
 
+type ListRunArtifactsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Artifact
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunArtifactsResponse) GetJSON200() *[]Artifact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRunArtifactsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunArtifactsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunArtifactsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunArtifactsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunArtifactsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CancelRunResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4415,6 +4696,21 @@ func (c *ClientWithResponses) UpdateOrgWithResponse(ctx context.Context, org Org
 	return ParseUpdateOrgResponse(rsp)
 }
 
+// DownloadArtifactWithResponse Redirect to a 5-minute download URL
+//
+// Media (screenshots, videos) are served inline; every other kind, HTML reports included, downloads as an attachment.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
+func (c *ClientWithResponses) DownloadArtifactWithResponse(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadArtifactResponse, error) {
+	rsp, err := c.DownloadArtifact(ctx, org, artifactId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadArtifactResponse(rsp)
+}
+
 // StartGithubInstallWithResponse Start connecting GitHub (browser navigation)
 //
 // Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -4588,6 +4884,19 @@ func (c *ClientWithResponses) GetRunWithResponse(ctx context.Context, org OrgSlu
 		return nil, err
 	}
 	return ParseGetRunResponse(rsp)
+}
+
+// ListRunArtifactsWithResponse A run's uploaded artifacts
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/artifacts (the `ListRunArtifacts` operationId).
+func (c *ClientWithResponses) ListRunArtifactsWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListRunArtifactsResponse, error) {
+	rsp, err := c.ListRunArtifacts(ctx, org, runId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunArtifactsResponse(rsp)
 }
 
 // CancelRunWithResponse Cancel a queued, booting or testing run
@@ -5086,6 +5395,35 @@ func ParseUpdateOrgResponse(rsp *http.Response) (*UpdateOrgResponse, error) {
 	return response, nil
 }
 
+// ParseDownloadArtifactResponse parses an HTTP response from a DownloadArtifactWithResponse call
+func ParseDownloadArtifactResponse(rsp *http.Response) (*DownloadArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 302:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseStartGithubInstallResponse parses an HTTP response from a StartGithubInstallWithResponse call
 func ParseStartGithubInstallResponse(rsp *http.Response) (*StartGithubInstallResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5415,6 +5753,39 @@ func ParseGetRunResponse(rsp *http.Response) (*GetRunResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Run
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunArtifactsResponse parses an HTTP response from a ListRunArtifactsWithResponse call
+func ParseListRunArtifactsResponse(rsp *http.Response) (*ListRunArtifactsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunArtifactsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Artifact
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

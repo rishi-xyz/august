@@ -282,21 +282,43 @@ func TestFindings(t *testing.T) {
 		}
 	}
 
-	art, err := s.CreateArtifact(ctx, store.CreateArtifactParams{
-		OrgID: f.Org.ID, RunID: second.ID, Kind: store.ArtifactKindScreenshot, S3Key: "acme/run/1.png",
-		ContentType: "image/png", Bytes: 10, Sha256: make([]byte, 32),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	art := newArtifact(t, s, second)
 	evidence := store.AddFindingEvidenceParams{OrgID: f.Org.ID, FindingID: crit.ID, ArtifactID: art.ID}
 	for range 2 { // idempotent
 		if err := s.AddFindingEvidence(ctx, evidence); err != nil {
 			t.Fatal(err)
 		}
 	}
-	arts, err := s.ListArtifactsByRun(ctx, store.ListArtifactsByRunParams{OrgID: f.Org.ID, RunID: second.ID})
-	if err != nil || len(arts) != 1 {
-		t.Errorf("ListArtifactsByRun = %+v, %v", arts, err)
+}
+
+// newArtifact records a pending screenshot for run.
+func newArtifact(t *testing.T, s *store.Store, run store.Run) store.Artifact {
+	t.Helper()
+	art, err := s.CreateArtifact(t.Context(), store.CreateArtifactParams{
+		ID: uuid.New(), OrgID: run.OrgID, RunID: run.ID, Kind: store.ArtifactKindScreenshot, S3Key: "acme/run/" + uuid.NewString(),
+		Name: "1.png", ContentType: "image/png", Bytes: 10, Sha256: make([]byte, 32),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return art
+}
+
+func TestArtifactsListedOnceUploaded(t *testing.T) {
+	t.Parallel()
+	s := testutil.NewStore(t)
+	ctx := t.Context()
+	f := newFixture(t, s, "acme", 1)
+	run := newRun(t, s, f)
+	art := newArtifact(t, s, run)
+	byRun := store.ListRunArtifactsParams{OrgID: f.Org.ID, RunID: run.ID}
+	if arts, err := s.ListRunArtifacts(ctx, byRun); err != nil || len(arts) != 0 {
+		t.Errorf("before upload ListRunArtifacts = %+v, %v; want none", arts, err)
+	}
+	if _, err := s.MarkArtifactUploaded(ctx, store.MarkArtifactUploadedParams{OrgID: f.Org.ID, ID: art.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if arts, err := s.ListRunArtifacts(ctx, byRun); err != nil || len(arts) != 1 {
+		t.Errorf("after upload ListRunArtifacts = %+v, %v", arts, err)
 	}
 }

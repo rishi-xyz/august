@@ -1,8 +1,11 @@
 package testutil
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -18,4 +21,41 @@ func ServeAndCheck(t testing.TB, h http.Handler, method, path string, wantCode i
 	if wantBody != "" && rec.Body.String() != wantBody {
 		t.Errorf("%s %s: body = %q, want %q", method, path, rec.Body.String(), wantBody)
 	}
+}
+
+// PutPresigned uploads body to a presigned URL with the signed headers, as a
+// runner does, and returns the response status.
+func PutPresigned(t testing.TB, url string, h http.Header, body string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header = h.Clone()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+// Fetch GETs url and returns the status, body and headers.
+func Fetch(t testing.TB, url string) (int, string, http.Header) {
+	t.Helper()
+	// Not canceled with the test, so cleanups can fetch too.
+	req, err := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(b), resp.Header
 }

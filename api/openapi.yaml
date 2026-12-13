@@ -375,6 +375,39 @@ paths:
               schema: { $ref: "#/components/schemas/Run" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/runs/{run_id}/artifacts:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: run_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listRunArtifacts
+      summary: A run's uploaded artifacts
+      tags: [runs]
+      x-august-capability: view
+      responses:
+        "200":
+          description: Artifacts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Artifact" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/artifacts/{artifact_id}/download:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: artifact_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: downloadArtifact
+      summary: Redirect to a 5-minute download URL
+      description: >
+        Media (screenshots, videos) are served inline; every other kind,
+        HTML reports included, downloads as an attachment.
+      tags: [runs]
+      x-august-capability: view
+      responses:
+        "302": { description: Redirect to the storage URL. }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/github/setup:
     get:
       operationId: githubSetup
@@ -580,6 +613,21 @@ components:
         detail: { type: string }
         instance: { type: string }
         request_id: { type: string }
+    ArtifactKind:
+      type: string
+      enum: [screenshot, video, trace, log, har, sarif, report]
+    Artifact:
+      type: object
+      required: [id, run_id, kind, name, content_type, bytes, sha256, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        run_id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/ArtifactKind" }
+        name: { type: string }
+        content_type: { type: string }
+        bytes: { type: integer, format: int64 }
+        sha256: { type: string, description: Hex SHA-256 as reported by the runner. }
+        created_at: { type: string, format: date-time }
     RunTrigger:
       type: string
       enum: [pull_request, push, manual]

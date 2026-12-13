@@ -9,8 +9,8 @@
 ### `github.com/august-dev/august/backend/cmd/api`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:16` | entrypoint |
-| `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:21` | api.main |
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:17` | entrypoint |
+| `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:22` | api.main |
 
 ### `github.com/august-dev/august/backend/cmd/migrate`
 | Name | Signature | Description | Defined in | Used by |
@@ -27,6 +27,9 @@
 ### `github.com/august-dev/august/backend/internal/api`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
+| `Server.ListRunArtifacts` | `(ctx context.Context, req ListRunArtifactsRequestObject) (ListRunArtifactsResponseObject, error)` | ListRunArtifacts lists a run's uploaded artifacts. | `backend/internal/api/artifacts.go:14` | exported API / interface |
+| `Server.DownloadArtifact` | `(ctx context.Context, req DownloadArtifactRequestObject) (DownloadArtifactResponseObject, error)` | DownloadArtifact redirects to a short-lived storage URL. | `backend/internal/api/artifacts.go:39` | exported API / interface |
+| `redirect.VisitDownloadArtifactResponse` | `(w net/http.ResponseWriter) error` | VisitDownloadArtifactResponse writes the response. | `backend/internal/api/artifacts.go:55` | exported API / interface |
 | `Server.RequestMagicLink` | `(ctx context.Context, req RequestMagicLinkRequestObject) (RequestMagicLinkResponseObject, error)` | RequestMagicLink emails a sign-in link. | `backend/internal/api/auth.go:13` | exported API / interface |
 | `Server.VerifyMagicLink` | `(ctx context.Context, req VerifyMagicLinkRequestObject) (VerifyMagicLinkResponseObject, error)` | VerifyMagicLink exchanges a magic-link token for a session cookie. | `backend/internal/api/auth.go:27` | exported API / interface |
 | `Server.StartGithubLogin` | `(_ context.Context, req StartGithubLoginRequestObject) (StartGithubLoginResponseObject, error)` | StartGithubLogin redirects to GitHub's consent page. | `backend/internal/api/auth.go:39` | exported API / interface |
@@ -35,7 +38,7 @@
 | `cookieNoContent.write` | `(w net/http.ResponseWriter) error` | _(no doc comment)_ | `backend/internal/api/auth.go:86` | api.cookieNoContent.VisitLogoutResponse, api.cookieNoContent.VisitVerifyMagicLinkResponse |
 | `cookieNoContent.VisitVerifyMagicLinkResponse` | `(w net/http.ResponseWriter) error` | VisitVerifyMagicLinkResponse writes the response. | `backend/internal/api/auth.go:96` | exported API / interface |
 | `cookieNoContent.VisitLogoutResponse` | `(w net/http.ResponseWriter) error` | VisitLogoutResponse writes the response. | `backend/internal/api/auth.go:99` | exported API / interface |
-| `redirect.write` | `(w net/http.ResponseWriter) error` | _(no doc comment)_ | `backend/internal/api/auth.go:107` | api.redirect.VisitGithubInstallCallbackResponse, api.redirect.VisitGithubLoginCallbackResponse, api.redirect.VisitGithubSetupResponse, api.redirect.VisitStartGithubInstallResponse, +1 more |
+| `redirect.write` | `(w net/http.ResponseWriter) error` | _(no doc comment)_ | `backend/internal/api/auth.go:107` | api.redirect.VisitDownloadArtifactResponse, api.redirect.VisitGithubInstallCallbackResponse, api.redirect.VisitGithubLoginCallbackResponse, api.redirect.VisitGithubSetupResponse, +2 more |
 | `redirect.VisitStartGithubLoginResponse` | `(w net/http.ResponseWriter) error` | VisitStartGithubLoginResponse writes the response. | `backend/internal/api/auth.go:118` | exported API / interface |
 | `redirect.VisitGithubLoginCallbackResponse` | `(w net/http.ResponseWriter) error` | VisitGithubLoginCallbackResponse writes the response. | `backend/internal/api/auth.go:121` | exported API / interface |
 | `noStore` | `(w net/http.ResponseWriter)` | noStore keeps auth responses out of every cache. | `backend/internal/api/auth.go:124` | api.cookieNoContent.write, api.redirect.write |
@@ -59,7 +62,7 @@
 | `clientOf` | `(r *net/http.Request) github.com/august-dev/august/backend/internal/auth.Client` | clientOf describes the caller for session records. | `backend/internal/api/guard.go:146` | api.guard.middleware |
 | `withClient` | `(ctx context.Context, c github.com/august-dev/august/backend/internal/auth.Client) context.Context` | _(no doc comment)_ | `backend/internal/api/guard.go:157` | api.guard.middleware |
 | `clientFrom` | `(ctx context.Context) github.com/august-dev/august/backend/internal/auth.Client` | clientFrom returns the caller set by the guard. | `backend/internal/api/guard.go:162` | api.Server.GithubLoginCallback, api.Server.VerifyMagicLink |
-| `access` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, error)` | access returns the caller's membership of the request's org. | `backend/internal/api/guard.go:169` | api.Server.CancelRun, api.Server.GetOrg, api.Server.GetRun, api.Server.ListGithubInstallations, +7 more |
+| `access` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, error)` | access returns the caller's membership of the request's org. | `backend/internal/api/guard.go:169` | api.Server.CancelRun, api.Server.DownloadArtifact, api.Server.GetOrg, api.Server.GetRun, +9 more |
 | `identity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/auth.Identity, error)` | identity returns the signed-in caller. | `backend/internal/api/guard.go:179` | api.Server.CreateOrg, api.Server.GetMe, api.Server.GithubInstallCallback, api.Server.GithubSetup, +4 more |
 | `Server.GetMe` | `(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error)` | GetMe returns the signed-in user, their orgs with roles, and the CSRF token. | `backend/internal/api/me.go:12` | exported API / interface |
 | `Server.ListMySessions` | `(ctx context.Context, _ ListMySessionsRequestObject) (ListMySessionsResponseObject, error)` | ListMySessions lists the signed-in user's active sessions. | `backend/internal/api/me.go:29` | exported API / interface |
@@ -79,19 +82,31 @@
 | `Server.CancelRun` | `(ctx context.Context, req CancelRunRequestObject) (CancelRunResponseObject, error)` | CancelRun cancels a run that is queued, booting or testing. | `backend/internal/api/runs.go:62` | exported API / interface |
 | `Server.StartRun` | `(ctx context.Context, req StartRunRequestObject) (StartRunResponseObject, error)` | StartRun queues a manual run on a branch's latest commit. | `backend/internal/api/runs.go:87` | exported API / interface |
 | `toRun` | `(r github.com/august-dev/august/backend/internal/store.Run, repoFullName string) Run` | toRun maps a run to the API shape. | `backend/internal/api/runs.go:113` | api.Server.CancelRun, api.Server.GetRun, api.Server.ListRuns, api.Server.StartRun |
-| `New` | `(o Options) (net/http.Handler, error)` | New builds the services and returns the handler for the whole API. | `backend/internal/api/server.go:45` | api.serve |
-| `newHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | newHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:74` | api.New |
-| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:106` | exported API / interface |
-| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:110` | api.Server.CancelRun, api.Server.GetRun, api.Server.GithubInstallCallback, api.Server.GithubSetup, +10 more |
-| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:114` | api.serve |
-| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:120` | api.InternalError, api.Server.githubWebhook, api.newHandler |
-| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:135` | exported API / interface |
+| `New` | `(o Options) (net/http.Handler, error)` | New builds the services and returns the handler for the whole API. | `backend/internal/api/server.go:49` | api.serve |
+| `newHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | newHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:81` | api.New |
+| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:113` | exported API / interface |
+| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:117` | api.Server.CancelRun, api.Server.DownloadArtifact, api.Server.GetRun, api.Server.GithubInstallCallback, +12 more |
+| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:121` | api.serve |
+| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:127` | api.InternalError, api.Server.githubWebhook, api.newHandler |
+| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:142` | exported API / interface |
 
 ### `github.com/august-dev/august/backend/internal/app`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Main` | `(service string, body Body) int` | Main runs body as service with the real process environment, stopping on SIGINT or SIGTERM, and returns the process exit code. | `backend/internal/app/app.go:57` | api.main, worker.main |
 | `Run` | `(ctx context.Context, opts Options, body Body) (err error)` | Run loads configuration, sets up logging and telemetry, opens the database, serves the ops endpoints and runs body. | `backend/internal/app/app.go:70` | app.Main |
+
+### `github.com/august-dev/august/backend/internal/artifact`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(s *github.com/august-dev/august/backend/internal/store.Store, b *github.com/august-dev/august/backend/internal/blob.Store) *Service` | New returns a Service. | `backend/internal/artifact/artifact.go:89` | api.New |
+| `Service.PrepareUploads` | `(ctx context.Context, run github.com/august-dev/august/backend/internal/store.Run, specs []Spec) ([]Upload, error)` | PrepareUploads validates specs and records one pending artifact per spec for run, returning a presigned upload for each. | `backend/internal/artifact/artifact.go:94` | exported API / interface |
+| `Service.Complete` | `(ctx context.Context, orgID github.com/google/uuid.UUID, id github.com/google/uuid.UUID) (github.com/august-dev/august/backend/internal/store.Artifact, error)` | Complete marks an artifact uploaded once storage holds an object of the declared size and type. | `backend/internal/artifact/artifact.go:134` | exported API / interface |
+| `Service.DownloadURL` | `(ctx context.Context, orgID github.com/google/uuid.UUID, id github.com/google/uuid.UUID) (string, error)` | DownloadURL signs a short-lived URL for an uploaded artifact. | `backend/internal/artifact/artifact.go:153` | api.Server.DownloadArtifact |
+| `Service.get` | `(ctx context.Context, orgID github.com/google/uuid.UUID, id github.com/google/uuid.UUID) (github.com/august-dev/august/backend/internal/store.Artifact, error)` | _(no doc comment)_ | `backend/internal/artifact/artifact.go:168` | artifact.Service.Complete, artifact.Service.DownloadURL |
+| `key` | `(run github.com/august-dev/august/backend/internal/store.Run, id github.com/google/uuid.UUID) string` | key is where an artifact's object lives. | `backend/internal/artifact/artifact.go:180` | artifact.Service.PrepareUploads |
+| `validate` | `(sp Spec) error` | validate checks a spec against its kind's rule. | `backend/internal/artifact/artifact.go:185` | artifact.Service.PrepareUploads |
+| `validName` | `(n string) bool` | _(no doc comment)_ | `backend/internal/artifact/artifact.go:202` | artifact.validate |
 
 ### `github.com/august-dev/august/backend/internal/auth`
 | Name | Signature | Description | Defined in | Used by |
@@ -124,15 +139,25 @@
 | `Service.VerifyMagicLink` | `(ctx context.Context, token string, c Client) (*net/http.Cookie, error)` | VerifyMagicLink consumes a magic-link token (single use) and starts a session for its email, creating the user on first sign-in. | `backend/internal/auth/magiclink.go:64` | api.Server.VerifyMagicLink |
 | `normalizeEmail` | `(email string) (string, error)` | normalizeEmail accepts a bare address ("a@b.c", no display name) of at most maxEmailLen bytes, trimmed of surrounding space. | `backend/internal/auth/magiclink.go:84` | auth.Service.RequestMagicLink, auth.Service.githubProfile |
 
+### `github.com/august-dev/august/backend/internal/blob`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(cfg github.com/august-dev/august/backend/internal/config.S3) *Store` | New returns a Store for cfg. | `backend/internal/blob/blob.go:32` | api.New, api.serve |
+| `Store.PresignPut` | `(ctx context.Context, key string, contentType string, size int64, ttl time.Duration) (string, net/http.Header, error)` | PresignPut returns a URL that accepts exactly one PUT of size bytes of contentType at key until ttl passes, and the headers the request must carry. | `backend/internal/blob/blob.go:60` | artifact.Service.PrepareUploads |
+| `Store.PresignGet` | `(ctx context.Context, key string, contentType string, contentDisposition string, ttl time.Duration) (string, error)` | PresignGet returns a URL that downloads key until ttl passes. | `backend/internal/blob/blob.go:79` | artifact.Service.DownloadURL |
+| `Store.Head` | `(ctx context.Context, key string) (Object, error)` | Head reads an object's size and type. | `backend/internal/blob/blob.go:96` | artifact.Service.Complete |
+| `Store.Ping` | `(ctx context.Context) error` | Ping checks that the bucket is reachable with the configured credentials. | `backend/internal/blob/blob.go:108` | api.serve |
+
 ### `github.com/august-dev/august/backend/internal/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:84` | app.Run, migrate.run |
-| `loadWeb` | `(cfg *Config, getenv func(string) string) error` | loadWeb reads the settings for users and browsers: public URL, mail and GitHub. | `backend/internal/config/config.go:125` | config.Load |
-| `loadGitHubApp` | `(getenv func(string) string) (*GitHubApp, error)` | loadGitHubApp reads the App settings; it returns nil when none are set. | `backend/internal/config/config.go:184` | config.loadWeb |
-| `readRSAKey` | `(path string) (*crypto/rsa.PrivateKey, error)` | readRSAKey reads a PEM RSA private key in PKCS #1 (as GitHub issues it) or PKCS #8 form. | `backend/internal/config/config.go:209` | config.loadGitHubApp |
-| `parseHTTPURL` | `(s string) (*net/url.URL, error)` | parseHTTPURL parses s, which must be an absolute http(s) URL with a host. | `backend/internal/config/config.go:233` | config.Load, config.loadWeb |
-| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:245` | config.Load, config.loadWeb |
+| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:86` | app.Run, migrate.run |
+| `loadWeb` | `(cfg *Config, getenv func(string) string) error` | loadWeb reads the settings for users and browsers: public URL, mail and GitHub. | `backend/internal/config/config.go:130` | config.Load |
+| `loadS3` | `(getenv func(string) string) (S3, error)` | loadS3 reads the AUGUST_S3_* settings. | `backend/internal/config/config.go:188` | config.Load |
+| `loadGitHubApp` | `(getenv func(string) string) (*GitHubApp, error)` | loadGitHubApp reads the App settings; it returns nil when none are set. | `backend/internal/config/config.go:230` | config.loadWeb |
+| `readRSAKey` | `(path string) (*crypto/rsa.PrivateKey, error)` | readRSAKey reads a PEM RSA private key in PKCS #1 (as GitHub issues it) or PKCS #8 form. | `backend/internal/config/config.go:255` | config.loadGitHubApp |
+| `parseHTTPURL` | `(s string) (*net/url.URL, error)` | parseHTTPURL parses s, which must be an absolute http(s) URL with a host. | `backend/internal/config/config.go:279` | config.Load, config.loadS3, config.loadWeb |
+| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:291` | config.Load, config.loadS3, config.loadWeb |
 
 ### `github.com/august-dev/august/backend/internal/github`
 | Name | Signature | Description | Defined in | Used by |
@@ -274,7 +299,7 @@
 | `Store.Close` | `()` | Close waits for in-flight queries and closes every connection. | `backend/internal/store/store.go:63` | app.Run, testutil.OpenStore |
 | `Store.Ping` | `(ctx context.Context) error` | Ping reports whether the database answers; it backs the readiness check. | `backend/internal/store/store.go:66` | app.Run |
 | `Tx.Pgx` | `() github.com/jackc/pgx/v5.Tx` | Pgx returns the underlying transaction. | `backend/internal/store/store.go:82` | jobs.Client.Enqueue |
-| `Store.WithTx` | `(ctx context.Context, fn func(tx *Tx) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:87` | api.Server.CancelRun, githubapp.Service.HandleWebhook, githubapp.Service.StartRun, githubapp.Service.claim, +5 more |
+| `Store.WithTx` | `(ctx context.Context, fn func(tx *Tx) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:87` | api.Server.CancelRun, artifact.Service.PrepareUploads, githubapp.Service.HandleWebhook, githubapp.Service.StartRun, +6 more |
 | `Store.RiverDriver` | `() github.com/riverqueue/river/riverdriver.Driver[github.com/jackc/pgx/v5.Tx]` | RiverDriver returns the River driver over the store's pool, for the job queue (package jobs). | `backend/internal/store/store.go:97` | jobs.newClient |
 | `Migrate` | `(ctx context.Context, url string, log *log/slog.Logger) error` | Migrate applies every pending migration to the database at url: August's own (goose, embedded) and then the job queue's (River's versioned migrator; ADR-0008). | `backend/internal/store/store.go:103` | migrate.run, testutil.startPostgres |
 | `Store.checkSchema` | `(ctx context.Context) error` | checkSchema compares the database's migration version with the latest embedded one. | `backend/internal/store/store.go:130` | store.Open |
@@ -319,7 +344,9 @@
 | `FakeGitHub.verifyJWT` | `(tok string) error` | verifyJWT checks an RS256 App JWT like GitHub does: signature, issuer, expiry. | `backend/internal/testutil/github.go:288` | testutil.FakeGitHub.appAPI |
 | `bearer` | `(r *net/http.Request) string` | _(no doc comment)_ | `backend/internal/testutil/github.go:323` | testutil.FakeGitHub.appAPI, testutil.FakeGitHub.installationAPI, testutil.FakeGitHub.userAPI |
 | `writeJSON` | `(w net/http.ResponseWriter, v any)` | _(no doc comment)_ | `backend/internal/testutil/github.go:327` | testutil.FakeGitHub.branch, testutil.FakeGitHub.installation, testutil.FakeGitHub.installationRepos, testutil.FakeGitHub.installationToken, +2 more |
-| `ServeAndCheck` | `(t testing.TB, h net/http.Handler, method string, path string, wantCode int, wantBody string)` | ServeAndCheck sends method path to h and fails the test unless the response has wantCode and, when wantBody is not empty, exactly wantBody. | `backend/internal/testutil/http.go:11` | exported API / interface |
+| `ServeAndCheck` | `(t testing.TB, h net/http.Handler, method string, path string, wantCode int, wantBody string)` | ServeAndCheck sends method path to h and fails the test unless the response has wantCode and, when wantBody is not empty, exactly wantBody. | `backend/internal/testutil/http.go:14` | exported API / interface |
+| `PutPresigned` | `(t testing.TB, url string, h net/http.Header, body string) int` | PutPresigned uploads body to a presigned URL with the signed headers, as a runner does, and returns the response status. | `backend/internal/testutil/http.go:28` | exported API / interface |
+| `Fetch` | `(t testing.TB, url string) (int, string, net/http.Header)` | Fetch GETs url and returns the status, body and headers. | `backend/internal/testutil/http.go:44` | testutil.Mailpit.get |
 | `LogBuffer.Write` | `(p []byte) (int, error)` | Write appends p; it is safe to call from several goroutines. | `backend/internal/testutil/log.go:22` | exported API / interface |
 | `LogBuffer.String` | `() string` | String returns everything written so far. | `backend/internal/testutil/log.go:29` | testutil.LogBuffer.Find, testutil.LogBuffer.Lines |
 | `LogBuffer.Lines` | `(t testing.TB) []map[string]any` | Lines decodes every JSON log line written so far, failing the test on bad JSON. | `backend/internal/testutil/log.go:36` | testutil.LogBuffer.Find |
@@ -328,9 +355,9 @@
 | `Mailbox.Send` | `(_ context.Context, m github.com/august-dev/august/backend/internal/mail.Message) error` | Send records m. | `backend/internal/testutil/mailbox.go:19` | exported API / interface |
 | `Mailbox.Messages` | `() []github.com/august-dev/august/backend/internal/mail.Message` | Messages returns a copy of everything sent so far. | `backend/internal/testutil/mailbox.go:27` | testutil.Mailbox.MagicLinkToken |
 | `Mailbox.MagicLinkToken` | `(t testing.TB, addr string) string` | MagicLinkToken returns the token from the last sign-in email sent to addr. | `backend/internal/testutil/mailbox.go:37` | exported API / interface |
-| `NewMailpit` | `(t testing.TB) *Mailpit` | NewMailpit starts Mailpit for one test; it is removed when the test ends. | `backend/internal/testutil/mailpit.go:23` | exported API / interface |
-| `Mailpit.Latest` | `(t testing.TB) MailpitMessage` | Latest returns the most recently received message, with its text and headers. | `backend/internal/testutil/mailpit.go:58` | exported API / interface |
-| `Mailpit.get` | `(t testing.TB, path string, out any)` | _(no doc comment)_ | `backend/internal/testutil/mailpit.go:66` | testutil.Mailpit.Latest |
+| `NewMailpit` | `(t testing.TB) *Mailpit` | NewMailpit starts Mailpit for one test; it is removed when the test ends. | `backend/internal/testutil/mailpit.go:21` | exported API / interface |
+| `Mailpit.Latest` | `(t testing.TB) MailpitMessage` | Latest returns the most recently received message, with its text and headers. | `backend/internal/testutil/mailpit.go:56` | exported API / interface |
+| `Mailpit.get` | `(t testing.TB, path string, out any)` | _(no doc comment)_ | `backend/internal/testutil/mailpit.go:64` | testutil.Mailpit.Latest |
 | `OpenAPIEnum` | `(t testing.TB, schema string) []string` | OpenAPIEnum returns the enum values of components.schemas[schema] in api/openapi.yaml, in order. | `backend/internal/testutil/openapi.go:14` | exported API / interface |
 | `NewDatabase` | `(t testing.TB) string` | NewDatabase returns the URL of a fresh, fully migrated database that is dropped when the test ends. | `backend/internal/testutil/postgres.go:40` | testutil.NewStore |
 | `NewStore` | `(t testing.TB) *github.com/august-dev/august/backend/internal/store.Store` | NewStore opens a store on a fresh database (NewDatabase), closed when the test ends. | `backend/internal/testutil/postgres.go:54` | exported API / interface |
@@ -338,7 +365,9 @@
 | `ExecSQL` | `(t testing.TB, url string, sql string)` | ExecSQL runs one raw statement on the database at url. | `backend/internal/testutil/postgres.go:72` | testutil.NewDatabase |
 | `startPostgres` | `(ctx context.Context) (net/url.URL, error)` | startPostgres starts the container and migrates the template database. | `backend/internal/testutil/postgres.go:86` | testutil.NewDatabase |
 | `withDatabase` | `(name string) string` | withDatabase returns the shared server's URL pointing at database name. | `backend/internal/testutil/postgres.go:110` | testutil.NewDatabase |
-| `composeImage` | `(service string) (string, error)` | composeImage reads the image of service from deploy/compose/docker-compose.yml, so tests and local dev run the same pinned version (rule R2). | `backend/internal/testutil/postgres.go:118` | testutil.NewMailpit, testutil.startPostgres |
+| `composeImage` | `(service string) (string, error)` | composeImage reads the image of service from deploy/compose/docker-compose.yml, so tests and local dev run the same pinned version (rule R2). | `backend/internal/testutil/postgres.go:118` | testutil.NewMailpit, testutil.startPostgres, testutil.startSeaweed |
+| `NewS3` | `(t testing.TB) github.com/august-dev/august/backend/internal/config.S3` | NewS3 returns storage settings for a fresh, empty bucket. | `backend/internal/testutil/s3.go:37` | exported API / interface |
+| `startSeaweed` | `(ctx context.Context) (*net/url.URL, error)` | _(no doc comment)_ | `backend/internal/testutil/s3.go:57` | testutil.NewS3 |
 | `NewTelemetry` | `(t testing.TB) *github.com/august-dev/august/backend/internal/telemetry.Telemetry` | NewTelemetry returns providers with no exporter (spans are created, not sent), shut down when the test ends. | `backend/internal/testutil/telemetry.go:11` | exported API / interface |
 
 ### `github.com/august-dev/august/runner/cmd/august`

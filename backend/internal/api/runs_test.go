@@ -17,9 +17,9 @@ type runsEnv struct {
 	web, api      Repo // acme-gh/web has branches main and feature
 }
 
-func newRunsEnv(t *testing.T) runsEnv {
+func newRunsEnv(t *testing.T, opts ...func(*Options)) runsEnv {
 	t.Helper()
-	a := newGitHubAPI(t)
+	a := newGitHubAPI(t, opts...)
 	e := runsEnv{testAPI: a, owner: a.newUser(t, "owner@example.com"), viewer: a.newUser(t, "viewer@example.com")}
 	o := a.createOrg(t, e.owner)
 	a.join(t, o.Id.String(), e.viewer, store.MemberRoleViewer)

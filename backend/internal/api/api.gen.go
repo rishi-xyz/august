@@ -23,6 +23,39 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ArtifactKind.
+const (
+	Har        ArtifactKind = "har"
+	Log        ArtifactKind = "log"
+	Report     ArtifactKind = "report"
+	Sarif      ArtifactKind = "sarif"
+	Screenshot ArtifactKind = "screenshot"
+	Trace      ArtifactKind = "trace"
+	Video      ArtifactKind = "video"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactKind enum.
+func (e ArtifactKind) Valid() bool {
+	switch e {
+	case Har:
+		return true
+	case Log:
+		return true
+	case Report:
+		return true
+	case Sarif:
+		return true
+	case Screenshot:
+		return true
+	case Trace:
+		return true
+	case Video:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Capability.
 const (
 	ManageMembers Capability = "manage_members"
@@ -307,6 +340,23 @@ func (e Severity) Valid() bool {
 		return false
 	}
 }
+
+// Artifact defines model for Artifact.
+type Artifact struct {
+	Bytes       int64              `json:"bytes"`
+	ContentType string             `json:"content_type"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        ArtifactKind       `json:"kind"`
+	Name        string             `json:"name"`
+	RunId       openapi_types.UUID `json:"run_id"`
+
+	// Sha256 Hex SHA-256 as reported by the runner.
+	Sha256 string `json:"sha256"`
+}
+
+// ArtifactKind defines model for ArtifactKind.
+type ArtifactKind string
 
 // Capability Something a role may do in an org (backend/internal/rbac).
 type Capability string
@@ -659,6 +709,9 @@ type ServerInterface interface {
 	// UpdateOrg Rename an org
 	// (PATCH /v1/orgs/{org})
 	UpdateOrg(w http.ResponseWriter, r *http.Request, org OrgSlug)
+	// DownloadArtifact Redirect to a 5-minute download URL
+	// (GET /v1/orgs/{org}/artifacts/{artifact_id}/download)
+	DownloadArtifact(w http.ResponseWriter, r *http.Request, org OrgSlug, artifactId openapi_types.UUID)
 	// StartGithubInstall Start connecting GitHub (browser navigation)
 	// (GET /v1/orgs/{org}/github/install)
 	StartGithubInstall(w http.ResponseWriter, r *http.Request, org OrgSlug)
@@ -689,6 +742,9 @@ type ServerInterface interface {
 	// GetRun One run
 	// (GET /v1/orgs/{org}/runs/{run_id})
 	GetRun(w http.ResponseWriter, r *http.Request, org OrgSlug, runId openapi_types.UUID)
+	// ListRunArtifacts A run's uploaded artifacts
+	// (GET /v1/orgs/{org}/runs/{run_id}/artifacts)
+	ListRunArtifacts(w http.ResponseWriter, r *http.Request, org OrgSlug, runId openapi_types.UUID)
 	// CancelRun Cancel a queued, booting or testing run
 	// (POST /v1/orgs/{org}/runs/{run_id}/cancel)
 	CancelRun(w http.ResponseWriter, r *http.Request, org OrgSlug, runId openapi_types.UUID)
@@ -1134,6 +1190,41 @@ func (siw *ServerInterfaceWrapper) UpdateOrg(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// DownloadArtifact operation middleware
+func (siw *ServerInterfaceWrapper) DownloadArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "artifact_id" -------------
+	var artifactId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifact_id", r.PathValue("artifact_id"), &artifactId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifact_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadArtifact(w, r, org, artifactId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // StartGithubInstall operation middleware
 func (siw *ServerInterfaceWrapper) StartGithubInstall(w http.ResponseWriter, r *http.Request) {
 
@@ -1481,6 +1572,41 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ListRunArtifacts operation middleware
+func (siw *ServerInterfaceWrapper) ListRunArtifacts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "run_id" -------------
+	var runId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunArtifacts(w, r, org, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CancelRun operation middleware
 func (siw *ServerInterfaceWrapper) CancelRun(w http.ResponseWriter, r *http.Request) {
 
@@ -1659,6 +1785,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/runs", wrapper.ListRuns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/runs/{run_id}", wrapper.GetRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/runs/{run_id}/cancel", wrapper.CancelRun)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/runs/{run_id}/artifacts", wrapper.ListRunArtifacts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/artifacts/{artifact_id}/download", wrapper.DownloadArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/github/setup", wrapper.GithubSetup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/github/install/callback", wrapper.GithubInstallCallback)
 
@@ -2196,6 +2324,39 @@ func (response UpdateOrg404ApplicationProblemPlusJSONResponse) VisitUpdateOrgRes
 	return err
 }
 
+type DownloadArtifactRequestObject struct {
+	Org        OrgSlug            `json:"org"`
+	ArtifactId openapi_types.UUID `json:"artifact_id"`
+}
+
+type DownloadArtifactResponseObject interface {
+	VisitDownloadArtifactResponse(w http.ResponseWriter) error
+}
+
+type DownloadArtifact302Response struct {
+}
+
+func (response DownloadArtifact302Response) VisitDownloadArtifactResponse(w http.ResponseWriter) error {
+	w.WriteHeader(302)
+	return nil
+}
+
+type DownloadArtifact404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DownloadArtifact404ApplicationProblemPlusJSONResponse) VisitDownloadArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StartGithubInstallRequestObject struct {
 	Org OrgSlug `json:"org"`
 }
@@ -2617,6 +2778,45 @@ func (response GetRun404ApplicationProblemPlusJSONResponse) VisitGetRunResponse(
 	return err
 }
 
+type ListRunArtifactsRequestObject struct {
+	Org   OrgSlug            `json:"org"`
+	RunId openapi_types.UUID `json:"run_id"`
+}
+
+type ListRunArtifactsResponseObject interface {
+	VisitListRunArtifactsResponse(w http.ResponseWriter) error
+}
+
+type ListRunArtifacts200JSONResponse []Artifact
+
+func (response ListRunArtifacts200JSONResponse) VisitListRunArtifactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunArtifacts404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRunArtifacts404ApplicationProblemPlusJSONResponse) VisitListRunArtifactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CancelRunRequestObject struct {
 	Org   OrgSlug            `json:"org"`
 	RunId openapi_types.UUID `json:"run_id"`
@@ -2714,6 +2914,9 @@ type StrictServerInterface interface {
 	// UpdateOrg Rename an org
 	// (PATCH /v1/orgs/{org})
 	UpdateOrg(ctx context.Context, request UpdateOrgRequestObject) (UpdateOrgResponseObject, error)
+	// DownloadArtifact Redirect to a 5-minute download URL
+	// (GET /v1/orgs/{org}/artifacts/{artifact_id}/download)
+	DownloadArtifact(ctx context.Context, request DownloadArtifactRequestObject) (DownloadArtifactResponseObject, error)
 	// StartGithubInstall Start connecting GitHub (browser navigation)
 	// (GET /v1/orgs/{org}/github/install)
 	StartGithubInstall(ctx context.Context, request StartGithubInstallRequestObject) (StartGithubInstallResponseObject, error)
@@ -2744,6 +2947,9 @@ type StrictServerInterface interface {
 	// GetRun One run
 	// (GET /v1/orgs/{org}/runs/{run_id})
 	GetRun(ctx context.Context, request GetRunRequestObject) (GetRunResponseObject, error)
+	// ListRunArtifacts A run's uploaded artifacts
+	// (GET /v1/orgs/{org}/runs/{run_id}/artifacts)
+	ListRunArtifacts(ctx context.Context, request ListRunArtifactsRequestObject) (ListRunArtifactsResponseObject, error)
 	// CancelRun Cancel a queued, booting or testing run
 	// (POST /v1/orgs/{org}/runs/{run_id}/cancel)
 	CancelRun(ctx context.Context, request CancelRunRequestObject) (CancelRunResponseObject, error)
@@ -3169,6 +3375,33 @@ func (sh *strictHandler) UpdateOrg(w http.ResponseWriter, r *http.Request, org O
 	}
 }
 
+// DownloadArtifact operation middleware
+func (sh *strictHandler) DownloadArtifact(w http.ResponseWriter, r *http.Request, org OrgSlug, artifactId openapi_types.UUID) {
+	var request DownloadArtifactRequestObject
+
+	request.Org = org
+	request.ArtifactId = artifactId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DownloadArtifact(ctx, request.(DownloadArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadArtifactResponseObject); ok {
+		if err := validResponse.VisitDownloadArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // StartGithubInstall operation middleware
 func (sh *strictHandler) StartGithubInstall(w http.ResponseWriter, r *http.Request, org OrgSlug) {
 	var request StartGithubInstallRequestObject
@@ -3456,6 +3689,33 @@ func (sh *strictHandler) GetRun(w http.ResponseWriter, r *http.Request, org OrgS
 	}
 }
 
+// ListRunArtifacts operation middleware
+func (sh *strictHandler) ListRunArtifacts(w http.ResponseWriter, r *http.Request, org OrgSlug, runId openapi_types.UUID) {
+	var request ListRunArtifactsRequestObject
+
+	request.Org = org
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRunArtifacts(ctx, request.(ListRunArtifactsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRunArtifacts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRunArtifactsResponseObject); ok {
+		if err := validResponse.VisitListRunArtifactsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CancelRun operation middleware
 func (sh *strictHandler) CancelRun(w http.ResponseWriter, r *http.Request, org OrgSlug, runId openapi_types.UUID) {
 	var request CancelRunRequestObject
@@ -3488,80 +3748,85 @@ func (sh *strictHandler) CancelRun(w http.ResponseWriter, r *http.Request, org O
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"a10djceFSGiRC6WPvp18O0H/8X8DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

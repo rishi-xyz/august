@@ -13,7 +13,9 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/august-dev/august/backend/internal/artifact"
 	"github.com/august-dev/august/backend/internal/auth"
+	"github.com/august-dev/august/backend/internal/blob"
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/githubapp"
@@ -36,6 +38,8 @@ type Options struct {
 	PublicURL *url.URL
 	// GitHub enables GitHub sign-in, and with an App, connecting repositories.
 	GitHub *config.GitHub
+	// S3 is artifact storage.
+	S3 config.S3
 	// HTTPClient calls GitHub; nil uses one with a 10-second timeout.
 	HTTPClient *http.Client
 }
@@ -54,16 +58,19 @@ func New(o Options) (http.Handler, error) {
 		Store: o.Store, Log: o.Log, Jobs: q, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
 		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"),
 	})
-	return newHandler(&Server{Auth: a, Orgs: org.New(o.Store), GitHub: gh, Store: o.Store, Log: o.Log}, o.PublicURL)
+	return newHandler(&Server{
+		Auth: a, Orgs: org.New(o.Store), GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)), Store: o.Store, Log: o.Log,
+	}, o.PublicURL)
 }
 
 // Server implements every operation of the generated StrictServerInterface.
 type Server struct {
-	Auth   *auth.Service
-	Orgs   *org.Service
-	GitHub *githubapp.Service
-	Store  *store.Store
-	Log    *slog.Logger
+	Auth      *auth.Service
+	Orgs      *org.Service
+	GitHub    *githubapp.Service
+	Artifacts *artifact.Service
+	Store     *store.Store
+	Log       *slog.Logger
 }
 
 var _ StrictServerInterface = (*Server)(nil)

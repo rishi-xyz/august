@@ -57,6 +57,8 @@ type Config struct {
 	// created, so logs keep their trace IDs). Read from the standard
 	// OTEL_EXPORTER_OTLP_ENDPOINT; other OTEL_* variables are read by the SDK.
 	OTLPEndpoint string
+	// S3 is the object storage for artifacts.
+	S3 S3
 	// RunTimeout is how long a run may work (booting or testing) before the
 	// reaper times it out; it matches the sandbox TTL
 	// (.docs/03-architecture/sandbox.md). AUGUST_RUN_TIMEOUT, e.g. "30m".
@@ -115,6 +117,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("%w: AUGUST_RUN_TIMEOUT must be a duration of at least 1m, e.g. 30m", ErrInvalid)
 	}
 
+	if cfg.S3, err = loadS3(getenv); err != nil {
+		return Config{}, err
+	}
 	if err := loadWeb(&cfg, getenv); err != nil {
 		return Config{}, err
 	}
@@ -162,6 +167,47 @@ func loadWeb(cfg *Config, getenv func(string) string) error {
 	}
 	cfg.GitHub = gh
 	return nil
+}
+
+// S3 configures S3-compatible object storage (SeaweedFS locally).
+type S3 struct {
+	// Endpoint is the S3 API URL the API calls; nil uses AWS for Region.
+	Endpoint *url.URL
+	// PublicEndpoint is the host presigned URLs point at, for browsers and
+	// runners, when they reach storage by another name; nil means Endpoint.
+	PublicEndpoint *url.URL
+	Region         string
+	Bucket         string
+	// AccessKey and SecretKey; both empty uses the default AWS credential
+	// chain (e.g. a workload's IAM role).
+	AccessKey string
+	SecretKey string
+}
+
+// loadS3 reads the AUGUST_S3_* settings.
+func loadS3(getenv func(string) string) (S3, error) {
+	s := S3{
+		Region:    withDefault(getenv("AUGUST_S3_REGION"), "us-east-1"),
+		Bucket:    strings.TrimSpace(getenv("AUGUST_S3_BUCKET")),
+		AccessKey: strings.TrimSpace(getenv("AUGUST_S3_ACCESS_KEY")),
+		SecretKey: strings.TrimSpace(getenv("AUGUST_S3_SECRET_KEY")),
+	}
+	if s.Bucket == "" {
+		return S3{}, fmt.Errorf("%w: AUGUST_S3_BUCKET is required", ErrInvalid)
+	}
+	if (s.AccessKey == "") != (s.SecretKey == "") {
+		return S3{}, fmt.Errorf("%w: set both AUGUST_S3_ACCESS_KEY and AUGUST_S3_SECRET_KEY, or neither", ErrInvalid)
+	}
+	for name, dst := range map[string]**url.URL{"AUGUST_S3_ENDPOINT": &s.Endpoint, "AUGUST_S3_PUBLIC_ENDPOINT": &s.PublicEndpoint} {
+		if v := strings.TrimSpace(getenv(name)); v != "" {
+			u, err := parseHTTPURL(v)
+			if err != nil {
+				return S3{}, fmt.Errorf("%w: %s: %w", ErrInvalid, name, err)
+			}
+			*dst = u
+		}
+	}
+	return s, nil
 }
 
 // GitHubApp holds what acting as the GitHub App needs.
