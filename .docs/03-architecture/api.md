@@ -39,8 +39,8 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo_id}` | List connected repos; turn runs on or off | viewer / admin |
 | `POST …/repos/{repo}/detect` | Detect stack + AI-proposed `august.yml` | admin |
 | `GET/PUT/DELETE …/repos/{repo}/secrets/{name}` | Secrets (values write-only) | admin |
-| `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs | viewer / member |
-| `GET …/runs/{run}/events` | Server-Sent Events: live phase updates | viewer |
+| `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs (built in 2.6): keyset-paged list (`before`, `limit` ≤ 100, `next_before`); a manual run starts at a branch's head, read through the App | viewer / member |
+| `GET …/runs/{run}/events` | Server-Sent Events: live phase updates (with phase events, 3.x / 5.4) | viewer |
 | `GET …/runs/{run}/findings` · `PATCH …/findings/{id}` | Findings; triage status | viewer / member |
 | `GET …/flows` · `POST …/flows/{flow}/versions/{v}/approve` · `GET …/export` | Flows; approve; export Playwright | viewer / member |
 | `GET …/artifacts/{id}` | 302 to a presigned URL | viewer |

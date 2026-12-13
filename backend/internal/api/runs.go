@@ -1,0 +1,119 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/august-dev/august/backend/internal/githubapp"
+	"github.com/august-dev/august/backend/internal/orchestrator"
+	"github.com/august-dev/august/backend/internal/store"
+)
+
+// Page sizes for the runs list.
+const (
+	defaultRunPage = 50
+	maxRunPage     = 100
+)
+
+// ListRuns lists the org's runs, newest first.
+func (s *Server) ListRuns(ctx context.Context, req ListRunsRequestObject) (ListRunsResponseObject, error) {
+	a, err := access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := defaultRunPage
+	if req.Params.Limit != nil {
+		limit = min(max(*req.Params.Limit, 1), maxRunPage)
+	}
+	rows, err := s.Store.ListRuns(ctx, store.ListRunsParams{
+		OrgID: a.Org.ID, RepoID: req.Params.RepoId, BeforeID: req.Params.Before, PageSize: int32(limit), //nolint:gosec // limit ≤ maxRunPage
+	})
+	if err != nil {
+		return nil, err
+	}
+	page := RunPage{Runs: make([]Run, len(rows))}
+	for i, r := range rows {
+		page.Runs[i] = toRun(r.Run, r.RepoFullName)
+	}
+	if len(rows) == limit {
+		page.NextBefore = &rows[len(rows)-1].Run.ID
+	}
+	return ListRuns200JSONResponse(page), nil
+}
+
+// GetRun returns one run.
+func (s *Server) GetRun(ctx context.Context, req GetRunRequestObject) (GetRunResponseObject, error) {
+	a, err := access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.Store.GetRunView(ctx, store.GetRunViewParams{OrgID: a.Org.ID, ID: req.RunId})
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, problem(http.StatusNotFound, "no such run")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return GetRun200JSONResponse(toRun(r.Run, r.RepoFullName)), nil
+}
+
+// CancelRun cancels a run that is queued, booting or testing.
+func (s *Server) CancelRun(ctx context.Context, req CancelRunRequestObject) (CancelRunResponseObject, error) {
+	a, err := access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var view store.GetRunViewRow
+	err = s.Store.WithTx(ctx, func(tx *store.Tx) error {
+		if view, err = tx.GetRunView(ctx, store.GetRunViewParams{OrgID: a.Org.ID, ID: req.RunId}); err != nil {
+			return err
+		}
+		view.Run, err = orchestrator.Cancel(ctx, tx, view.Run)
+		return err
+	})
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, problem(http.StatusNotFound, "no such run")
+	case errors.Is(err, orchestrator.ErrNotCancelable):
+		return nil, problem(http.StatusConflict, err.Error())
+	case err != nil:
+		return nil, err
+	}
+	return CancelRun200JSONResponse(toRun(view.Run, view.RepoFullName)), nil
+}
+
+// StartRun queues a manual run on a branch's latest commit.
+func (s *Server) StartRun(ctx context.Context, req StartRunRequestObject) (StartRunResponseObject, error) {
+	a, err := access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	branch := ""
+	if req.Body.Branch != nil {
+		branch = *req.Body.Branch
+	}
+	run, err := s.GitHub.StartRun(ctx, a, req.RepoId, branch)
+	switch {
+	case errors.Is(err, githubapp.ErrDisabled), errors.Is(err, githubapp.ErrNoRepo), errors.Is(err, githubapp.ErrNoBranch):
+		return nil, problem(http.StatusNotFound, err.Error())
+	case errors.Is(err, githubapp.ErrRepoInactive):
+		return nil, problem(http.StatusConflict, err.Error())
+	case err != nil:
+		return nil, err
+	}
+	repo, err := s.Store.GetRepo(ctx, store.GetRepoParams{OrgID: a.Org.ID, ID: run.RepoID})
+	if err != nil {
+		return nil, err
+	}
+	return StartRun201JSONResponse(toRun(run, repo.FullName)), nil
+}
+
+// toRun maps a run to the API shape.
+func toRun(r store.Run, repoFullName string) Run {
+	return Run{
+		Id: r.ID, RepoId: r.RepoID, RepoFullName: repoFullName, Trigger: RunTrigger(r.Trigger), PrNumber: r.PrNumber,
+		HeadSha: r.HeadSha, BaseSha: r.BaseSha, Branch: r.Branch, Mode: RunMode(r.Mode), Status: RunStatus(r.Status),
+		FromFork: r.FromFork, CostUsd: r.CostUsd.StringFixed(6), CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+	}
+}

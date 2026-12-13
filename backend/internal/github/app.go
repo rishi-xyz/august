@@ -119,3 +119,23 @@ func (a *App) InstallationRepos(ctx context.Context, installationID int64) ([]Re
 	}
 	return list[Repo](ctx, a.client, tok.Token, "/installation/repositories", "repositories")
 }
+
+// BranchHead returns the commit SHA at the tip of a branch of repo
+// ("owner/name"), read as the installation.
+func (a *App) BranchHead(ctx context.Context, installationID int64, repo, branch string) (string, error) {
+	tok, err := a.InstallationToken(ctx, installationID)
+	if err != nil {
+		return "", err
+	}
+	var b struct {
+		Commit struct {
+			SHA string `json:"sha"`
+		} `json:"commit"`
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	path := fmt.Sprintf("/repos/%s/%s/branches/%s", url.PathEscape(owner), url.PathEscape(name), url.PathEscape(branch))
+	if err := a.client.do(ctx, http.MethodGet, tok.Token, path, nil, &b); err != nil {
+		return "", err
+	}
+	return b.Commit.SHA, nil
+}

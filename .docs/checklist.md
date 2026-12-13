@@ -40,10 +40,10 @@
 - [x] 2.3 Auth: GitHub OAuth + email magic link, sessions
 - [x] 2.4 RBAC: Owner / Admin / Member / Viewer, enforced in middleware
 - [x] 2.5 GitHub App: install flow, webhook signature verification, push/PR events
-- [ ] 2.6 Runs API + River job queue + orchestrator state machine (also: enqueue runs from webhooks, cancel a PR's older runs, repo sync as a job)
+- [x] 2.6 Runs API + River job queue + orchestrator state machine (also: enqueue runs from webhooks, cancel a PR's older runs, repo sync as a job)
 - [ ] 2.7 Artifact storage (S3; SeaweedFS locally) with signed URLs
 - [ ] 2.8 GitHub Check Runs + PR summary comment
-- [ ] 2.9 Auth hardening: per-IP rate limits on `/v1/auth/*` (client IP from a trusted proxy), send sign-in email from a River job, periodic cleanup of expired sessions, login tokens and old webhook deliveries
+- [ ] 2.9 Auth hardening: per-IP rate limits on `/v1/auth/*` (client IP from a trusted proxy), send sign-in email from a River job, periodic cleanup of expired sessions, login tokens and old webhook deliveries, periodic `github.sync` reconcile of every installation
 - [ ] 2.10 Invites API: create (emailed link, role ≤ inviter's), list, revoke, accept on sign-in; `invites` table
 
 ## Phase 3: Sandbox and runner
@@ -67,7 +67,7 @@
 - [ ] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)
 - [ ] 5.2 Auth pages, org creation, invites, roles
 - [ ] 5.3 GitHub connect + repo setup wizard (AI-proposed `august.yml`, human approves)
-- [ ] 5.4 Runs list + run detail waterfall
+- [ ] 5.4 Runs list + run detail waterfall (and `GET …/runs/{run}/events` SSE)
 - [ ] 5.5 Flow viewer: step screenshots, video, Playwright trace, logs
 - [ ] 5.6 Findings inbox + trends (pass rate, flakiness)
 - [ ] 5.7 Settings: secrets, members, billing placeholder

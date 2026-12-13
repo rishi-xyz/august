@@ -1,21 +1,42 @@
-// Command worker runs August's background jobs (River) until stopped.
-// Job handlers arrive in checklist task 2.6; for now it serves only the ops
-// endpoints (liveness, readiness, metrics) and stops cleanly.
+// Command worker runs August's background jobs (River, ADR-0004) until
+// stopped: orchestrating runs, timing out stuck ones, and syncing GitHub
+// repositories (.docs/03-architecture/control-plane.md#worker).
 package main
 
 import (
 	"context"
 	"os"
 
+	"github.com/riverqueue/river"
+
 	"github.com/august-dev/august/backend/internal/app"
+	"github.com/august-dev/august/backend/internal/githubapp"
+	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/orchestrator"
 )
 
 func main() {
 	os.Exit(app.Main("worker", work))
 }
 
-// work blocks until ctx is canceled.
-func work(ctx context.Context, _ app.Deps) error {
-	<-ctx.Done()
-	return nil
+// work runs the job workers until ctx is canceled.
+func work(ctx context.Context, d app.Deps) error {
+	inserter, err := jobs.NewInserter(d.Store, d.Log)
+	if err != nil {
+		return err
+	}
+	gh := githubapp.New(githubapp.Options{Store: d.Store, Log: d.Log, Jobs: inserter, GitHub: d.Config.GitHub})
+
+	workers := river.NewWorkers()
+	// Sandbox providers arrive in checklist 3.1; until then runs stay
+	// booting and the reaper times them out.
+	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: d.Store, Launcher: orchestrator.NoSandbox{}, Log: d.Log})
+	river.AddWorker(workers, &orchestrator.ReapWorker{Store: d.Store, RunTimeout: d.Config.RunTimeout, Log: d.Log})
+	river.AddWorker(workers, &githubapp.SyncWorker{Service: gh})
+
+	client, err := jobs.NewWorker(d.Store, d.Log, workers, orchestrator.PeriodicJobs())
+	if err != nil {
+		return err
+	}
+	return client.Run(ctx)
 }

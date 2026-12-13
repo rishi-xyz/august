@@ -1,0 +1,116 @@
+// Package jobs defines the background job kinds and the River client that
+// runs them (ADR-0004). Arguments carry IDs only; a worker loads the current
+// state from the database, so a retried job acts on fresh data. Every worker
+// must be idempotent (.docs/03-architecture/control-plane.md#worker).
+package jobs
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+
+	"github.com/august-dev/august/backend/internal/store"
+)
+
+// OrchestrateRun starts a queued run.
+type OrchestrateRun struct {
+	OrgID uuid.UUID `json:"org_id"`
+	RunID uuid.UUID `json:"run_id"`
+}
+
+// Kind names the job.
+func (OrchestrateRun) Kind() string { return "run.orchestrate" }
+
+// InsertOpts makes the job unique per run and bounds retries.
+func (OrchestrateRun) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
+// ReapRuns times out runs stuck in a working state (periodic).
+type ReapRuns struct{}
+
+// Kind names the job.
+func (ReapRuns) Kind() string { return "run.reap" }
+
+// SyncInstallation re-lists a GitHub installation's repositories.
+type SyncInstallation struct {
+	OrgID          uuid.UUID `json:"org_id"`
+	InstallationID uuid.UUID `json:"installation_id"`
+}
+
+// Kind names the job. It is not unique: River's unique jobs also block
+// inserts while one runs, which would drop a change made during a sync.
+// Syncs are idempotent and cheap.
+func (SyncInstallation) Kind() string { return "github.sync" }
+
+// Enqueuer inserts jobs inside a transaction, so a job exists exactly when
+// the rows it acts on were committed.
+type Enqueuer interface {
+	Enqueue(ctx context.Context, tx *store.Tx, args river.JobArgs) error
+}
+
+// Client is a River client.
+type Client struct {
+	river *river.Client[pgx.Tx]
+	log   *slog.Logger
+}
+
+// NewInserter returns a client that only inserts jobs (the API process).
+func NewInserter(s *store.Store, log *slog.Logger) (*Client, error) {
+	return newClient(s, log, &river.Config{Logger: log})
+}
+
+// maxWorkers bounds concurrent jobs per worker process.
+const maxWorkers = 20
+
+// NewWorker returns a client that also works jobs (the worker process).
+func NewWorker(s *store.Store, log *slog.Logger, workers *river.Workers, periodic []*river.PeriodicJob) (*Client, error) {
+	return newClient(s, log, &river.Config{
+		Logger:       log,
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: maxWorkers}},
+		Workers:      workers,
+		PeriodicJobs: periodic,
+	})
+}
+
+func newClient(s *store.Store, log *slog.Logger, cfg *river.Config) (*Client, error) {
+	c, err := river.NewClient(s.RiverDriver(), cfg)
+	if err != nil {
+		return nil, fmt.Errorf("river client: %w", err)
+	}
+	return &Client{river: c, log: log}, nil
+}
+
+// Enqueue inserts a job in tx.
+func (c *Client) Enqueue(ctx context.Context, tx *store.Tx, args river.JobArgs) error {
+	if _, err := c.river.InsertTx(ctx, tx.Pgx(), args, nil); err != nil {
+		return fmt.Errorf("enqueue %s: %w", args.Kind(), err)
+	}
+	return nil
+}
+
+// stopTimeout bounds how long running jobs get to finish on shutdown before
+// they are cancelled (they are retried later).
+const stopTimeout = 20 * time.Second
+
+// Run works jobs until ctx is canceled, then stops gracefully.
+func (c *Client) Run(ctx context.Context) error {
+	if err := c.river.Start(ctx); err != nil {
+		return fmt.Errorf("start river: %w", err)
+	}
+	<-ctx.Done()
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
+	defer cancel()
+	if err := c.river.Stop(stopCtx); err != nil {
+		c.log.Warn("jobs did not finish before shutdown; cancelling them", slog.Any("error", err))
+		if err := c.river.StopAndCancel(context.WithoutCancel(ctx)); err != nil {
+			return fmt.Errorf("stop river: %w", err)
+		}
+	}
+	return nil
+}

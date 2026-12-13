@@ -11,12 +11,16 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
+	"github.com/riverqueue/river/riverdriver"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivermigrate"
 
 	"github.com/august-dev/august/backend/internal/telemetry"
 )
@@ -66,21 +70,38 @@ func (s *Store) Ping(ctx context.Context) error {
 	return nil
 }
 
+// Tx is one transaction: its queries, plus the pgx.Tx for libraries that
+// must join it (River inserts jobs in the same transaction as the rows they
+// act on, ADR-0004).
+type Tx struct {
+	*Queries
+	tx pgx.Tx
+}
+
+// Pgx returns the underlying transaction.
+func (t *Tx) Pgx() pgx.Tx { return t.tx }
+
 // WithTx runs fn inside one transaction and commits if fn returns nil. Any
 // error or panic in fn rolls the transaction back. It is the only way to run
 // a transaction (.docs/03-architecture/control-plane.md).
-func (s *Store) WithTx(ctx context.Context, fn func(q *Queries) error) error {
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(s.Queries.WithTx(tx)) })
+func (s *Store) WithTx(ctx context.Context, fn func(tx *Tx) error) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(&Tx{Queries: s.Queries.WithTx(tx), tx: tx}) })
 	if err != nil {
 		return fmt.Errorf("transaction: %w", err)
 	}
 	return nil
 }
 
-// Migrate applies every pending migration to the database at url. A Postgres
-// advisory lock makes concurrent runs safe: the second waits for the first.
+// RiverDriver returns the River driver over the store's pool, for the job
+// queue (package jobs).
+func (s *Store) RiverDriver() riverdriver.Driver[pgx.Tx] { return riverpgxv5.New(s.pool) }
+
+// Migrate applies every pending migration to the database at url: August's
+// own (goose, embedded) and then the job queue's (River's versioned
+// migrator; ADR-0008). A Postgres advisory lock makes concurrent runs of
+// the goose step safe: the second waits for the first.
 func Migrate(ctx context.Context, url string, log *slog.Logger) error {
-	return withProvider(ctx, url, func(p *goose.Provider) error {
+	return withProvider(ctx, url, func(pool *pgxpool.Pool, p *goose.Provider) error {
 		results, err := p.Up(ctx)
 		if err != nil {
 			return fmt.Errorf("migrate up: %w", err)
@@ -89,6 +110,17 @@ func Migrate(ctx context.Context, url string, log *slog.Logger) error {
 			log.InfoContext(ctx, "migration applied",
 				slog.Int64("version", r.Source.Version), slog.String("file", r.Source.Path),
 				telemetry.Duration("took", r.Duration))
+		}
+		m, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+		if err != nil {
+			return fmt.Errorf("river migrator: %w", err)
+		}
+		res, err := m.Migrate(ctx, rivermigrate.DirectionUp, nil)
+		if err != nil {
+			return fmt.Errorf("migrate river: %w", err)
+		}
+		for _, v := range res.Versions {
+			log.InfoContext(ctx, "migration applied", slog.String("river", v.Name), slog.Int("version", v.Version), telemetry.Duration("took", v.Duration))
 		}
 		return nil
 	})
@@ -109,11 +141,23 @@ func (s *Store) checkSchema(ctx context.Context) error {
 	if want := latestVersion(p); current < want {
 		return fmt.Errorf("%w: database at version %d, binary needs %d: run migrate", ErrSchemaBehind, current, want)
 	}
+	m, err := rivermigrate.New(riverpgxv5.New(s.pool), nil)
+	if err != nil {
+		return fmt.Errorf("river migrator: %w", err)
+	}
+	res, err := m.Validate(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("check river schema: %w", err)
+	}
+	if !res.OK {
+		return fmt.Errorf("%w: job queue: %s: run migrate", ErrSchemaBehind, strings.Join(res.Messages, "; "))
+	}
 	return nil
 }
 
-// withProvider opens a dedicated connection pool for goose, runs fn and closes it.
-func withProvider(ctx context.Context, url string, fn func(*goose.Provider) error) error {
+// withProvider opens a dedicated connection pool for migrations, runs fn
+// with it and a goose provider, and closes it.
+func withProvider(ctx context.Context, url string, fn func(*pgxpool.Pool, *goose.Provider) error) error {
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -130,7 +174,7 @@ func withProvider(ctx context.Context, url string, fn func(*goose.Provider) erro
 	if err != nil {
 		return err
 	}
-	return fn(p)
+	return fn(pool, p)
 }
 
 // newProvider builds a goose provider over the embedded migrations.

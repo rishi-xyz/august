@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/riverqueue/river/rivertest"
 
 	"github.com/august-dev/august/backend/internal/githubapp"
+	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/rbac"
 	"github.com/august-dev/august/backend/internal/store"
@@ -52,7 +54,11 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := githubapp.New(githubapp.Options{Store: s, Log: log, GitHub: gh.Config(t), CallbackURL: "https://app.example.com/api/v1/github/install/callback"})
+	q, err := jobs.NewInserter(s, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := githubapp.New(githubapp.Options{Store: s, Log: log, Jobs: q, GitHub: gh.Config(t), CallbackURL: "https://app.example.com/api/v1/github/install/callback"})
 	return env{svc: svc, store: s, gh: gh, user: u.ID, access: rbac.Access{Org: o, Role: store.MemberRoleOwner}}
 }
 
@@ -224,9 +230,14 @@ func (e env) send(t *testing.T, event string, payload any) error {
 
 func (e env) runs(t *testing.T, repo string) []store.Run {
 	t.Helper()
-	runs, err := e.store.ListRunsByRepo(t.Context(), store.ListRunsByRepoParams{OrgID: e.access.Org.ID, RepoID: e.repos(t)[repo].ID, PageSize: 50})
+	repoID := e.repos(t)[repo].ID
+	rows, err := e.store.ListRuns(t.Context(), store.ListRunsParams{OrgID: e.access.Org.ID, RepoID: &repoID, PageSize: 50})
 	if err != nil {
 		t.Fatal(err)
+	}
+	runs := make([]store.Run, len(rows))
+	for i, r := range rows {
+		runs[i] = r.Run
 	}
 	return runs
 }
@@ -278,7 +289,14 @@ func TestWebhookRuns(t *testing.T) {
 			t.Fatalf("%s: %v", ev.event, err)
 		}
 	}
-	checkRuns(t, e.runs(t, "acme-gh/web"))
+	runs := e.runs(t, "acme-gh/web")
+	checkRuns(t, runs)
+	if runs[1].Status != store.RunStatusCanceled || runs[0].Status != store.RunStatusQueued {
+		t.Errorf("a newer PR run must cancel the older one: older %s, newer %s", runs[1].Status, runs[0].Status)
+	}
+	rivertest.RequireManyInserted(t.Context(), t, e.store.RiverDriver(), []rivertest.ExpectedJob{
+		{Args: jobs.OrchestrateRun{}}, {Args: jobs.OrchestrateRun{}}, {Args: jobs.OrchestrateRun{}},
+	})
 }
 
 // checkRuns checks the three runs TestWebhookRuns expects, newest first.
@@ -288,7 +306,7 @@ func checkRuns(t *testing.T, runs []store.Run) {
 		t.Fatalf("got %d runs, want 3: %+v", len(runs), runs)
 	}
 	fork, pr, base := runs[0], runs[1], runs[2]
-	if base.Trigger != store.RunTriggerPush || base.Branch != "main" || base.HeadSha != sha1 || base.Status != store.RunStatusQueued || base.Mode != store.RunModeCloud {
+	if base.Trigger != store.RunTriggerPush || base.Branch != "main" || base.HeadSha != sha1 || base.Mode != store.RunModeCloud {
 		t.Errorf("baseline run = %+v", base)
 	}
 	if pr.Trigger != store.RunTriggerPullRequest || *pr.PrNumber != 7 || pr.HeadSha != sha2 || *pr.BaseSha != sha1 || pr.Branch != "feature" || pr.FromFork {
@@ -382,6 +400,14 @@ func TestWebhookLifecycle(t *testing.T) {
 		{ID: 1, FullName: "acme-gh/web", DefaultBranch: "main"}, {ID: 3, FullName: "acme-gh/docs", DefaultBranch: "main"},
 	}})
 	if err := e.send(t, "installation_repositories", map[string]any{"action": "added", "installation": map[string]any{"id": installationID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.repos(t)["acme-gh/docs"]; ok {
+		t.Fatal("the webhook synced inline; it should only enqueue a job")
+	}
+	sync := rivertest.RequireInserted(t.Context(), t, e.store.RiverDriver(), jobs.SyncInstallation{}, nil)
+	worker := &githubapp.SyncWorker{Service: e.svc}
+	if err := worker.Work(t.Context(), sync); err != nil {
 		t.Fatal(err)
 	}
 	if repos := e.repos(t); len(repos) != 2 || repos["acme-gh/docs"].ID == uuid.Nil {

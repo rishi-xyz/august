@@ -43,6 +43,30 @@ func (q *Queries) ClaimInstallation(ctx context.Context, arg ClaimInstallationPa
 	return i, err
 }
 
+const getInstallation = `-- name: GetInstallation :one
+SELECT id, org_id, github_installation_id, account_login, suspended_at, created_at, deleted_at FROM github_installations WHERE org_id = $1 AND id = $2
+`
+
+type GetInstallationParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) GetInstallation(ctx context.Context, arg GetInstallationParams) (GithubInstallation, error) {
+	row := q.db.QueryRow(ctx, getInstallation, arg.OrgID, arg.ID)
+	var i GithubInstallation
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.GithubInstallationID,
+		&i.AccountLogin,
+		&i.SuspendedAt,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const getInstallationByGithubID = `-- name: GetInstallationByGithubID :one
 SELECT id, org_id, github_installation_id, account_login, suspended_at, created_at, deleted_at FROM github_installations WHERE github_installation_id = $1
 `

@@ -333,6 +333,89 @@ export interface paths {
     patch: operations["updateRepo"];
     trace?: never;
   };
+  "/v1/orgs/{org}/repos/{repo_id}/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start a manual run on a branch's latest commit */
+    post: operations["startRun"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /** The org's runs, newest first */
+    get: operations["listRuns"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/runs/{run_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    /** One run */
+    get: operations["getRun"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/runs/{run_id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a queued, booting or testing run */
+    post: operations["cancelRun"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/github/setup": {
     parameters: {
       query?: never;
@@ -506,6 +589,50 @@ export interface components {
       detail?: string;
       instance?: string;
       request_id?: string;
+    };
+    /** @enum {string} */
+    RunTrigger: "pull_request" | "push" | "manual";
+    /** @enum {string} */
+    RunMode: "cloud" | "selfhosted";
+    Run: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      repo_id: string;
+      repo_full_name: string;
+      trigger: components["schemas"]["RunTrigger"];
+      /**
+       * Format: int32
+       * @description Set exactly when trigger is pull_request.
+       */
+      pr_number?: number;
+      head_sha: string;
+      base_sha?: string;
+      branch: string;
+      mode: components["schemas"]["RunMode"];
+      status: components["schemas"]["RunStatus"];
+      /** @description A pull request from a fork; it runs without the repository's secrets. */
+      from_fork: boolean;
+      /** @description Decimal, e.g. "0.412300". */
+      cost_usd: string;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      started_at?: string;
+      /** Format: date-time */
+      finished_at?: string;
+    };
+    RunPage: {
+      runs: components["schemas"]["Run"][];
+      /**
+       * Format: uuid
+       * @description Pass as before for the next page; absent on the last page.
+       */
+      next_before?: string;
+    };
+    StartRun: {
+      /** @description Defaults to the repository's default branch. */
+      branch?: string;
     };
     /**
      * @description Run lifecycle state (.docs/03-architecture/control-plane.md).
@@ -1045,6 +1172,117 @@ export interface operations {
         };
       };
       404: components["responses"]["Problem"];
+    };
+  };
+  startRun: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StartRun"];
+      };
+    };
+    responses: {
+      /** @description The queued run. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Run"];
+        };
+      };
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+    };
+  };
+  listRuns: {
+    parameters: {
+      query?: {
+        /** @description Only this repository's runs. */
+        repo_id?: string;
+        /** @description The next_before of the previous page. */
+        before?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page of runs. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunPage"];
+        };
+      };
+    };
+  };
+  getRun: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The run. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Run"];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  cancelRun: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The canceled run. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Run"];
+        };
+      };
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
     };
   };
   githubSetup: {

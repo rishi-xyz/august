@@ -14,6 +14,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Environment names a deployment environment.
@@ -56,6 +57,10 @@ type Config struct {
 	// created, so logs keep their trace IDs). Read from the standard
 	// OTEL_EXPORTER_OTLP_ENDPOINT; other OTEL_* variables are read by the SDK.
 	OTLPEndpoint string
+	// RunTimeout is how long a run may work (booting or testing) before the
+	// reaper times it out; it matches the sandbox TTL
+	// (.docs/03-architecture/sandbox.md). AUGUST_RUN_TIMEOUT, e.g. "30m".
+	RunTimeout time.Duration
 }
 
 // GitHub configures the GitHub App. Its client ID and secret sign users in
@@ -103,6 +108,11 @@ func Load(getenv func(string) string) (Config, error) {
 		if _, err := parseHTTPURL(cfg.OTLPEndpoint); err != nil {
 			return Config{}, fmt.Errorf("%w: OTEL_EXPORTER_OTLP_ENDPOINT: %w", ErrInvalid, err)
 		}
+	}
+
+	var err error
+	if cfg.RunTimeout, err = time.ParseDuration(withDefault(getenv("AUGUST_RUN_TIMEOUT"), "30m")); err != nil || cfg.RunTimeout < time.Minute {
+		return Config{}, fmt.Errorf("%w: AUGUST_RUN_TIMEOUT must be a duration of at least 1m, e.g. 30m", ErrInvalid)
 	}
 
 	if err := loadWeb(&cfg, getenv); err != nil {

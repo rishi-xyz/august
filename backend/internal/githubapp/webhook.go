@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/august-dev/august/backend/internal/github"
+	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/store"
 )
 
@@ -35,7 +37,7 @@ func (s *Service) HandleWebhook(ctx context.Context, event, delivery, signature 
 		return fmt.Errorf("%w: missing %s or %s", ErrBadWebhook, github.EventHeader, github.DeliveryHeader)
 	}
 	log := s.log.With("event", event, "delivery", delivery)
-	return s.store.WithTx(ctx, func(q *store.Queries) error {
+	return s.store.WithTx(ctx, func(q *store.Tx) error {
 		_, err := q.RecordDelivery(ctx, store.RecordDeliveryParams{DeliveryID: delivery, Event: event})
 		if errors.Is(err, store.ErrNotFound) {
 			log.InfoContext(ctx, "webhook already processed")
@@ -59,7 +61,7 @@ func (s *Service) HandleWebhook(ctx context.Context, event, delivery, signature 
 }
 
 // handle decodes body into E and calls fn.
-func handle[E any](ctx context.Context, q *store.Queries, log *slog.Logger, body []byte, fn func(context.Context, *store.Queries, *slog.Logger, E) error) error {
+func handle[E any](ctx context.Context, q *store.Tx, log *slog.Logger, body []byte, fn func(context.Context, *store.Tx, *slog.Logger, E) error) error {
 	var e E
 	if err := json.Unmarshal(body, &e); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadWebhook, err)
@@ -69,7 +71,7 @@ func handle[E any](ctx context.Context, q *store.Queries, log *slog.Logger, body
 
 // installation looks up a connected installation; ok is false for one no org
 // has claimed (GitHub sends "created" before the user finishes the flow).
-func installation(ctx context.Context, q *store.Queries, id int64) (store.GithubInstallation, bool, error) {
+func installation(ctx context.Context, q *store.Tx, id int64) (store.GithubInstallation, bool, error) {
 	inst, err := q.GetInstallationByGithubID(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return inst, false, nil
@@ -80,7 +82,7 @@ func installation(ctx context.Context, q *store.Queries, id int64) (store.Github
 	return inst, inst.DeletedAt == nil, nil
 }
 
-func (s *Service) onInstallation(ctx context.Context, q *store.Queries, log *slog.Logger, e github.InstallationEvent) error {
+func (s *Service) onInstallation(ctx context.Context, q *store.Tx, log *slog.Logger, e github.InstallationEvent) error {
 	inst, ok, err := installation(ctx, q, e.Installation.ID)
 	if err != nil || !ok {
 		return err
@@ -98,17 +100,18 @@ func (s *Service) onInstallation(ctx context.Context, q *store.Queries, log *slo
 	return nil
 }
 
-func (s *Service) onInstallationRepositories(ctx context.Context, q *store.Queries, _ *slog.Logger, e github.InstallationRepositoriesEvent) error {
+func (s *Service) onInstallationRepositories(ctx context.Context, q *store.Tx, _ *slog.Logger, e github.InstallationRepositoriesEvent) error {
 	inst, ok, err := installation(ctx, q, e.Installation.ID)
 	if err != nil || !ok {
 		return err
 	}
-	// The payload lacks default branches, so re-list instead of applying it.
-	return s.syncRepos(ctx, q, inst)
+	// The payload lacks default branches, so re-list in a job instead of
+	// applying it; the job calls GitHub outside this request.
+	return s.jobs.Enqueue(ctx, q, jobs.SyncInstallation{OrgID: inst.OrgID, InstallationID: inst.ID})
 }
 
 // onPush starts a baseline run for a push to the default branch.
-func (s *Service) onPush(ctx context.Context, q *store.Queries, log *slog.Logger, e github.PushEvent) error {
+func (s *Service) onPush(ctx context.Context, q *store.Tx, log *slog.Logger, e github.PushEvent) error {
 	branch, ok := strings.CutPrefix(e.Ref, "refs/heads/")
 	if !ok || e.Deleted || e.After == zeroSHA || branch != e.Repository.DefaultBranch {
 		return nil
@@ -122,7 +125,7 @@ func (s *Service) onPush(ctx context.Context, q *store.Queries, log *slog.Logger
 var prActions = map[string]bool{"opened": true, "synchronize": true, "reopened": true, "ready_for_review": true}
 
 // onPullRequest starts a run for new code on a non-draft pull request.
-func (s *Service) onPullRequest(ctx context.Context, q *store.Queries, log *slog.Logger, e github.PullRequestEvent) error {
+func (s *Service) onPullRequest(ctx context.Context, q *store.Tx, log *slog.Logger, e github.PullRequestEvent) error {
 	if !prActions[e.Action] || e.PullRequest.Draft {
 		return nil
 	}
@@ -134,9 +137,8 @@ func (s *Service) onPullRequest(ctx context.Context, q *store.Queries, log *slog
 }
 
 // createRun queues a cloud run for an active repository; events for other
-// repositories are ignored. Enqueueing the run's job (and cancelling a PR's
-// older runs) arrives with the orchestrator in checklist 2.6.
-func (s *Service) createRun(ctx context.Context, q *store.Queries, log *slog.Logger, githubRepoID, installationID int64, p store.CreateRunParams) error {
+// repositories are ignored.
+func (s *Service) createRun(ctx context.Context, q *store.Tx, log *slog.Logger, githubRepoID, installationID int64, p store.CreateRunParams) error {
 	repo, err := q.GetActiveRepo(ctx, store.GetActiveRepoParams{GithubRepoID: githubRepoID, GithubInstallationID: installationID})
 	if errors.Is(err, store.ErrNotFound) {
 		log.InfoContext(ctx, "webhook for an inactive repository ignored", "github_repo_id", githubRepoID)
@@ -146,7 +148,7 @@ func (s *Service) createRun(ctx context.Context, q *store.Queries, log *slog.Log
 		return fmt.Errorf("load repo: %w", err)
 	}
 	p.OrgID, p.RepoID, p.Mode = repo.OrgID, repo.ID, store.RunModeCloud
-	run, err := q.CreateRun(ctx, p)
+	run, err := orchestrator.CreateRun(ctx, q, s.jobs, p)
 	if store.IsCheckViolation(err) {
 		return fmt.Errorf("%w: %w", ErrBadWebhook, err)
 	}

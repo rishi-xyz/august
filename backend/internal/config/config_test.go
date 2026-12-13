@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 const (
@@ -44,6 +45,7 @@ func defaults() Config {
 	return Config{
 		Env: EnvLocal, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, DatabaseURL: dbURL,
 		PublicURL: mustURL("http://localhost:3000"), SMTPURL: mustURL(smtpURL), MailFrom: "August <noreply@localhost>",
+		RunTimeout: 30 * time.Minute,
 	}
 }
 
@@ -61,9 +63,10 @@ func TestLoad(t *testing.T) {
 				"AUGUST_ENV": "production", "AUGUST_HTTP_ADDR": ":9000", "AUGUST_OPS_ADDR": ":9100",
 				"AUGUST_LOG_LEVEL": "debug", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example:4318",
 				"AUGUST_PUBLIC_URL": "https://app.example.com/", "AUGUST_MAIL_FROM": "A <a@example.com>",
+				"AUGUST_RUN_TIMEOUT": "45m",
 			},
 			edit: func(c *Config) {
-				c.Env, c.HTTPAddr, c.OpsAddr, c.LogLevel = EnvProduction, ":9000", ":9100", slog.LevelDebug
+				c.Env, c.HTTPAddr, c.OpsAddr, c.LogLevel, c.RunTimeout = EnvProduction, ":9000", ":9100", slog.LevelDebug, 45*time.Minute
 				c.OTLPEndpoint, c.PublicURL, c.MailFrom = "https://otel.example:4318", mustURL("https://app.example.com"), "A <a@example.com>"
 			},
 		},
@@ -155,6 +158,8 @@ func TestLoadInvalid(t *testing.T) {
 		"github app without client id": {"AUGUST_GITHUB_APP_ID": "1"},
 		"github app partly set":        app(map[string]string{"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": keyFile, "AUGUST_GITHUB_WEBHOOK_SECRET": ""}),
 		"missing database url":         {"AUGUST_DATABASE_URL": " "},
+		"run timeout not a duration":   {"AUGUST_RUN_TIMEOUT": "30"},
+		"run timeout too short":        {"AUGUST_RUN_TIMEOUT": "5s"},
 		"unknown env":                  {"AUGUST_ENV": "prod"},
 		"bad log level":                {"AUGUST_LOG_LEVEL": "loud"},
 		"otlp endpoint without scheme": {"OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318"},

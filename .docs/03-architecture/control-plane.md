@@ -8,7 +8,16 @@
 - Endpoints: [api.md](api.md). Webhooks: [github-integration.md](github-integration.md).
 
 ## Worker (`backend/cmd/worker`)
-River workers, one per job kind. Each job is **idempotent**: re-running it after a crash must be safe.
+River workers, one per job kind (`backend/internal/jobs` defines the kinds and the client). Each job is **idempotent**: re-running it after a crash must be safe. Arguments carry IDs only. Jobs are inserted in the same transaction as the rows they act on (`store.Tx`, ADR-0004).
+
+Built in 2.6:
+- **`run.orchestrate`:** unique per run, 5 attempts. It moves the run queued → booting and calls a `Launcher`.
+  - Until sandbox providers exist (3.1), the launcher is `NoSandbox`. The job is cancelled, not retried, and the reaper later times the run out.
+  - A retry finding the run already booting launches again, so `Launch` must be idempotent.
+- **`run.reap`:** runs every minute and on start. It times out runs booting or testing longer than `AUGUST_RUN_TIMEOUT` (default 30m, the sandbox TTL).
+- **`github.sync`:** re-lists an installation's repositories, from the `installation_repositories` webhook.
+
+The other jobs arrive with their phases: `run.phase_event` (3.x), `run.triage` (4.8), `run.report` (2.8). The sandbox-destroying half of `run.reap` arrives in 3.2, and the periodic `github.sync` reconcile in 2.9.
 
 | Job | Does | Next |
 |---|---|---|
@@ -41,8 +50,9 @@ stateDiagram-v2
   canceled --> [*]
   timed_out --> [*]
 ```
-- Transitions live in **one** function (`orchestrator.Transition`), which checks that each move is legal, inside a transaction.
-- A newer push to the same PR **cancels** the older in-flight run (configurable).
+- Transitions live in **one** function (`orchestrator.Transition`), which checks that each move is legal, inside a transaction. The database update is a compare-and-set, so a stale copy of a run cannot move it (`ErrStale`). A test mirrors this diagram edge by edge.
+- A newer push to the same PR **cancels** the older in-flight run: `orchestrator.CreateRun` does it in the same transaction as the new run. Making it configurable comes with `august.yml` (3.4).
+- `POST …/runs/{run}/cancel` works while queued, booting or testing; after that the run is past cancelling (409). Stopping the sandbox of a canceled run arrives with sandboxes (3.2).
 - `passed` / `failed` / `blocked` map to Check conclusions `success` / `failure` / `action_required`.
 
 ## Cross-cutting

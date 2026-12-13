@@ -24,6 +24,8 @@ func TestEnumsMatchOpenAPI(t *testing.T) {
 		{"FindingStatus", values(store.AllFindingStatusValues())},
 		{"MemberRole", values(store.AllMemberRoleValues())},
 		{"OrgPlan", values(store.AllOrgPlanValues())},
+		{"RunTrigger", values(store.AllRunTriggerValues())},
+		{"RunMode", values(store.AllRunModeValues())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.schema, func(t *testing.T) {

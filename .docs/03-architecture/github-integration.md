@@ -46,7 +46,7 @@ Webhook handling (`POST /v1/github/webhook`, built in 2.5):
 - **Dedupe:** the `X-GitHub-Delivery` ID is recorded in the **same transaction** as the event's effects. A redelivery is a no-op, and a delivery that failed leaves no record, so GitHub's "redeliver" button works.
 - **Act**, then answer `202`. Pushes only count on the default branch. Branch deletions, tags and PR actions other than the four above are ignored. Events for repositories that are disabled, removed, or under a suspended installation are ignored too.
 - **Forks:** a run from a fork PR is stored with `from_fork`, so it can run without secrets (threat T5).
-- **Not yet built (checklist 2.6):** enqueueing the run's job, cancelling a PR's older in-flight runs, and moving repository sync (which calls GitHub) out of the request into a job.
+- **Since 2.6:** each run is created through `orchestrator.CreateRun`, which enqueues its job and cancels the PR's older in-flight runs in the same transaction. `installation_repositories` enqueues a `github.sync` job instead of calling GitHub inside the request.
 
 ## Creating the GitHub App
 Settings for the App, on github.com → Settings → Developer settings → GitHub Apps:

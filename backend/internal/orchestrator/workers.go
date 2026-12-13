@@ -1,0 +1,126 @@
+package orchestrator
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/riverqueue/river"
+
+	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/store"
+)
+
+// Launcher creates a run's sandbox and starts the runner in it (phase 3,
+// .docs/03-architecture/sandbox.md). Launch must be idempotent: after a
+// crash it may be called again for the same run.
+type Launcher interface {
+	Launch(ctx context.Context, run store.Run) error
+}
+
+// ErrNoSandbox is returned by NoSandbox.
+var ErrNoSandbox = errors.New("no sandbox provider is configured")
+
+// NoSandbox is the Launcher until sandbox providers exist (checklist 3.1).
+// Its runs stay booting until the reaper times them out.
+type NoSandbox struct{}
+
+// Launch always fails with ErrNoSandbox.
+func (NoSandbox) Launch(context.Context, store.Run) error { return ErrNoSandbox }
+
+// OrchestrateWorker starts a queued run: it moves it to booting and hands it
+// to the Launcher. A run canceled meanwhile is left alone.
+type OrchestrateWorker struct {
+	river.WorkerDefaults[jobs.OrchestrateRun]
+	Store    *store.Store
+	Launcher Launcher
+	Log      *slog.Logger
+}
+
+// Work runs one job.
+func (w *OrchestrateWorker) Work(ctx context.Context, job *river.Job[jobs.OrchestrateRun]) error {
+	var run store.Run
+	launch := false
+	err := w.Store.WithTx(ctx, func(tx *store.Tx) error {
+		var err error
+		if run, err = tx.LockRun(ctx, store.LockRunParams{OrgID: job.Args.OrgID, ID: job.Args.RunID}); err != nil {
+			return fmt.Errorf("lock run: %w", err)
+		}
+		switch run.Status {
+		case store.RunStatusQueued:
+			run, err = Transition(ctx, tx, run, store.RunStatusBooting)
+			launch = err == nil
+			return err
+		case store.RunStatusBooting:
+			launch = true // a retry after a crash between the move and the launch
+		}
+		return nil
+	})
+	if err != nil || !launch {
+		return err
+	}
+	log := w.Log.With("run", run.ID, "org", run.OrgID)
+	if err := w.Launcher.Launch(ctx, run); err != nil {
+		if errors.Is(err, ErrNoSandbox) {
+			log.WarnContext(ctx, "run not started: no sandbox provider; the reaper will time it out")
+			return river.JobCancel(err)
+		}
+		return fmt.Errorf("launch run %s: %w", run.ID, err)
+	}
+	log.InfoContext(ctx, "run launched")
+	return nil
+}
+
+// reapBatch bounds how many runs one reap pass times out.
+const reapBatch = 100
+
+// ReapWorker times out runs that have worked longer than RunTimeout.
+type ReapWorker struct {
+	river.WorkerDefaults[jobs.ReapRuns]
+	Store *store.Store
+	// RunTimeout is how long a run may work (booting or testing) before it
+	// is timed out. (Not "Timeout", which is River's per-job method.)
+	RunTimeout time.Duration
+	Log        *slog.Logger
+}
+
+// Work runs one reap pass.
+func (w *ReapWorker) Work(ctx context.Context, _ *river.Job[jobs.ReapRuns]) error {
+	cutoff := time.Now().Add(-w.RunTimeout)
+	stuck, err := w.Store.ListStuckRuns(ctx, store.ListStuckRunsParams{StartedBefore: &cutoff, MaxRuns: reapBatch})
+	if err != nil {
+		return fmt.Errorf("list stuck runs: %w", err)
+	}
+	for _, s := range stuck {
+		err := w.Store.WithTx(ctx, func(tx *store.Tx) error {
+			run, err := tx.LockRun(ctx, store.LockRunParams(s))
+			if err != nil {
+				return fmt.Errorf("lock run: %w", err)
+			}
+			if !Legal(run.Status, store.RunStatusTimedOut) || run.StartedAt == nil || run.StartedAt.After(cutoff) {
+				return nil // it moved on meanwhile
+			}
+			_, err = Transition(ctx, tx, run, store.RunStatusTimedOut)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		w.Log.InfoContext(ctx, "run timed out", "run", s.ID, "org", s.OrgID, "timeout", w.RunTimeout.String())
+	}
+	return nil
+}
+
+// reapEvery is how often the reaper runs.
+const reapEvery = time.Minute
+
+// PeriodicJobs are the orchestrator's scheduled jobs.
+func PeriodicJobs() []*river.PeriodicJob {
+	return []*river.PeriodicJob{
+		river.NewPeriodicJob(river.PeriodicInterval(reapEvery), func() (river.JobArgs, *river.InsertOpts) {
+			return jobs.ReapRuns{}, nil
+		}, &river.PeriodicJobOpts{RunOnStart: true}),
+	}
+}

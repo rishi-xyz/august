@@ -301,6 +301,80 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Repo" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/repos/{repo_id}/runs:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: repo_id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: startRun
+      summary: Start a manual run on a branch's latest commit
+      tags: [runs]
+      x-august-capability: operate_runs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartRun" }
+      responses:
+        "201":
+          description: The queued run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/runs:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listRuns
+      summary: The org's runs, newest first
+      tags: [runs]
+      x-august-capability: view
+      parameters:
+        - { name: repo_id, in: query, description: Only this repository's runs., schema: { type: string, format: uuid } }
+        - { name: before, in: query, description: The next_before of the previous page., schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: One page of runs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunPage" }
+  /v1/orgs/{org}/runs/{run_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: run_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getRun
+      summary: One run
+      tags: [runs]
+      x-august-capability: view
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/runs/{run_id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: run_id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelRun
+      summary: Cancel a queued, booting or testing run
+      tags: [runs]
+      x-august-capability: operate_runs
+      responses:
+        "200":
+          description: The canceled run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/github/setup:
     get:
       operationId: githubSetup
@@ -506,6 +580,43 @@ components:
         detail: { type: string }
         instance: { type: string }
         request_id: { type: string }
+    RunTrigger:
+      type: string
+      enum: [pull_request, push, manual]
+    RunMode:
+      type: string
+      enum: [cloud, selfhosted]
+    Run:
+      type: object
+      required: [id, repo_id, repo_full_name, trigger, head_sha, branch, mode, status, from_fork, cost_usd, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        repo_id: { type: string, format: uuid }
+        repo_full_name: { type: string }
+        trigger: { $ref: "#/components/schemas/RunTrigger" }
+        pr_number: { type: integer, format: int32, description: Set exactly when trigger is pull_request. }
+        head_sha: { type: string }
+        base_sha: { type: string }
+        branch: { type: string }
+        mode: { $ref: "#/components/schemas/RunMode" }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        from_fork: { type: boolean, description: A pull request from a fork; it runs without the repository's secrets. }
+        cost_usd: { type: string, description: "Decimal, e.g. \"0.412300\"." }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+    RunPage:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/Run" }
+        next_before: { type: string, format: uuid, description: Pass as before for the next page; absent on the last page. }
+    StartRun:
+      type: object
+      properties:
+        branch: { type: string, description: Defaults to the repository's default branch. }
     RunStatus:
       description: Run lifecycle state (.docs/03-architecture/control-plane.md).
       type: string

@@ -46,7 +46,7 @@ func (s *Service) Create(ctx context.Context, ownerID uuid.UUID, slug, name stri
 		return store.Org{}, ErrInvalidSlug
 	}
 	var o store.Org
-	err := s.store.WithTx(ctx, func(q *store.Queries) error {
+	err := s.store.WithTx(ctx, func(q *store.Tx) error {
 		var err error
 		if o, err = q.CreateOrg(ctx, store.CreateOrgParams{Slug: slug, Name: name}); err != nil {
 			return err
@@ -90,7 +90,7 @@ func (s *Service) Remove(ctx context.Context, a rbac.Access, actorID, target uui
 // transaction it locks the actor, the target and every owner (LockMembers),
 // re-reads the actor's role, and applies rbac.CanAssign and the last-owner rule.
 func (s *Service) changeMember(ctx context.Context, orgID, actorID, target uuid.UUID, role *store.MemberRole) error {
-	return s.store.WithTx(ctx, func(q *store.Queries) error {
+	return s.store.WithTx(ctx, func(q *store.Tx) error {
 		rows, err := q.LockMembers(ctx, store.LockMembersParams{OrgID: orgID, UserIds: []uuid.UUID{actorID, target}})
 		if err != nil {
 			return fmt.Errorf("lock members: %w", err)

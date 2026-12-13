@@ -6,14 +6,40 @@ RETURNING *;
 -- name: GetRun :one
 SELECT * FROM runs WHERE org_id = @org_id AND id = @id;
 
--- name: ListRunsByRepo :many
--- Newest first. Keyset pagination: pass the last id of the previous page as
--- before_id, or NULL for the first page.
-SELECT * FROM runs
-WHERE org_id = @org_id AND repo_id = @repo_id
-  AND (sqlc.narg(before_id)::uuid IS NULL OR id < sqlc.narg(before_id)::uuid)
-ORDER BY id DESC
+-- name: LockRun :one
+-- Reads a run and locks it until the transaction ends (orchestrator only).
+SELECT * FROM runs WHERE org_id = @org_id AND id = @id FOR UPDATE;
+
+-- name: GetRunView :one
+-- A run with its repository's name, for the API.
+SELECT sqlc.embed(r), p.full_name AS repo_full_name FROM runs r
+JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
+WHERE r.org_id = @org_id AND r.id = @id;
+
+-- name: ListRuns :many
+-- Newest first, optionally for one repository. Keyset pagination: pass the
+-- last id of the previous page as before_id, or NULL for the first page.
+SELECT sqlc.embed(r), p.full_name AS repo_full_name FROM runs r
+JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
+WHERE r.org_id = @org_id
+  AND (sqlc.narg(repo_id)::uuid IS NULL OR r.repo_id = sqlc.narg(repo_id)::uuid)
+  AND (sqlc.narg(before_id)::uuid IS NULL OR r.id < sqlc.narg(before_id)::uuid)
+ORDER BY r.id DESC
 LIMIT @page_size;
+
+-- name: LockActivePRRuns :many
+-- The in-flight runs of a pull request, locked, oldest first.
+SELECT * FROM runs
+WHERE repo_id = @repo_id AND pr_number = @pr_number AND status IN ('queued', 'booting', 'testing')
+ORDER BY id
+FOR UPDATE;
+
+-- name: ListStuckRuns :many
+-- Runs still working that started before the cutoff; the reaper times them out.
+SELECT org_id, id FROM runs
+WHERE status IN ('booting', 'testing') AND started_at < @started_before
+ORDER BY started_at
+LIMIT @max_runs;
 
 -- name: TransitionRunStatus :one
 -- Compare-and-set: moves the run only if it is still in from_status, so two

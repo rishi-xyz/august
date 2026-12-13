@@ -13,41 +13,18 @@ import (
 	"github.com/august-dev/august/backend/internal/testutil"
 )
 
-const sha = "0123456789abcdef0123456789abcdef01234567"
+const sha = testutil.TestSHA
 
 // fixture is one org with a GitHub installation and a repo.
-type fixture struct {
-	org  store.Org
-	repo store.Repo
+// newFixture creates an org with an installation and a repository.
+func newFixture(t *testing.T, s *store.Store, slug string, githubID int64) testutil.Fixture {
+	t.Helper()
+	return testutil.NewFixture(t, s, slug, githubID)
 }
 
-func newFixture(t *testing.T, s *store.Store, slug string, githubID int64) fixture {
+func newRun(t *testing.T, s *store.Store, f testutil.Fixture) store.Run {
 	t.Helper()
-	ctx := t.Context()
-	org, err := s.CreateOrg(ctx, store.CreateOrgParams{Slug: slug, Name: strings.ToUpper(slug)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	inst, err := s.CreateInstallation(ctx, store.CreateInstallationParams{
-		OrgID: org.ID, GithubInstallationID: githubID, AccountLogin: slug,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo, err := s.CreateRepo(ctx, store.CreateRepoParams{
-		OrgID: org.ID, InstallationID: inst.ID, GithubRepoID: githubID, FullName: slug + "/app", DefaultBranch: "main",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return fixture{org: org, repo: repo}
-}
-
-func newRun(t *testing.T, s *store.Store, f fixture) store.Run {
-	t.Helper()
-	run, err := s.CreateRun(t.Context(), store.CreateRunParams{
-		OrgID: f.org.ID, RepoID: f.repo.ID, Trigger: store.RunTriggerPush, HeadSha: sha, Branch: "main", Mode: store.RunModeCloud,
-	})
+	run, err := s.CreateRun(t.Context(), f.PushRun())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,14 +74,14 @@ func TestTenantIsolation(t *testing.T) {
 	b := newFixture(t, s, "globex", 2)
 	run := newRun(t, s, a)
 
-	if _, err := s.GetRun(t.Context(), store.GetRunParams{OrgID: b.org.ID, ID: run.ID}); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := s.GetRun(t.Context(), store.GetRunParams{OrgID: b.Org.ID, ID: run.ID}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("org B read org A's run: err = %v, want ErrNoRows", err)
 	}
-	if _, err := s.GetRepo(t.Context(), store.GetRepoParams{OrgID: b.org.ID, ID: a.repo.ID}); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := s.GetRepo(t.Context(), store.GetRepoParams{OrgID: b.Org.ID, ID: a.Repo.ID}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("org B read org A's repo: err = %v, want ErrNoRows", err)
 	}
 	_, err := s.CreateRun(t.Context(), store.CreateRunParams{
-		OrgID: b.org.ID, RepoID: a.repo.ID, Trigger: store.RunTriggerPush, HeadSha: sha, Branch: "main", Mode: store.RunModeCloud,
+		OrgID: b.Org.ID, RepoID: a.Repo.ID, Trigger: store.RunTriggerPush, HeadSha: sha, Branch: "main", Mode: store.RunModeCloud,
 	})
 	wantViolation(t, err, foreignKeyViolation)
 }
@@ -125,7 +102,7 @@ func TestRunConstraints(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := tt.p
-			p.OrgID, p.RepoID, p.Branch, p.Mode = f.org.ID, f.repo.ID, "main", store.RunModeCloud
+			p.OrgID, p.RepoID, p.Branch, p.Mode = f.Org.ID, f.Repo.ID, "main", store.RunModeCloud
 			_, err := s.CreateRun(t.Context(), p)
 			wantViolation(t, err, checkViolation)
 		})
@@ -143,7 +120,7 @@ func TestTransitionRunStatus(t *testing.T) {
 
 	move := func(from, to store.RunStatus) (store.Run, error) {
 		return s.TransitionRunStatus(t.Context(), store.TransitionRunStatusParams{
-			OrgID: f.org.ID, ID: run.ID, FromStatus: from, ToStatus: to,
+			OrgID: f.Org.ID, ID: run.ID, FromStatus: from, ToStatus: to,
 		})
 	}
 	booted, err := move(store.RunStatusQueued, store.RunStatusBooting)
@@ -157,9 +134,16 @@ func TestTransitionRunStatus(t *testing.T) {
 	if err != nil || done.FinishedAt == nil || done.FinishedAt.Before(*done.StartedAt) {
 		t.Fatalf("booting→canceled = %+v, %v; want finished_at ≥ started_at", done, err)
 	}
+	queued := newRun(t, s, f)
+	early, err := s.TransitionRunStatus(t.Context(), store.TransitionRunStatusParams{
+		OrgID: f.Org.ID, ID: queued.ID, FromStatus: store.RunStatusQueued, ToStatus: store.RunStatusCanceled,
+	})
+	if err != nil || early.StartedAt != nil || early.FinishedAt == nil {
+		t.Fatalf("queued→canceled = %+v, %v; want finished without a start", early, err)
+	}
 }
 
-func TestListRunsByRepoPages(t *testing.T) {
+func TestListRunsPages(t *testing.T) {
 	t.Parallel()
 	s := testutil.NewStore(t)
 	f := newFixture(t, s, "acme", 1)
@@ -169,15 +153,18 @@ func TestListRunsByRepoPages(t *testing.T) {
 	}
 
 	page := func(before *uuid.UUID) []uuid.UUID {
-		runs, err := s.ListRunsByRepo(t.Context(), store.ListRunsByRepoParams{
-			OrgID: f.org.ID, RepoID: f.repo.ID, BeforeID: before, PageSize: 2,
+		runs, err := s.ListRuns(t.Context(), store.ListRunsParams{
+			OrgID: f.Org.ID, RepoID: &f.Repo.ID, BeforeID: before, PageSize: 2,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		var got []uuid.UUID
 		for _, r := range runs {
-			got = append(got, r.ID)
+			if r.RepoFullName != f.Repo.FullName {
+				t.Errorf("repo name = %q", r.RepoFullName)
+			}
+			got = append(got, r.Run.ID)
 		}
 		return got
 	}
@@ -195,7 +182,7 @@ func TestWithTx(t *testing.T) {
 	s := testutil.NewStore(t)
 	errBoom := errors.New("boom")
 
-	err := s.WithTx(t.Context(), func(q *store.Queries) error {
+	err := s.WithTx(t.Context(), func(q *store.Tx) error {
 		if _, err := q.CreateOrg(t.Context(), store.CreateOrgParams{Slug: "rolled-back", Name: "R"}); err != nil {
 			return err
 		}
@@ -208,7 +195,7 @@ func TestWithTx(t *testing.T) {
 		t.Errorf("org survived rollback: err = %v", err)
 	}
 
-	err = s.WithTx(t.Context(), func(q *store.Queries) error {
+	err = s.WithTx(t.Context(), func(q *store.Tx) error {
 		_, err := q.CreateOrg(t.Context(), store.CreateOrgParams{Slug: "committed", Name: "C"})
 		return err
 	})
@@ -240,11 +227,11 @@ func TestMemberships(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put(a.org.ID, store.MemberRoleViewer)
-	put(a.org.ID, store.MemberRoleAdmin) // role change, not a second row
-	put(b.org.ID, store.MemberRoleMember)
+	put(a.Org.ID, store.MemberRoleViewer)
+	put(a.Org.ID, store.MemberRoleAdmin) // role change, not a second row
+	put(b.Org.ID, store.MemberRoleMember)
 
-	role, err := s.GetMembershipRole(ctx, store.GetMembershipRoleParams{OrgID: a.org.ID, UserID: u.ID})
+	role, err := s.GetMembershipRole(ctx, store.GetMembershipRoleParams{OrgID: a.Org.ID, UserID: u.ID})
 	if err != nil || role != store.MemberRoleAdmin {
 		t.Errorf("role = %v, %v; want admin", role, err)
 	}
@@ -264,31 +251,31 @@ func TestFindings(t *testing.T) {
 
 	create := func(run store.Run, repo uuid.UUID, sev store.Severity, fp string) (store.Finding, error) {
 		return s.CreateFinding(ctx, store.CreateFindingParams{
-			OrgID: f.org.ID, RepoID: repo, RunID: run.ID, Phase: store.PhaseFlows, Kind: store.FindingKindBug,
+			OrgID: f.Org.ID, RepoID: repo, RunID: run.ID, Phase: store.PhaseFlows, Kind: store.FindingKindBug,
 			Severity: sev, Title: "Checkout button does nothing", Fingerprint: fp, Location: []byte(`{}`),
 			ReproSteps: []string{"open /cart", "click Checkout"}, Confidence: 0.9, IsNew: true,
 		})
 	}
-	if _, err := create(first, f.repo.ID, store.SeverityLow, "fp-1"); err != nil {
+	if _, err := create(first, f.Repo.ID, store.SeverityLow, "fp-1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := create(second, f.repo.ID, store.SeverityLow, "fp-2"); err != nil {
+	if _, err := create(second, f.Repo.ID, store.SeverityLow, "fp-2"); err != nil {
 		t.Fatal(err)
 	}
-	crit, err := create(second, f.repo.ID, store.SeverityCritical, "fp-1")
+	crit, err := create(second, f.Repo.ID, store.SeverityCritical, "fp-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = create(second, other.repo.ID, store.SeverityLow, "fp-x")
+	_, err = create(second, other.Repo.ID, store.SeverityLow, "fp-x")
 	wantViolation(t, err, foreignKeyViolation) // repo_id must match the run's repo
 
-	list, err := s.ListFindingsByRun(ctx, store.ListFindingsByRunParams{OrgID: f.org.ID, RunID: second.ID})
+	list, err := s.ListFindingsByRun(ctx, store.ListFindingsByRunParams{OrgID: f.Org.ID, RunID: second.ID})
 	if err != nil || len(list) != 2 || list[0].ID != crit.ID {
 		t.Fatalf("ListFindingsByRun = %+v, %v; want critical first", list, err)
 	}
 	for fp, want := range map[string]bool{"fp-1": true, "fp-2": false} {
 		seen, err := s.FingerprintSeenBefore(ctx, store.FingerprintSeenBeforeParams{
-			OrgID: f.org.ID, RepoID: f.repo.ID, Fingerprint: fp, RunID: second.ID,
+			OrgID: f.Org.ID, RepoID: f.Repo.ID, Fingerprint: fp, RunID: second.ID,
 		})
 		if err != nil || seen != want {
 			t.Errorf("FingerprintSeenBefore(%s) = %v, %v; want %v", fp, seen, err, want)
@@ -296,19 +283,19 @@ func TestFindings(t *testing.T) {
 	}
 
 	art, err := s.CreateArtifact(ctx, store.CreateArtifactParams{
-		OrgID: f.org.ID, RunID: second.ID, Kind: store.ArtifactKindScreenshot, S3Key: "acme/run/1.png",
+		OrgID: f.Org.ID, RunID: second.ID, Kind: store.ArtifactKindScreenshot, S3Key: "acme/run/1.png",
 		ContentType: "image/png", Bytes: 10, Sha256: make([]byte, 32),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	evidence := store.AddFindingEvidenceParams{OrgID: f.org.ID, FindingID: crit.ID, ArtifactID: art.ID}
+	evidence := store.AddFindingEvidenceParams{OrgID: f.Org.ID, FindingID: crit.ID, ArtifactID: art.ID}
 	for range 2 { // idempotent
 		if err := s.AddFindingEvidence(ctx, evidence); err != nil {
 			t.Fatal(err)
 		}
 	}
-	arts, err := s.ListArtifactsByRun(ctx, store.ListArtifactsByRunParams{OrgID: f.org.ID, RunID: second.ID})
+	arts, err := s.ListArtifactsByRun(ctx, store.ListArtifactsByRunParams{OrgID: f.Org.ID, RunID: second.ID})
 	if err != nil || len(arts) != 1 {
 		t.Errorf("ListArtifactsByRun = %+v, %v", arts, err)
 	}

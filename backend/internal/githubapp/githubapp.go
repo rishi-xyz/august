@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/riverqueue/river"
 
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/httpx"
+	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/rbac"
 	"github.com/august-dev/august/backend/internal/store"
 )
@@ -44,6 +46,8 @@ var (
 type Options struct {
 	Store *store.Store
 	Log   *slog.Logger
+	// Jobs enqueues runs and repository syncs.
+	Jobs jobs.Enqueuer
 	// GitHub enables the service when it is non-nil and has an App.
 	GitHub *config.GitHub
 	// CallbackURL is the absolute URL of the install callback endpoint.
@@ -56,6 +60,7 @@ type Options struct {
 type Service struct {
 	store  *store.Store
 	log    *slog.Logger
+	jobs   jobs.Enqueuer
 	app    *github.App // nil when disabled
 	oauth  *github.OAuth
 	api    *github.Client
@@ -65,7 +70,7 @@ type Service struct {
 // New returns a Service; without an App configured, every method but
 // Enabled returns ErrDisabled.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, log: o.Log}
+	s := &Service{store: o.Store, log: o.Log, jobs: o.Jobs}
 	if o.GitHub == nil || o.GitHub.App == nil {
 		return s
 	}
@@ -189,7 +194,7 @@ func (s *Service) claim(ctx context.Context, userID uuid.UUID, token string, st 
 	if err != nil {
 		return fmt.Errorf("read installation: %w", err)
 	}
-	err = s.store.WithTx(ctx, func(q *store.Queries) error {
+	err = s.store.WithTx(ctx, func(q *store.Tx) error {
 		row, err := q.ClaimInstallation(ctx, store.ClaimInstallationParams{
 			OrgID: access.Org.ID, GithubInstallationID: inst.ID, AccountLogin: inst.Account.Login,
 		})
@@ -212,9 +217,9 @@ func (s *Service) claim(ctx context.Context, userID uuid.UUID, token string, st 
 func SettingsPath(org string) string { return "/" + org + "/settings/github" }
 
 // syncRepos makes the installation's repositories in the database match
-// GitHub's list. It calls GitHub inside the caller's transaction; moving it
-// to a background job is part of checklist 2.6.
-func (s *Service) syncRepos(ctx context.Context, q *store.Queries, inst store.GithubInstallation) error {
+// GitHub's list. It calls GitHub inside the caller's transaction: the install
+// callback (the user waits for the result) and SyncWorker.
+func (s *Service) syncRepos(ctx context.Context, q *store.Tx, inst store.GithubInstallation) error {
 	repos, err := s.app.InstallationRepos(ctx, inst.GithubInstallationID)
 	if err != nil {
 		return fmt.Errorf("list installation repos: %w", err)
@@ -234,4 +239,28 @@ func (s *Service) syncRepos(ctx context.Context, q *store.Queries, inst store.Gi
 		keep = append(keep, r.ID)
 	}
 	return q.MarkReposRemoved(ctx, store.MarkReposRemovedParams{OrgID: inst.OrgID, InstallationID: inst.ID, Keep: keep})
+}
+
+// SyncWorker re-lists an installation's repositories (job github.sync).
+type SyncWorker struct {
+	river.WorkerDefaults[jobs.SyncInstallation]
+	Service *Service
+}
+
+// Work runs one sync. An installation deleted meanwhile is skipped.
+func (w *SyncWorker) Work(ctx context.Context, job *river.Job[jobs.SyncInstallation]) error {
+	s := w.Service
+	if s.app == nil {
+		return river.JobCancel(ErrDisabled)
+	}
+	return s.store.WithTx(ctx, func(tx *store.Tx) error {
+		inst, err := tx.GetInstallation(ctx, store.GetInstallationParams{OrgID: job.Args.OrgID, ID: job.Args.InstallationID})
+		if errors.Is(err, store.ErrNotFound) || (err == nil && inst.DeletedAt != nil) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("load installation: %w", err)
+		}
+		return s.syncRepos(ctx, tx, inst)
+	})
 }

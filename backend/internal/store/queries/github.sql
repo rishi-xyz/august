@@ -29,3 +29,6 @@ UPDATE github_installations SET deleted_at = now() WHERE id = @id;
 SELECT * FROM github_installations
 WHERE org_id = @org_id AND deleted_at IS NULL
 ORDER BY created_at;
+
+-- name: GetInstallation :one
+SELECT * FROM github_installations WHERE org_id = @org_id AND id = @id;

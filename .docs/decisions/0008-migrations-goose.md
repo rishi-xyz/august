@@ -14,7 +14,7 @@ Use [goose](https://github.com/pressly/goose) v3 as a library: plain-SQL migrati
 - Plain `.sql` files with `-- +goose Up/Down` are what sqlc reads as the schema, so one set of files serves both (R2).
 - It is a Go library, so migrations are embedded and versioned with the binary; no extra CLI ships in images.
 - Its session locker makes concurrent `migrate` runs safe.
-- River's own tables (task 2.6) can be added as goose migrations generated with `river migrate-get`, keeping one migration history.
+- River's own tables (task 2.6) can be added as goose migrations generated with `river migrate-get`, keeping one migration history. *Amended 2026-12-13, see below.*
 
 ## Consequences
 - **Good:** one binary per job, one migration history, and a fail-fast schema check.
@@ -24,3 +24,10 @@ Use [goose](https://github.com/pressly/goose) v3 as a library: plain-SQL migrati
 - **golang-migrate:** separate up/down files per version and weaker embedding ergonomics; no advantage here.
 - **Atlas (declarative):** strong diffing, but the useful features are commercial and it adds a schema language beside SQL.
 - **Auto-migrate on api start:** a race between replicas and a risky coupling of deploy and boot.
+
+## Amendment (2026-12-13, checklist 2.6): River keeps its own migrator
+River's SQL is templated (`/* TEMPLATE: schema */`) and River records applied versions in its own `river_migration` table. Copying the SQL into goose files would leave that table stale and make each River upgrade a hand-copy. Instead:
+- `store.Migrate` runs goose first, then River's versioned migrator (`rivermigrate`).
+- `store.Open` refuses to start if either is behind (goose version, plus `rivermigrate.Validate`).
+
+Upgrading River is now `go get` plus `make migrate`. There is still one entry point (`cmd/migrate`) and one startup check.

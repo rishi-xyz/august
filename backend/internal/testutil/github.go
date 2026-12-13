@@ -53,6 +53,8 @@ type FakeRepo struct {
 	ID            int64  `json:"id"`
 	FullName      string `json:"full_name"`
 	DefaultBranch string `json:"default_branch"`
+	// Branches maps branch names to head SHAs.
+	Branches map[string]string `json:"-"`
 }
 
 // Fake GitHub App settings.
@@ -97,7 +99,8 @@ func NewFakeGitHub(t testing.TB, user GitHubUser) *FakeGitHub {
 	mux.HandleFunc("GET /user/installations", g.userAPI(g.userInstallations))
 	mux.HandleFunc("GET /app/installations/{id}", g.appAPI(g.installation))
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", g.appAPI(g.installationToken))
-	mux.HandleFunc("GET /installation/repositories", g.installationRepos)
+	mux.HandleFunc("GET /installation/repositories", g.installationAPI(g.installationRepos))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch}", g.installationAPI(g.branch))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	g.URL = srv.URL
@@ -244,22 +247,41 @@ func (g *FakeGitHub) installationToken(w http.ResponseWriter, inst FakeInstallat
 	writeJSON(w, map[string]any{"token": tok, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
 }
 
-// installationRepos pages through the installation's repositories.
-func (g *FakeGitHub) installationRepos(w http.ResponseWriter, r *http.Request) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	id, ok := g.instTokens[bearer(r)]
-	if !ok {
-		http.Error(w, "bad installation token", http.StatusUnauthorized)
-		return
+// installationAPI wraps an endpoint that needs an installation token; fn
+// gets the token's installation.
+func (g *FakeGitHub) installationAPI(fn func(w http.ResponseWriter, r *http.Request, inst FakeInstallation)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		id, ok := g.instTokens[bearer(r)]
+		if !ok {
+			http.Error(w, "bad installation token", http.StatusUnauthorized)
+			return
+		}
+		fn(w, r, g.installations[id])
 	}
-	repos := g.installations[id].Repos
+}
+
+// installationRepos pages through the installation's repositories.
+func (g *FakeGitHub) installationRepos(w http.ResponseWriter, r *http.Request, inst FakeInstallation) {
+	repos := inst.Repos
 	per, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	per, page = max(per, 30), max(page, 1)
 	start := min((page-1)*per, len(repos))
 	end := min(start+per, len(repos))
 	writeJSON(w, map[string]any{"total_count": len(repos), "repositories": repos[start:end]})
+}
+
+// branch returns a branch head, if the installation can see the repo.
+func (g *FakeGitHub) branch(w http.ResponseWriter, r *http.Request, inst FakeInstallation) {
+	for _, repo := range inst.Repos {
+		if sha, ok := repo.Branches[r.PathValue("branch")]; ok && repo.FullName == r.PathValue("owner")+"/"+r.PathValue("repo") {
+			writeJSON(w, map[string]any{"name": r.PathValue("branch"), "commit": map[string]string{"sha": sha}})
+			return
+		}
+	}
+	http.NotFound(w, r)
 }
 
 // verifyJWT checks an RS256 App JWT like GitHub does: signature, issuer, expiry.

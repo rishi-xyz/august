@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -98,30 +99,170 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (Run, error) {
 	return i, err
 }
 
-const listRunsByRepo = `-- name: ListRunsByRepo :many
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs
-WHERE org_id = $1 AND repo_id = $2
-  AND ($3::uuid IS NULL OR id < $3::uuid)
-ORDER BY id DESC
+const getRunView = `-- name: GetRunView :one
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, p.full_name AS repo_full_name FROM runs r
+JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
+WHERE r.org_id = $1 AND r.id = $2
+`
+
+type GetRunViewParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+type GetRunViewRow struct {
+	Run          Run
+	RepoFullName string
+}
+
+// A run with its repository's name, for the API.
+func (q *Queries) GetRunView(ctx context.Context, arg GetRunViewParams) (GetRunViewRow, error) {
+	row := q.db.QueryRow(ctx, getRunView, arg.OrgID, arg.ID)
+	var i GetRunViewRow
+	err := row.Scan(
+		&i.Run.ID,
+		&i.Run.OrgID,
+		&i.Run.RepoID,
+		&i.Run.Trigger,
+		&i.Run.PrNumber,
+		&i.Run.HeadSha,
+		&i.Run.BaseSha,
+		&i.Run.Branch,
+		&i.Run.Mode,
+		&i.Run.Status,
+		&i.Run.CheckRunID,
+		&i.Run.CommentID,
+		&i.Run.CostUsd,
+		&i.Run.CreatedAt,
+		&i.Run.StartedAt,
+		&i.Run.FinishedAt,
+		&i.Run.FromFork,
+		&i.RepoFullName,
+	)
+	return i, err
+}
+
+const listRuns = `-- name: ListRuns :many
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, p.full_name AS repo_full_name FROM runs r
+JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
+WHERE r.org_id = $1
+  AND ($2::uuid IS NULL OR r.repo_id = $2::uuid)
+  AND ($3::uuid IS NULL OR r.id < $3::uuid)
+ORDER BY r.id DESC
 LIMIT $4
 `
 
-type ListRunsByRepoParams struct {
+type ListRunsParams struct {
 	OrgID    uuid.UUID
-	RepoID   uuid.UUID
+	RepoID   *uuid.UUID
 	BeforeID *uuid.UUID
 	PageSize int32
 }
 
-// Newest first. Keyset pagination: pass the last id of the previous page as
-// before_id, or NULL for the first page.
-func (q *Queries) ListRunsByRepo(ctx context.Context, arg ListRunsByRepoParams) ([]Run, error) {
-	rows, err := q.db.Query(ctx, listRunsByRepo,
+type ListRunsRow struct {
+	Run          Run
+	RepoFullName string
+}
+
+// Newest first, optionally for one repository. Keyset pagination: pass the
+// last id of the previous page as before_id, or NULL for the first page.
+func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error) {
+	rows, err := q.db.Query(ctx, listRuns,
 		arg.OrgID,
 		arg.RepoID,
 		arg.BeforeID,
 		arg.PageSize,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunsRow{}
+	for rows.Next() {
+		var i ListRunsRow
+		if err := rows.Scan(
+			&i.Run.ID,
+			&i.Run.OrgID,
+			&i.Run.RepoID,
+			&i.Run.Trigger,
+			&i.Run.PrNumber,
+			&i.Run.HeadSha,
+			&i.Run.BaseSha,
+			&i.Run.Branch,
+			&i.Run.Mode,
+			&i.Run.Status,
+			&i.Run.CheckRunID,
+			&i.Run.CommentID,
+			&i.Run.CostUsd,
+			&i.Run.CreatedAt,
+			&i.Run.StartedAt,
+			&i.Run.FinishedAt,
+			&i.Run.FromFork,
+			&i.RepoFullName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStuckRuns = `-- name: ListStuckRuns :many
+SELECT org_id, id FROM runs
+WHERE status IN ('booting', 'testing') AND started_at < $1
+ORDER BY started_at
+LIMIT $2
+`
+
+type ListStuckRunsParams struct {
+	StartedBefore *time.Time
+	MaxRuns       int32
+}
+
+type ListStuckRunsRow struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// Runs still working that started before the cutoff; the reaper times them out.
+func (q *Queries) ListStuckRuns(ctx context.Context, arg ListStuckRunsParams) ([]ListStuckRunsRow, error) {
+	rows, err := q.db.Query(ctx, listStuckRuns, arg.StartedBefore, arg.MaxRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStuckRunsRow{}
+	for rows.Next() {
+		var i ListStuckRunsRow
+		if err := rows.Scan(&i.OrgID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActivePRRuns = `-- name: LockActivePRRuns :many
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs
+WHERE repo_id = $1 AND pr_number = $2 AND status IN ('queued', 'booting', 'testing')
+ORDER BY id
+FOR UPDATE
+`
+
+type LockActivePRRunsParams struct {
+	RepoID   uuid.UUID
+	PrNumber *int32
+}
+
+// The in-flight runs of a pull request, locked, oldest first.
+func (q *Queries) LockActivePRRuns(ctx context.Context, arg LockActivePRRunsParams) ([]Run, error) {
+	rows, err := q.db.Query(ctx, lockActivePRRuns, arg.RepoID, arg.PrNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -156,6 +297,41 @@ func (q *Queries) ListRunsByRepo(ctx context.Context, arg ListRunsByRepoParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockRun = `-- name: LockRun :one
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs WHERE org_id = $1 AND id = $2 FOR UPDATE
+`
+
+type LockRunParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// Reads a run and locks it until the transaction ends (orchestrator only).
+func (q *Queries) LockRun(ctx context.Context, arg LockRunParams) (Run, error) {
+	row := q.db.QueryRow(ctx, lockRun, arg.OrgID, arg.ID)
+	var i Run
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.Trigger,
+		&i.PrNumber,
+		&i.HeadSha,
+		&i.BaseSha,
+		&i.Branch,
+		&i.Mode,
+		&i.Status,
+		&i.CheckRunID,
+		&i.CommentID,
+		&i.CostUsd,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.FromFork,
+	)
+	return i, err
 }
 
 const transitionRunStatus = `-- name: TransitionRunStatus :one

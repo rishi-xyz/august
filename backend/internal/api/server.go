@@ -17,6 +17,7 @@ import (
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/githubapp"
+	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
@@ -42,11 +43,15 @@ type Options struct {
 // New builds the services and returns the handler for the whole API. It is
 // the one place they are wired together, for cmd/api and for tests.
 func New(o Options) (http.Handler, error) {
+	q, err := jobs.NewInserter(o.Store, o.Log)
+	if err != nil {
+		return nil, err
+	}
 	a := auth.New(auth.Options{
 		Store: o.Store, Mailer: o.Mailer, Log: o.Log, PublicURL: o.PublicURL, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
 	})
 	gh := githubapp.New(githubapp.Options{
-		Store: o.Store, Log: o.Log, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
+		Store: o.Store, Log: o.Log, Jobs: q, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
 		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"),
 	})
 	return newHandler(&Server{Auth: a, Orgs: org.New(o.Store), GitHub: gh, Store: o.Store, Log: o.Log}, o.PublicURL)

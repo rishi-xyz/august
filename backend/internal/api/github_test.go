@@ -20,7 +20,8 @@ func newGitHubAPI(t *testing.T) testAPI {
 	gh := testutil.NewFakeGitHub(t, testutil.GitHubUser{ID: 5, Login: "octo"})
 	gh.EnableApp(t)
 	gh.SetInstallation(testutil.FakeInstallation{ID: 77, Account: "acme-gh", Users: []int64{5}, Repos: []testutil.FakeRepo{
-		{ID: 1, FullName: "acme-gh/web", DefaultBranch: "main"}, {ID: 2, FullName: "acme-gh/api", DefaultBranch: "main"},
+		{ID: 1, FullName: "acme-gh/web", DefaultBranch: "main", Branches: map[string]string{"main": testutil.TestSHA, "feature": strings.Repeat("f", 40)}},
+		{ID: 2, FullName: "acme-gh/api", DefaultBranch: "main"},
 	}})
 	a := newTestAPI(t, gh)
 	a.gh = gh
