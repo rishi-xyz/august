@@ -50,11 +50,12 @@
 ## Phase 3: Sandbox and runner
 - [x] 3.1 Sandbox provider interface
 - [x] 3.2 Docker provider (gVisor-hardened), default-deny egress, resource limits, TTL
-- [ ] 3.3 Repo boot: clone at SHA, stack auto-detect, compose/devcontainer support, DB + seed + test users
+- [x] 3.3 Repo boot: clone at SHA, stack auto-detect, compose support, DB + seed + test users (devcontainer moved to 3.8)
 - [x] 3.4 `august.yml` parser + validation + "blocker" reporting when the app won't boot
 - [ ] 3.5 Third-party stubs: Mailpit, mock OAuth IdP, Stripe test mode, egress allowlist
 - [ ] 3.6 Runner protocol: per-run tokens (scoped to one run, TTL), config / events / artifacts (+ complete) / results endpoints, `Idempotency-Key`
 - [ ] 3.7 JSON Schema for `august.yml` generated from `runner/config`, published for editor validation
+- [ ] 3.8 Read `devcontainer.json` in detection (image or Dockerfile, `forwardPorts`, `postCreateCommand` as setup). Low priority: it describes an editing environment, not how to start the app.
 
 ## Phase 4: AI test agent
 - [ ] 4.1 LLM gateway (provider-agnostic, Claude default), token budgets, cost logging

@@ -121,15 +121,15 @@ func startServices(ctx context.Context, sb sandbox.Sandbox, services map[string]
 		started[name] = c
 	}
 	for _, name := range names {
-		if err := waitReady(ctx, sb, started[name], presets[name].ready); err != nil {
+		if err := waitReady(ctx, sb, started[name], presets[name].ready, 500*time.Millisecond); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// waitReady runs the readiness command until it succeeds.
-func waitReady(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, ready []string) error {
+// waitReady runs the readiness command every interval until it succeeds.
+func waitReady(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, ready []string, interval time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, ServiceTimeout)
 	defer cancel()
 	for {
@@ -140,18 +140,25 @@ func waitReady(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, rea
 		select {
 		case <-ctx.Done():
 			return serviceFailed(c.Name, "it was not ready within "+ServiceTimeout.String(), logs(context.WithoutCancel(ctx), sb, c))
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(interval):
 		}
 	}
 }
 
+// serviceFailed is a service's blocker: an august.yml preset, or a compose
+// service (a name both have cannot start twice, so the name tells them apart).
 func serviceFailed(name, why, log string) *Error {
+	fix := "Check the service's image, command and healthcheck in the compose file. It runs on the run's private network: " +
+		"other services are reachable by name, and the internet only at the hosts in `network.allow`."
+	if _, ok := presets[name]; ok {
+		fix = "Check `services." + name + ".version` in august.yml names a published version of the image, " +
+			"or remove the version to use the default."
+	}
 	return &Error{Blocker: result.Blocker{
-		Step:   result.StepServices,
-		Title:  "The " + name + " service did not start",
-		Detail: "August starts the services in `august.yml` before the app; " + name + " failed: " + why,
-		Logs:   result.Tail(log, result.MaxLogLines),
-		SuggestedFix: "Check `services." + name + ".version` in august.yml names a published version of the image, " +
-			"or remove the version to use the default.",
+		Step:         result.StepServices,
+		Title:        "The " + name + " service did not start",
+		Detail:       "The " + name + " service, which the app needs, failed: " + why + ".",
+		Logs:         result.Tail(log, result.MaxLogLines),
+		SuggestedFix: fix,
 	}}
 }

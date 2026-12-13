@@ -13,14 +13,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v4"
-
+	"github.com/august-dev/august/runner/compose"
 	"github.com/august-dev/august/runner/config"
 )
 
@@ -153,21 +153,11 @@ func (d *detector) containers() {
 // compose picks the service that is built from the repository and
 // publishes a port.
 func (d *detector) compose(file string, b []byte) {
-	var f struct {
-		Services map[string]struct {
-			Build any      `yaml:"build"`
-			Ports []string `yaml:"ports"`
-		} `yaml:"services"`
+	f, err := compose.Parse(b, ".", nil)
+	if err != nil {
+		return // the boot step reports what is wrong with it
 	}
-	if yaml.Unmarshal(b, &f) != nil {
-		return
-	}
-	names := make([]string, 0, len(f.Services))
-	for name := range f.Services {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(f.Services)) {
 		s := f.Services[name]
 		if s.Build == nil || len(s.Ports) == 0 {
 			continue

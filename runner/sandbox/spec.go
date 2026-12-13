@@ -72,6 +72,10 @@ var (
 	labelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]{0,127}$`)
 )
 
+// ValidName reports whether name can be a container's host name on the
+// sandbox network.
+func ValidName(name string) bool { return nameRe.MatchString(name) }
+
 // WithDefaults returns s with zero limits and TTL set to the defaults.
 func (s Spec) WithDefaults() Spec {
 	if s.Limits == (Limits{}) {

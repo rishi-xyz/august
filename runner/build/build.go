@@ -10,7 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,6 +47,11 @@ type Request struct {
 	Context io.Reader
 	// Dockerfile is its path in the repository.
 	Dockerfile string
+	// Dir is the build context's directory in the repository; "" is the
+	// root.
+	Dir string
+	// Args are build arguments (ARG in the Dockerfile).
+	Args map[string]string
 	// Limits caps the builder within the sandbox's budget; zero fields take
 	// the default share.
 	Limits sandbox.Limits
@@ -72,9 +80,14 @@ func (e *Error) Blocker(dockerfile string) result.Blocker {
 // Dockerfile builds req in sb and returns the image to start the app from.
 // The builder is removed afterwards, taking the build proxy with it.
 func Dockerfile(ctx context.Context, sb sandbox.Sandbox, req Request) (string, error) {
-	file := path.Clean(req.Dockerfile)
-	if file == "." || strings.HasPrefix(file, "..") || path.IsAbs(file) {
-		return "", &Error{Reason: fmt.Sprintf("%q is not a path inside the repository", req.Dockerfile)}
+	file, dir := path.Clean(req.Dockerfile), path.Clean("./"+req.Dir)
+	for _, p := range []string{file, dir} {
+		if strings.HasPrefix(p, "..") || path.IsAbs(p) {
+			return "", &Error{Reason: fmt.Sprintf("%q is not a path inside the repository", p)}
+		}
+	}
+	if file == "." {
+		return "", &Error{Reason: "no Dockerfile named"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
@@ -92,7 +105,7 @@ func Dockerfile(ctx context.Context, sb sandbox.Sandbox, req Request) (string, e
 	if err := sb.CopyIn(ctx, b, home, req.Context); err != nil {
 		return "", fmt.Errorf("copy the repository into the builder: %w", err)
 	}
-	if err := run(ctx, sb, b, file); err != nil {
+	if err := run(ctx, sb, b, file, dir, req.Args); err != nil {
 		return "", err
 	}
 	return load(ctx, sb, b)
@@ -123,14 +136,20 @@ func ready(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container) error {
 // run builds the Dockerfile into an image tarball in the builder. Build
 // steps get the builder's proxy settings, so they reach registries and
 // nothing else.
-func run(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container, file string) error {
-	proxy := "http://egress-build:3128"
+func run(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container, file, dir string, buildArgs map[string]string) error {
 	args := []string{
 		"buildctl", "build", "--progress=plain", "--frontend=dockerfile.v0",
-		"--local", "context=" + contextDir, "--local", "dockerfile=" + path.Join(contextDir, path.Dir(file)),
+		"--local", "context=" + path.Join(contextDir, dir), "--local", "dockerfile=" + path.Join(contextDir, path.Dir(file)),
 		"--opt", "filename=" + path.Base(file),
 		"--output", "type=docker,name=august-build,dest=" + outFile,
 	}
+	for _, k := range slices.Sorted(maps.Keys(buildArgs)) {
+		args = append(args, "--opt", "build-arg:"+k+"="+buildArgs[k])
+	}
+	// Build steps get the build proxy. A build argument naming another
+	// proxy changes nothing: the builder is on the internal network and can
+	// reach the build proxy only.
+	proxy := "http://egress-build:3128"
 	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
 		args = append(args, "--opt", "build-arg:"+k+"="+proxy)
 	}
@@ -176,4 +195,25 @@ func load(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container) (string,
 		return "", fmt.Errorf("load the built image: %w", err)
 	}
 	return ref, nil
+}
+
+// imageRefRe is an image reference as compose writes one: no spaces or
+// newlines, so it is safe in a FROM line.
+var imageRefRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,254}$`)
+
+// Pull fetches image through the builder, which pulls it from its registry
+// through the build proxy, and loads it under a sandbox-scoped name. Images
+// a repository names are untrusted: the host daemon never resolves them,
+// so they cannot reach images on the host, such as another run's build.
+func Pull(ctx context.Context, sb sandbox.Sandbox, image string) (string, error) {
+	if !imageRefRe.MatchString(image) {
+		return "", &Error{Reason: fmt.Sprintf("%q is not an image reference", image)}
+	}
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	file := "FROM " + image + "\n"
+	_ = tw.WriteHeader(&tar.Header{Name: "ctx/Dockerfile", Mode: 0o644, Uid: builderUID, Gid: builderUID, Size: int64(len(file))})
+	_, _ = tw.Write([]byte(file))
+	_ = tw.Close()
+	return Dockerfile(ctx, sb, Request{Context: &buf, Dockerfile: "Dockerfile"})
 }

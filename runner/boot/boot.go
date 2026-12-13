@@ -75,28 +75,33 @@ func Boot(ctx context.Context, sb sandbox.Sandbox, req Request) (*Result, error)
 	if c.App.Port == 0 {
 		return nil, noPort()
 	}
-	image, err := buildImage(ctx, sb, req.Root, c)
+	plan, err := planApp(ctx, sb, req, env)
 	if err != nil {
 		return nil, err
 	}
 	if err := startServices(ctx, sb, c.Services); err != nil {
 		return nil, err
 	}
-	// The setup step creates the test users, so it gets their passwords.
-	usersJSON, _ := json.Marshal(users) //nolint:gosec // G117: the passwords are meant for the setup commands
-
-	if err := runSetup(ctx, sb, image, c.Setup, withEnv(env, "AUGUST_TEST_USERS", string(usersJSON))); err != nil {
+	if err := startCompose(ctx, sb, req.Root, plan.file, plan.before); err != nil {
 		return nil, err
 	}
-	app, err := startApp(ctx, sb, image, c.App.Start, env)
+	// The setup step creates the test users, so it gets their passwords.
+	usersJSON, _ := json.Marshal(users) //nolint:gosec // G117: the passwords are meant for the setup commands
+	if err := runSetup(ctx, sb, plan.image, c.Setup, withEnv(plan.env, "AUGUST_TEST_USERS", string(usersJSON))); err != nil {
+		return nil, err
+	}
+	app, err := startApp(ctx, sb, plan)
 	if err != nil {
 		return nil, err
 	}
-	url := "http://app:" + strconv.Itoa(c.App.Port) + c.App.Health.Path
-	if err := waitHealthy(ctx, sb, app, req.ToolImage, url, time.Duration(c.App.Health.Timeout)); err != nil {
+	base := "http://" + plan.name + ":" + strconv.Itoa(c.App.Port)
+	if err := waitHealthy(ctx, sb, app, req.ToolImage, base+c.App.Health.Path, time.Duration(c.App.Health.Timeout)); err != nil {
 		return nil, err
 	}
-	return &Result{App: app, URL: "http://app:" + strconv.Itoa(c.App.Port), Users: users}, nil
+	if err := startCompose(ctx, sb, req.Root, plan.file, plan.after); err != nil {
+		return nil, err
+	}
+	return &Result{App: app, URL: base, Users: users}, nil
 }
 
 // buildImage builds the app image and turns a build failure into a blocker.

@@ -485,36 +485,46 @@
 |---|---|---|---|---|
 | `Error.Error` | `() string` | _(no doc comment)_ | `runner/boot/boot.go:61` | exported API / interface |
 | `Boot` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Result, error)` | Boot builds and starts the app in sb and waits until it is healthy. | `runner/boot/boot.go:65` | exported API / interface |
-| `buildImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Config) (string, error)` | buildImage builds the app image and turns a build failure into a blocker. | `runner/boot/boot.go:103` | boot.Boot |
-| `appEnv` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) (map[string]string, error)` | appEnv is the app's environment: what the services tell it, then app.env, then the secrets, each overriding the one before. | `runner/boot/boot.go:124` | boot.Boot |
-| `testUsers` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) ([]User, error)` | testUsers pairs the config's users with their passwords. | `runner/boot/boot.go:139` | boot.Boot |
-| `withEnv` | `(env map[string]string, k string, v string) map[string]string` | _(no doc comment)_ | `runner/boot/boot.go:151` | boot.Boot |
-| `missingSecret` | `(name string, field string) *Error` | _(no doc comment)_ | `runner/boot/boot.go:157` | boot.appEnv, boot.testUsers |
-| `noPort` | `() *Error` | _(no doc comment)_ | `runner/boot/boot.go:166` | boot.Boot |
+| `buildImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Config) (string, error)` | buildImage builds the app image and turns a build failure into a blocker. | `runner/boot/boot.go:108` | boot.planApp |
+| `appEnv` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) (map[string]string, error)` | appEnv is the app's environment: what the services tell it, then app.env, then the secrets, each overriding the one before. | `runner/boot/boot.go:129` | boot.Boot |
+| `testUsers` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) ([]User, error)` | testUsers pairs the config's users with their passwords. | `runner/boot/boot.go:144` | boot.Boot |
+| `withEnv` | `(env map[string]string, k string, v string) map[string]string` | _(no doc comment)_ | `runner/boot/boot.go:156` | boot.Boot |
+| `missingSecret` | `(name string, field string) *Error` | _(no doc comment)_ | `runner/boot/boot.go:162` | boot.appEnv, boot.testUsers |
+| `noPort` | `() *Error` | _(no doc comment)_ | `runner/boot/boot.go:171` | boot.Boot |
+| `planApp` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request, env map[string]string) (*appPlan, error)` | planApp builds the app image and says how to start it. | `runner/boot/compose.go:36` | boot.Boot |
+| `readCompose` | `(root *os.Root, file string, env map[string]string) (*github.com/august-dev/august/runner/compose.File, error)` | readCompose parses the compose file; its ${VAR}s come from env. | `runner/boot/compose.go:72` | boot.planApp |
+| `readFile` | `(root *os.Root, name string, maxSize int64) ([]byte, error)` | _(no doc comment)_ | `runner/boot/compose.go:84` | boot.readCompose |
+| `split` | `(f *github.com/august-dev/august/runner/compose.File, app string) (before []string, after []string)` | split sorts the other services into those started before the app and those that depend on it, keeping the dependency order. | `runner/boot/compose.go:102` | boot.planApp |
+| `buildService` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, b *github.com/august-dev/august/runner/compose.Build) (string, error)` | buildService builds a compose service's image from the repository. | `runner/boot/compose.go:123` | boot.planApp, boot.serviceImage |
+| `startCompose` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, f *github.com/august-dev/august/runner/compose.File, names []string) error` | startCompose starts the named compose services in order, each once its image is built or pulled, waiting for those with a health check. | `runner/boot/compose.go:138` | boot.Boot |
+| `serviceImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, name string, svc github.com/august-dev/august/runner/compose.Service) (string, error)` | serviceImage builds the service, or pulls its image through the builder: image names in the repository are never resolved by the host. | `runner/boot/compose.go:163` | boot.startCompose |
+| `composeFailed` | `(file string, why string) *Error` | _(no doc comment)_ | `runner/boot/compose.go:175` | boot.planApp, boot.readCompose |
 | `preset.image` | `(version string) string` | image is the service's image for the version august.yml names. | `runner/boot/services.go:76` | boot.startServices |
 | `serviceEnv` | `(services map[string]github.com/august-dev/august/runner/config.Service) map[string]string` | serviceEnv is what the app is told about its services. | `runner/boot/services.go:90` | boot.appEnv |
 | `startServices` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, services map[string]github.com/august-dev/august/runner/config.Service) error` | startServices starts every service, then waits until all are ready. | `runner/boot/services.go:107` | boot.Boot |
-| `waitReady` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, ready []string) error` | waitReady runs the readiness command until it succeeds. | `runner/boot/services.go:132` | boot.startServices |
-| `serviceFailed` | `(name string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/services.go:148` | boot.startServices, boot.waitReady |
+| `waitReady` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, ready []string, interval time.Duration) error` | waitReady runs the readiness command every interval until it succeeds. | `runner/boot/services.go:132` | boot.startCompose, boot.startServices |
+| `serviceFailed` | `(name string, why string, log string) *Error` | serviceFailed is a service's blocker: an august.yml preset, or a compose service (a name both have cannot start twice, so the name tells them apart). | `runner/boot/services.go:150` | boot.serviceImage, boot.startCompose, boot.startServices, boot.waitReady |
 | `runSetup` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string, commands []string, env map[string]string) error` | runSetup runs each setup command in a fresh container from the app image, in order, after the services are ready. | `runner/boot/steps.go:16` | boot.Boot |
 | `runOne` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, spec github.com/august-dev/august/runner/sandbox.ContainerSpec) error` | runOne runs a setup command to its end and removes its container. | `runner/boot/steps.go:29` | boot.runSetup |
 | `setupFailed` | `(cmd string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/steps.go:50` | boot.runOne |
-| `startApp` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string, start string, env map[string]string) (github.com/august-dev/august/runner/sandbox.Container, error)` | startApp starts the app: the image's own command, or start through sh. | `runner/boot/steps.go:62` | boot.Boot |
-| `waitHealthy` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, app github.com/august-dev/august/runner/sandbox.Container, toolImage string, url string, timeout time.Duration) error` | waitHealthy runs the probe until the app answers, the app exits, or timeout passes. | `runner/boot/steps.go:83` | boot.Boot |
-| `appFailed` | `(step github.com/august-dev/august/runner/result.Step, title string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/steps.go:111` | boot.startApp, boot.waitHealthy |
-| `logs` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container) string` | logs is the container's output so far, for a blocker. | `runner/boot/steps.go:122` | boot.runOne, boot.waitHealthy, boot.waitReady |
+| `startApp` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, p *appPlan) (github.com/august-dev/august/runner/sandbox.Container, error)` | startApp starts the app as the plan says. | `runner/boot/steps.go:62` | boot.Boot |
+| `waitHealthy` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, app github.com/august-dev/august/runner/sandbox.Container, toolImage string, url string, timeout time.Duration) error` | waitHealthy runs the probe until the app answers, the app exits, or timeout passes. | `runner/boot/steps.go:81` | boot.Boot |
+| `appFailed` | `(step github.com/august-dev/august/runner/result.Step, title string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/steps.go:109` | boot.startApp, boot.waitHealthy |
+| `logs` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container) string` | logs is the container's output so far, for a blocker. | `runner/boot/steps.go:120` | boot.runOne, boot.waitHealthy, boot.waitReady |
 
 ### `github.com/august-dev/august/runner/build`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Error.Error` | `() string` | _(no doc comment)_ | `runner/build/build.go:58` | exported API / interface |
-| `Error.Blocker` | `(dockerfile string) github.com/august-dev/august/runner/result.Blocker` | Blocker explains the failure as the finding that stops the run. | `runner/build/build.go:61` | boot.buildImage |
-| `Dockerfile` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (string, error)` | Dockerfile builds req in sb and returns the image to start the app from. | `runner/build/build.go:74` | boot.buildImage |
-| `ready` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) error` | ready waits until BuildKit answers. | `runner/build/build.go:102` | build.Dockerfile |
-| `run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container, file string) error` | run builds the Dockerfile into an image tarball in the builder. | `runner/build/build.go:126` | build.Dockerfile |
-| `failure` | `(log string) string` | failure picks BuildKit's error line out of the log. | `runner/build/build.go:152` | build.run |
-| `load` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) (string, error)` | load copies the image tarball out of the builder and into the provider. | `runner/build/build.go:163` | build.Dockerfile |
-| `Prepare` | `(root *os.Root, c github.com/august-dev/august/runner/config.Config) (Request, error)` | Prepare makes the build request for the checkout in root: its own Dockerfile, or one generated for its preset, so both build the same way. | `runner/build/prepare.go:15` | boot.buildImage |
+| `Error.Error` | `() string` | _(no doc comment)_ | `runner/build/build.go:66` | exported API / interface |
+| `Error.Blocker` | `(dockerfile string) github.com/august-dev/august/runner/result.Blocker` | Blocker explains the failure as the finding that stops the run. | `runner/build/build.go:69` | boot.buildImage, boot.buildService |
+| `Dockerfile` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (string, error)` | Dockerfile builds req in sb and returns the image to start the app from. | `runner/build/build.go:82` | boot.buildImage, boot.buildService, build.Pull |
+| `ready` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) error` | ready waits until BuildKit answers. | `runner/build/build.go:115` | build.Dockerfile |
+| `run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container, file string, dir string, buildArgs map[string]string) error` | run builds the Dockerfile into an image tarball in the builder. | `runner/build/build.go:139` | build.Dockerfile |
+| `failure` | `(log string) string` | failure picks BuildKit's error line out of the log. | `runner/build/build.go:171` | build.run |
+| `load` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) (string, error)` | load copies the image tarball out of the builder and into the provider. | `runner/build/build.go:182` | build.Dockerfile |
+| `Pull` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string) (string, error)` | Pull fetches image through the builder, which pulls it from its registry through the build proxy, and loads it under a sandbox-scoped name. | `runner/build/build.go:208` | boot.serviceImage |
+| `Prepare` | `(root *os.Root, c github.com/august-dev/august/runner/config.Config) (Request, error)` | Prepare makes the build request for the checkout in root: its own Dockerfile, or one generated for its preset, so both build the same way. | `runner/build/prepare.go:17` | boot.buildImage |
+| `ForService` | `(root *os.Root, b github.com/august-dev/august/runner/compose.Build) Request` | ForService makes the build request for a compose service built from the repository. | `runner/build/prepare.go:37` | boot.buildService |
 
 ### `github.com/august-dev/august/runner/cmd/august`
 | Name | Signature | Description | Defined in | Used by |
@@ -523,6 +533,25 @@
 | `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:26` | entrypoint |
 | `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:31` | august.main |
 | `runProbe` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runProbe waits for a URL to answer 2xx; exit 0 when it does, 1 on timeout. | `runner/cmd/august/probe.go:14` | august.run |
+
+### `github.com/august-dev/august/runner/compose`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Parse` | `(b []byte, dir string, env map[string]string) (*File, error)` | Parse reads a compose file. dir is the file's directory in the repository (build contexts are relative to it), and env answers ${VAR} interpolation; unset variables take their default or "". | `runner/compose/compose.go:79` | boot.readCompose, detect.detector.compose |
+| `File.service` | `(name string, m map[string]any, dir string, env map[string]string) (*Service, error)` | service reads one service; nil when its profiles keep it out of a default `docker compose up`. | `runner/compose/compose.go:112` | compose.Parse |
+| `File.checkDependencies` | `() error` | checkDependencies refuses unknown services and cycles. | `runner/compose/compose.go:150` | compose.Parse |
+| `File.Order` | `() ([]string, error)` | Order returns the service names so that each comes after its dependencies, alphabetical where the order is free. | `runner/compose/compose.go:157` | boot.split, compose.File.checkDependencies |
+| `build` | `(v any, dir string) (*Build, error)` | _(no doc comment)_ | `runner/compose/compose.go:189` | compose.File.service |
+| `inside` | `(p string) error` | inside refuses paths that leave the repository. | `runner/compose/compose.go:218` | compose.build |
+| `dependsOn` | `(v any) ([]Dependency, error)` | _(no doc comment)_ | `runner/compose/compose.go:226` | compose.File.service |
+| `healthcheck` | `(v any) (*Healthcheck, error)` | _(no doc comment)_ | `runner/compose/compose.go:248` | compose.File.service |
+| `healthTest` | `(v any) ([]string, error)` | healthTest reads a health check's test as a command; nil when the test is NONE (the check is disabled). | `runner/compose/compose.go:278` | compose.healthcheck |
+| `command` | `(v any) ([]string, error)` | command reads a command as compose writes it: a list, or a string split on spaces (compose splits shell-style; quotes are not supported here). | `runner/compose/compose.go:299` | compose.File.service |
+| `stringMap` | `(v any) map[string]string` | stringMap reads a map or a list of KEY=VALUE. | `runner/compose/compose.go:315` | compose.File.service, compose.build |
+| `list` | `(v any) []any` | _(no doc comment)_ | `runner/compose/compose.go:331` | compose.File.service |
+| `texts` | `(l []any) []string` | _(no doc comment)_ | `runner/compose/compose.go:336` | compose.File.service, compose.command, compose.healthTest |
+| `str` | `(v any) string` | str renders a scalar as compose does: numbers and booleans as text. | `runner/compose/compose.go:345` | compose.File.service, compose.build, compose.dependsOn, compose.healthcheck, +2 more |
+| `interpolate` | `(v any, env map[string]string) any` | interpolate replaces ${VAR}, ${VAR:-default}, ${VAR-default} and $VAR in every string; $$ is a literal $. | `runner/compose/compose.go:359` | compose.File.service, compose.interpolate |
 
 ### `github.com/august-dev/august/runner/config`
 | Name | Signature | Description | Defined in | Used by |
@@ -566,10 +595,10 @@
 | `detector.setup` | `(cmd string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:121` | detect.detector.nodeServices, detect.detector.python, detect.detector.ruby |
 | `detector.containers` | `()` | containers prefers the repository's own Dockerfile or compose file over a preset, keeping the detected port unless the file names one. | `runner/detect/detect.go:129` | detect.Detect |
 | `detector.compose` | `(file string, b []byte)` | compose picks the service that is built from the repository and publishes a port. | `runner/detect/detect.go:155` | detect.detector.containers |
-| `exposed` | `(dockerfile []byte) int` | exposed is the first port a Dockerfile exposes. | `runner/detect/detect.go:189` | detect.detector.containers |
-| `containerPort` | `(mapping string) int` | containerPort reads the container side of a compose port mapping such as "8080:3000" or "127.0.0.1:8080:3000/tcp". | `runner/detect/detect.go:202` | detect.detector.compose |
-| `packageJSON.has` | `(dep string) bool` | _(no doc comment)_ | `runner/detect/detect.go:219` | detect.detector.node, detect.detector.nodeServices |
-| `parseJSON` | `(b []byte, v any) bool` | _(no doc comment)_ | `runner/detect/detect.go:225` | detect.detector.node, detect.detector.nodeSteps |
+| `exposed` | `(dockerfile []byte) int` | exposed is the first port a Dockerfile exposes. | `runner/detect/detect.go:179` | detect.detector.containers |
+| `containerPort` | `(mapping string) int` | containerPort reads the container side of a compose port mapping such as "8080:3000" or "127.0.0.1:8080:3000/tcp". | `runner/detect/detect.go:192` | detect.detector.compose |
+| `packageJSON.has` | `(dep string) bool` | _(no doc comment)_ | `runner/detect/detect.go:209` | detect.detector.node, detect.detector.nodeServices |
+| `parseJSON` | `(b []byte, v any) bool` | _(no doc comment)_ | `runner/detect/detect.go:215` | detect.detector.node, detect.detector.nodeSteps |
 | `Dockerfile` | `(fsys io/fs.FS, c github.com/august-dev/august/runner/config.Config) (string, error)` | Dockerfile writes the Dockerfile that builds a preset app, so presets build in the sandbox exactly like repositories with their own Dockerfile: the repository copied in, dependencies installed, the app built, and c.App.Start as the command. | `runner/detect/dockerfile.go:30` | build.Prepare |
 | `detector.nodeSteps` | `() (string, []string)` | nodeSteps installs with the lockfile's package manager and runs the build script; bun needs its own image. | `runner/detect/dockerfile.go:65` | detect.Dockerfile |
 | `detector.pythonSteps` | `() []string` | _(no doc comment)_ | `runner/detect/dockerfile.go:91` | detect.Dockerfile |
@@ -612,7 +641,7 @@
 | `Clone` | `(ctx context.Context, src Source, dir string) error` | Clone checks out src.SHA into dir, which must not exist or be empty. | `runner/repo/clone.go:44` | exported API / interface |
 | `git` | `(ctx context.Context, src Source, step string, args []string) error` | git runs one git command with the hardened environment. | `runner/repo/clone.go:72` | repo.Clone |
 | `env` | `(src Source) []string` | env is a minimal environment: no user or system git config, no prompts, no hooks, no LFS, and only the allowed transport. | `runner/repo/clone.go:94` | repo.git |
-| `Tar` | `(root *os.Root, prefix string, uid int, gid int, extra map[string]string) io.ReadCloser` | Tar streams the checkout in root as a tar archive under prefix, for copying into a sandbox: every file except .git, symlinks kept as links, all owned by uid:gid, plus the extra files (name → content), which replace checkout files of the same name. | `runner/repo/tar.go:20` | build.Prepare |
+| `Tar` | `(root *os.Root, prefix string, uid int, gid int, extra map[string]string) io.ReadCloser` | Tar streams the checkout in root as a tar archive under prefix, for copying into a sandbox: every file except .git, symlinks kept as links, all owned by uid:gid, plus the extra files (name → content), which replace checkout files of the same name. | `runner/repo/tar.go:20` | build.ForService, build.Prepare |
 | `writeTar` | `(root *os.Root, w io.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:26` | repo.Tar |
 | `writeExtra` | `(tw *archive/tar.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:77` | repo.writeTar |
 | `copyFile` | `(fsys io/fs.FS, name string, w io.Writer) error` | _(no doc comment)_ | `runner/repo/tar.go:90` | repo.writeTar |
@@ -626,8 +655,8 @@
 | `LogTail.Write` | `(p []byte) (int, error)` | Write implements io.Writer; it never fails. | `runner/result/logtail.go:23` | exported API / interface |
 | `LogTail.String` | `() string` | String is the kept log. | `runner/result/logtail.go:32` | build.run, result.ReadTail |
 | `ReadTail` | `(r io.Reader) string` | ReadTail reads r to its end and returns its last MaxLogBytes; a read error ends it early with what was read. | `runner/result/logtail.go:41` | boot.logs |
-| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.missingSecret, boot.setupFailed, build.Error.Blocker, config.Error.Blocker, +1 more |
-| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, githubapp.summary.annotations, result.CodeSpan |
+| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.composeFailed, boot.missingSecret, boot.planApp, boot.serviceImage, +4 more |
+| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, boot.composeFailed, githubapp.summary.annotations, result.CodeSpan |
 
 ### `github.com/august-dev/august/runner/sandbox`
 | Name | Signature | Description | Defined in | Used by |
@@ -638,11 +667,12 @@
 | `Budget.Remaining` | `() Limits` | Remaining is what is left to reserve. | `runner/sandbox/budget.go:76` | exported API / interface |
 | `Budget.remaining` | `() Limits` | _(no doc comment)_ | `runner/sandbox/budget.go:82` | sandbox.Budget.Remaining, sandbox.Budget.Reserve |
 | `orShare` | `[T float64 \| int64](want T, total T) T` | orShare returns want, or DefaultShare of total when want is zero. | `runner/sandbox/budget.go:92` | sandbox.Budget.Reserve |
-| `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:76` | docker.Provider.Create |
-| `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:93` | docker.Provider.Create |
-| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:118` | config.Config.validate, egress.NewPolicy, sandbox.Spec.Validate |
-| `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:176` | docker.box.Start |
-| `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:195` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
+| `ValidName` | `(name string) bool` | ValidName reports whether name can be a container's host name on the sandbox network. | `runner/sandbox/spec.go:77` | compose.File.service |
+| `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:80` | docker.Provider.Create |
+| `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:97` | docker.Provider.Create |
+| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:122` | config.Config.validate, egress.NewPolicy, sandbox.Spec.Validate |
+| `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:180` | docker.box.Start |
+| `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:199` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
 
 ### `github.com/august-dev/august/runner/sandbox/docker`
 | Name | Signature | Description | Defined in | Used by |
@@ -723,7 +753,8 @@
 ### `github.com/august-dev/august/runner/testbox`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `New` | `(t *testing.T, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | New creates a sandbox on Docker, with the runner image for its proxies. | `runner/testbox/testbox.go:15` | exported API / interface |
+| `New` | `(t *testing.T, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | New creates a sandbox on Docker, with the runner image for its proxies. | `runner/testbox/testbox.go:18` | exported API / interface |
+| `Checkout` | `(t *testing.T, files map[string]string) *os.Root` | Checkout writes files (slash paths; directories are made) into a new directory and opens it as a repository checkout, closed with the test. | `runner/testbox/testbox.go:30` | exported API / interface |
 
 ## TypeScript
 

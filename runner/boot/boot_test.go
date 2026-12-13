@@ -3,7 +3,6 @@ package boot
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,27 +11,37 @@ import (
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
 	"github.com/august-dev/august/runner/sandbox/docker/dockertest"
+	"github.com/august-dev/august/runner/sandbox/sandboxtest"
 	"github.com/august-dev/august/runner/testbox"
 )
 
-// app is a repository whose Dockerfile serves /health with busybox httpd;
-// cmd replaces its command.
-func app(t *testing.T, cmd string) *os.Root {
-	t.Helper()
-	dir := t.TempDir()
+// httpdDockerfile serves /health with busybox httpd; cmd replaces its
+// command.
+func httpdDockerfile(cmd string) string {
 	if cmd == "" {
 		cmd = "httpd -f -p $PORT -h /www"
 	}
-	dockerfile := "FROM busybox:1.37.0\nRUN mkdir /www && echo ok > /www/health\nCMD [\"sh\", \"-c\", \"" + cmd + "\"]\n"
-	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(dockerfile), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.OpenRoot(dir)
+	return "FROM busybox:1.37.0\nRUN mkdir /www && echo ok > /www/health\nCMD [\"sh\", \"-c\", \"" + cmd + "\"]\n"
+}
+
+// app is a repository with httpdDockerfile(cmd) at its root.
+func app(t *testing.T, cmd string) *os.Root {
+	t.Helper()
+	return testbox.Checkout(t, map[string]string{"Dockerfile": httpdDockerfile(cmd)})
+}
+
+// bootOK boots req and fails the test with the blocker on an error.
+func bootOK(t *testing.T, sb sandbox.Sandbox, req Request) *Result {
+	t.Helper()
+	res, err := Boot(t.Context(), sb, req)
 	if err != nil {
+		var be *Error
+		if errors.As(err, &be) {
+			t.Fatalf("%v: %s\n%s", err, be.Blocker.Detail, be.Blocker.Logs)
+		}
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = root.Close() })
-	return root
+	return res
 }
 
 func baseConfig() config.Config {
@@ -55,17 +64,10 @@ func TestBoot(t *testing.T) {
 		`nc -z postgres 5432 && nc -z redis 6379 && nc -z mailpit 1025`,
 		`test "$API_KEY" = s3cret && echo "$AUGUST_TEST_USERS" | grep -q '"password":"pw"'`,
 	}
-	res, err := Boot(t.Context(), testbox.New(t, sandbox.Spec{}), Request{
+	res := bootOK(t, testbox.New(t, sandbox.Spec{}), Request{
 		Root: app(t, ""), Config: c, ToolImage: dockertest.RunnerImage(t),
 		Secrets: map[string]string{"API_KEY": "s3cret", "ADMIN_PW": "pw"},
 	})
-	if err != nil {
-		var be *Error
-		if errors.As(err, &be) {
-			t.Fatalf("%v: %s\n%s", err, be.Blocker.Detail, be.Blocker.Logs)
-		}
-		t.Fatal(err)
-	}
 	if res.URL != "http://app:8080" || len(res.Users) != 1 || res.Users[0].Password != "pw" {
 		t.Errorf("result = %+v", res)
 	}
@@ -154,5 +156,64 @@ func TestMySQL(t *testing.T) {
 	sb := testbox.New(t, sandbox.Spec{})
 	if err := startServices(t.Context(), sb, map[string]config.Service{"mysql": {}}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const composeFile = `
+services:
+  web:
+    build: ./web
+    command: ["sh", "-c", "httpd -f -p 8080 -h /www"]
+    environment:
+      CACHE: cache:6379
+      GREETING: ${GREETING:-hello}
+    ports: ["8080:8080"]
+    volumes: [".:/src"]
+    depends_on:
+      cache: { condition: service_healthy }
+  cache:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+  sidecar:
+    image: busybox:1.37.0
+    command: sleep 3600
+    depends_on: [web]
+    healthcheck:
+      test: wget -q -O /dev/null http://web:8080/health
+      interval: 1s
+`
+
+// TestBootCompose boots the web service of a compose file: built from its
+// directory, after its cache (pulled through the builder) is healthy, and
+// before the sidecar that depends on it.
+func TestBootCompose(t *testing.T) {
+	t.Parallel()
+	c := baseConfig()
+	c.App.Build = config.Build{Compose: "compose.yaml", Service: "web"}
+	c.Setup = []string{`test "$CACHE" = cache:6379 && test "$GREETING" = hello && nc -z cache 6379`}
+	sb := testbox.New(t, sandbox.Spec{})
+	res := bootOK(t, sb, Request{
+		Root:   testbox.Checkout(t, map[string]string{"compose.yaml": composeFile, "web/Dockerfile": httpdDockerfile("")}),
+		Config: c, ToolImage: dockertest.RunnerImage(t),
+	})
+	if res.URL != "http://web:8080" {
+		t.Errorf("url = %s", res.URL)
+	}
+	// The sidecar was started: its name is taken.
+	if _, err := sb.Start(t.Context(), sandbox.ContainerSpec{Name: "sidecar", Role: sandbox.RoleService, Image: sandboxtest.Image}); !errors.Is(err, sandbox.ErrInvalid) {
+		t.Errorf("sidecar not started: %v", err)
+	}
+}
+
+func TestBootComposeBlockers(t *testing.T) {
+	t.Parallel()
+	c := baseConfig()
+	c.App.Build = config.Build{Compose: "compose.yaml", Service: "cache"}
+	_, err := Boot(t.Context(), nil, Request{Root: testbox.Checkout(t, map[string]string{"compose.yaml": composeFile}), Config: c})
+	var be *Error
+	if !errors.As(err, &be) || be.Blocker.Step != result.StepConfig || !strings.Contains(be.Blocker.Detail, "not a service built from the repository") {
+		t.Errorf("an app service with no build: %v", err)
 	}
 }

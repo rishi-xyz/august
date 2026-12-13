@@ -1,8 +1,11 @@
 // Package testbox gives tests of code that runs inside sandboxes (build,
-// boot) a Docker sandbox with egress proxies, destroyed with the test.
+// boot) a Docker sandbox with egress proxies, destroyed with the test, and
+// repository checkouts to build.
 package testbox
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/august-dev/august/runner/sandbox"
@@ -20,4 +23,26 @@ func New(t *testing.T, spec sandbox.Spec) sandbox.Sandbox {
 	}
 	t.Cleanup(func() { _ = p.Close() })
 	return sandboxtest.NewSandbox(t, p, spec)
+}
+
+// Checkout writes files (slash paths; directories are made) into a new
+// directory and opens it as a repository checkout, closed with the test.
+func Checkout(t *testing.T, files map[string]string) *os.Root {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
 }

@@ -58,13 +58,11 @@ func setupFailed(cmd, why, log string) *Error {
 	}}
 }
 
-// startApp starts the app: the image's own command, or start through sh.
-func startApp(ctx context.Context, sb sandbox.Sandbox, image, start string, env map[string]string) (sandbox.Container, error) {
-	spec := sandbox.ContainerSpec{Name: "app", Role: sandbox.RoleApp, Image: image, Env: env}
-	if start != "" {
-		spec.Entrypoint, spec.Cmd = []string{"sh", "-c"}, []string{start}
-	}
-	app, err := sb.Start(ctx, spec)
+// startApp starts the app as the plan says.
+func startApp(ctx context.Context, sb sandbox.Sandbox, p *appPlan) (sandbox.Container, error) {
+	app, err := sb.Start(ctx, sandbox.ContainerSpec{
+		Name: p.name, Role: sandbox.RoleApp, Image: p.image, Env: p.env, Entrypoint: p.entrypoint, Cmd: p.cmd,
+	})
 	if err != nil {
 		return sandbox.Container{}, appFailed(result.StepStart, "The app did not start", "starting its container failed: "+err.Error(), "")
 	}

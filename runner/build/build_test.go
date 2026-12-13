@@ -3,8 +3,6 @@ package build
 import (
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,17 +18,7 @@ import (
 // and turned into a Request.
 func checkout(t *testing.T, files map[string]string, file *config.Config) Request {
 	t.Helper()
-	dir := t.TempDir()
-	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = root.Close() })
+	root := testbox.Checkout(t, files)
 	c, _ := detect.Resolve(detect.Detect(root.FS()), file)
 	req, err := Prepare(root, c)
 	if err != nil {
@@ -97,5 +85,27 @@ func TestDockerfileFailure(t *testing.T) {
 	req.Dockerfile = "../outside/Dockerfile"
 	if _, err := Dockerfile(t.Context(), s, req); !errors.As(err, &be) {
 		t.Errorf("a Dockerfile outside the repository: %v", err)
+	}
+}
+
+// TestPull pulls an image through the builder: it runs under the sandbox's
+// own name, and a reference that could inject build steps is refused.
+func TestPull(t *testing.T) {
+	t.Parallel()
+	s := testbox.New(t, sandbox.Spec{})
+	ref, err := Pull(t.Context(), s, "busybox:1.37.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(ref, "august-run-") {
+		t.Errorf("ref = %s, want a sandbox-scoped name", ref)
+	}
+	c, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "pulled", Role: sandbox.RoleService, Image: ref, Cmd: []string{"sleep", "60"}})
+	if err != nil || c.ID == "" {
+		t.Fatalf("start the pulled image: %v", err)
+	}
+	var be *Error
+	if _, err := Pull(t.Context(), s, "busybox\nRUN echo injected"); !errors.As(err, &be) {
+		t.Errorf("an image with a newline: %v", err)
 	}
 }

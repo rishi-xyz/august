@@ -3,7 +3,9 @@ package build
 import (
 	"errors"
 	"os"
+	"path"
 
+	"github.com/august-dev/august/runner/compose"
 	"github.com/august-dev/august/runner/config"
 	"github.com/august-dev/august/runner/detect"
 	"github.com/august-dev/august/runner/repo"
@@ -25,7 +27,16 @@ func Prepare(root *os.Root, c config.Config) (Request, error) {
 		extra := map[string]string{detect.PresetDockerfile: file}
 		return Request{Context: repo.Tar(root, "ctx", builderUID, builderUID, extra), Dockerfile: detect.PresetDockerfile}, nil
 	case b.Compose != "":
-		return Request{}, &Error{Reason: "compose files are not supported yet: set app.build.dockerfile or app.build.preset"}
+		return Request{}, errors.New("build: a compose app is built per service (ForService)")
 	}
 	return Request{}, errors.New("build: the config names nothing to build")
+}
+
+// ForService makes the build request for a compose service built from the
+// repository. The caller closes Context.
+func ForService(root *os.Root, b compose.Build) Request {
+	return Request{
+		Context:    repo.Tar(root, "ctx", builderUID, builderUID, nil),
+		Dockerfile: path.Join(b.Context, b.Dockerfile), Dir: b.Context, Args: b.Args,
+	}
 }

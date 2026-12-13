@@ -24,6 +24,7 @@ Builds run in a **builder** container inside the run's sandbox: rootless BuildKi
   - `--oci-worker-no-process-sandbox` lets build steps signal BuildKit's own processes. They are the builder's, inside the sandbox, so this costs nothing beyond the build.
   - **Unverified under gVisor:** rootless BuildKit needs user namespaces, and gVisor's support must be confirmed on our cloud hosts before launch.
   - Image tarballs cross from the sandbox to the provider; their size is capped by the disk limit.
+  - **Images a repository names** (compose `image:`) are pulled through the builder too, never by the host daemon, which would resolve a name to a local image first. The cost is exporting and loading each such image every run; a pull-through cache can cut it later.
 
 ## Alternatives considered
 - **Preset images only in the cloud** (Dockerfiles on self-hosted runners only): safest and simplest, but many repositories would not boot in the cloud.
