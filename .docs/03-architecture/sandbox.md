@@ -25,10 +25,14 @@ Built in 3.1. Callers use only these two interfaces ([`sandbox.go`](../../runner
 ## Docker provider (`runner/sandbox/docker`)
 Built in 3.2. Every resource carries the labels `dev.august.sandbox=<run id>` and `dev.august.expires=<unix time>`; `Destroy` and `Sweep` select by them, so a crashed runner's leftovers are found.
 - **Runtime:** gVisor (`runsc`) when the daemon has it, else `runc` with a logged warning. A spec that requires `runsc` fails with `ErrUnavailable` where it is missing.
-- **Network:** one `internal` bridge network per run (`august-run-<id>`); containers find each other by name. Until the egress proxy lands, a spec with an allowlist is refused rather than ignored.
+- **Network:** one `internal` bridge network per run (`august-run-<id>`); containers find each other by name.
+- **Egress** (`runner/egress`, `august egress`): with an allowlist, the provider starts the proxy from `Options.EgressImage` ([`deploy/images/runner`](../../deploy/images/runner/Dockerfile)). It is the only container that is also on a network with a route out (`august-run-<id>-out`); it runs read-only as a non-root user, with limits of its own outside the run's budget.
+  - Every other container gets `HTTP(S)_PROXY=http://egress:3128`, and `NO_PROXY` set to the containers already started, so **start dependencies first**.
+  - The proxy handles CONNECT and plain HTTP, on ports 80 and 443 only, to allowlisted host names only. It resolves names itself and dials only public addresses, so an allowed name that resolves to the metadata service, the host or a private network is refused too.
+  - Without `EgressImage`, a spec with an allowlist fails with `ErrUnavailable`: it is never silently ignored.
 - **Each container:** all capabilities dropped except `CHOWN DAC_OVERRIDE FOWNER FSETID KILL SETGID SETUID NET_BIND_SERVICE`; `no-new-privileges`; an init process; CPU, memory (no swap) and pid caps from the `Budget`; logs capped at 10 MB.
 - **Not yet enforced:** the disk limit (Docker's size option needs overlay2 on xfs with project quotas), and killing an exec past its timeout (Docker has no API for it; the process ends with the sandbox).
-- **Tests:** `runner/sandbox/sandboxtest` is the conformance suite every provider must pass: exec, timeouts, name-based networking, **no egress** (1.1.1.1, the metadata address, example.com), copy in/out, logs, budget, destroy, sweep, and refusing another sandbox's container.
+- **Tests:** `TestEgress` builds the runner image and checks that example.com is reachable through the proxy, while example.org, 1.1.1.1 and the metadata address are not, and nothing is reachable without the proxy. `runner/sandbox/sandboxtest` is the conformance suite every provider must pass: exec, timeouts, name-based networking, **no egress** (1.1.1.1, the metadata address, example.com), copy in/out, logs, budget, destroy, sweep, and refusing another sandbox's container.
 
 ## Layout of one run
 ```

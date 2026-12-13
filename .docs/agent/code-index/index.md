@@ -481,8 +481,24 @@
 ### `github.com/august-dev/august/runner/cmd/august`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:24` | entrypoint |
-| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:29` | august.main |
+| `runEgress` | `(args []string, stderr io.Writer) int` | runEgress serves the sandbox's egress proxy until SIGTERM. | `runner/cmd/august/egress.go:20` | august.run |
+| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:25` | entrypoint |
+| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:30` | august.main |
+
+### `github.com/august-dev/august/runner/egress`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `NewPolicy` | `(hosts []string) (*Policy, error)` | NewPolicy validates hosts with sandbox.ValidateHost. | `runner/egress/egress.go:42` | august.runEgress |
+| `Policy.Allows` | `(host string) bool` | Allows reports whether host (no port) is on the allowlist. | `runner/egress/egress.go:58` | egress.Proxy.Dial |
+| `PublicIP` | `(a net/netip.Addr) bool` | PublicIP reports whether a is a public unicast address: not private, loopback, link-local, shared (CGNAT), benchmarking, documentation or otherwise reserved. | `runner/egress/egress.go:74` | egress.Proxy.Dial |
+| `Proxy.ServeHTTP` | `(w net/http.ResponseWriter, r *net/http.Request)` | ServeHTTP proxies one request. | `runner/egress/egress.go:117` | exported API / interface |
+| `Proxy.connect` | `(w net/http.ResponseWriter, r *net/http.Request)` | connect tunnels a CONNECT request. | `runner/egress/egress.go:126` | egress.Proxy.ServeHTTP |
+| `Proxy.forward` | `(w net/http.ResponseWriter, r *net/http.Request)` | forward relays a plain-HTTP request with an absolute URL. | `runner/egress/egress.go:154` | egress.Proxy.ServeHTTP |
+| `Proxy.roundTripper` | `() *net/http.Transport` | _(no doc comment)_ | `runner/egress/egress.go:179` | egress.Proxy.forward |
+| `Proxy.Dial` | `(ctx context.Context, network string, addr string) (net.Conn, error)` | Dial connects to addr ("host:port") if the policy allows it, to the first allowed address the host resolves to. | `runner/egress/egress.go:188` | egress.Proxy.connect, egress.Proxy.roundTripper |
+| `Proxy.lookup` | `(ctx context.Context, host string) ([]net/netip.Addr, error)` | _(no doc comment)_ | `runner/egress/egress.go:224` | egress.Proxy.Dial |
+| `Proxy.deny` | `(w net/http.ResponseWriter, r *net/http.Request, dest string, err error)` | _(no doc comment)_ | `runner/egress/egress.go:231` | egress.Proxy.connect, egress.Proxy.forward |
+| `closeWrite` | `(c net.Conn)` | _(no doc comment)_ | `runner/egress/egress.go:242` | egress.Proxy.connect |
 
 ### `github.com/august-dev/august/runner/sandbox`
 | Name | Signature | Description | Defined in | Used by |
@@ -495,7 +511,7 @@
 | `orShare` | `[T float64 \| int64](want T, total T) T` | orShare returns want, or DefaultShare of total when want is zero. | `runner/sandbox/budget.go:92` | sandbox.Budget.Reserve |
 | `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:73` | docker.Provider.Create |
 | `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:86` | docker.Provider.Create |
-| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:111` | sandbox.Spec.Validate |
+| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:111` | egress.NewPolicy, sandbox.Spec.Validate |
 | `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:154` | docker.box.Start |
 | `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:173` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
 
@@ -507,24 +523,27 @@
 | `box.use` | `(c *github.com/august-dev/august/runner/sandbox.Container) (unlock func(), err error)` | use read-locks the sandbox for one operation on c, which must be one of its containers; the caller must call the returned unlock. | `runner/sandbox/docker/box.go:50` | docker.box.CopyIn, docker.box.CopyOut, docker.box.Exec, docker.box.Logs, +1 more |
 | `box.has` | `(id string) bool` | _(no doc comment)_ | `runner/sandbox/docker/box.go:63` | docker.box.use |
 | `box.Start` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec) (github.com/august-dev/august/runner/sandbox.Container, error)` | Start creates and starts a container within the sandbox's budget. | `runner/sandbox/docker/box.go:70` | exported API / interface |
-| `box.create` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits) (string, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:94` | docker.box.Start |
-| `Provider.ensureImage` | `(ctx context.Context, ref string) error` | ensureImage pulls ref unless the daemon has it. | `runner/sandbox/docker/box.go:130` | docker.box.create |
-| `box.Exec` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, e github.com/august-dev/august/runner/sandbox.ExecSpec) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | Exec runs a command and waits for it. | `runner/sandbox/docker/box.go:152` | exported API / interface |
-| `Provider.exitCode` | `(ctx context.Context, execID string) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | exitCode waits briefly for an exec whose output has ended to be reaped. | `runner/sandbox/docker/box.go:203` | docker.box.Exec |
-| `box.CopyIn` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, dir string, tar io.Reader) error` | CopyIn extracts the tar stream into dir. | `runner/sandbox/docker/box.go:222` | exported API / interface |
-| `box.CopyOut` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, path string) (io.ReadCloser, error)` | CopyOut returns path as a tar stream. | `runner/sandbox/docker/box.go:235` | exported API / interface |
-| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:249` | exported API / interface |
-| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:269` | exported API / interface |
-| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:287` | docker.box.Exec, docker.box.create |
-| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:296` | docker.box.Exec |
-| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:49` | exported API / interface |
-| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:73` | exported API / interface |
-| `Provider.Name` | `() string` | Name is "docker". | `runner/sandbox/docker/docker.go:76` | exported API / interface |
-| `Provider.Create` | `(ctx context.Context, spec github.com/august-dev/august/runner/sandbox.Spec) (github.com/august-dev/august/runner/sandbox.Sandbox, error)` | Create makes the sandbox's internal network. | `runner/sandbox/docker/docker.go:79` | exported API / interface |
-| `Provider.runtime` | `(want github.com/august-dev/august/runner/sandbox.Runtime) (github.com/august-dev/august/runner/sandbox.Runtime, error)` | runtime picks the requested runtime, or the strongest the daemon has. | `runner/sandbox/docker/docker.go:106` | docker.Provider.Create |
-| `labels` | `(spec github.com/august-dev/august/runner/sandbox.Spec, now time.Time) map[string]string` | labels are the spec's labels plus the provider's own. | `runner/sandbox/docker/docker.go:121` | docker.Provider.Create |
-| `Provider.Sweep` | `(ctx context.Context) (int, error)` | Sweep destroys every sandbox whose TTL has passed. | `runner/sandbox/docker/docker.go:132` | exported API / interface |
-| `Provider.destroy` | `(ctx context.Context, runID string) error` | destroy removes every container and the network labeled with runID. | `runner/sandbox/docker/docker.go:153` | docker.Provider.Sweep, docker.box.Destroy |
+| `box.create` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits, at placement) (string, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:104` | docker.box.Start, docker.box.startEgress |
+| `box.start` | `(ctx context.Context, id string, name string, more []string) error` | start joins the container to more networks, then starts it. | `runner/sandbox/docker/box.go:140` | docker.box.create |
+| `Provider.ensureImage` | `(ctx context.Context, ref string) error` | ensureImage pulls ref unless the daemon has it. | `runner/sandbox/docker/box.go:153` | docker.box.create |
+| `box.Exec` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, e github.com/august-dev/august/runner/sandbox.ExecSpec) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | Exec runs a command and waits for it. | `runner/sandbox/docker/box.go:175` | exported API / interface |
+| `Provider.exitCode` | `(ctx context.Context, execID string) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | exitCode waits briefly for an exec whose output has ended to be reaped. | `runner/sandbox/docker/box.go:226` | docker.box.Exec |
+| `box.CopyIn` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, dir string, tar io.Reader) error` | CopyIn extracts the tar stream into dir. | `runner/sandbox/docker/box.go:245` | exported API / interface |
+| `box.CopyOut` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, path string) (io.ReadCloser, error)` | CopyOut returns path as a tar stream. | `runner/sandbox/docker/box.go:258` | exported API / interface |
+| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:272` | exported API / interface |
+| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:292` | exported API / interface |
+| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:310` | docker.box.Exec, docker.box.create |
+| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:319` | docker.box.Exec |
+| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:54` | exported API / interface |
+| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:78` | exported API / interface |
+| `Provider.Name` | `() string` | Name is "docker". | `runner/sandbox/docker/docker.go:81` | exported API / interface |
+| `Provider.Create` | `(ctx context.Context, spec github.com/august-dev/august/runner/sandbox.Spec) (github.com/august-dev/august/runner/sandbox.Sandbox, error)` | Create makes the sandbox's internal network and, if the spec has an egress allowlist, starts the egress proxy: the one container that is also on a network with a route out. | `runner/sandbox/docker/docker.go:86` | exported API / interface |
+| `Provider.runtime` | `(want github.com/august-dev/august/runner/sandbox.Runtime) (github.com/august-dev/august/runner/sandbox.Runtime, error)` | runtime picks the requested runtime, or the strongest the daemon has. | `runner/sandbox/docker/docker.go:118` | docker.Provider.Create |
+| `labels` | `(spec github.com/august-dev/august/runner/sandbox.Spec, now time.Time) map[string]string` | labels are the spec's labels plus the provider's own. | `runner/sandbox/docker/docker.go:133` | docker.Provider.Create |
+| `Provider.Sweep` | `(ctx context.Context) (int, error)` | Sweep destroys every sandbox whose TTL has passed. | `runner/sandbox/docker/docker.go:144` | exported API / interface |
+| `Provider.destroy` | `(ctx context.Context, runID string) error` | destroy removes every container and the network labeled with runID. | `runner/sandbox/docker/docker.go:165` | docker.Provider.Create, docker.Provider.Sweep, docker.box.Destroy |
+| `box.startEgress` | `(ctx context.Context) error` | startEgress starts the egress proxy on a second network that has a route out, joined to the sandbox network as "egress". | `runner/sandbox/docker/egress.go:26` | docker.Provider.Create |
+| `box.proxyEnv` | `(c github.com/august-dev/august/runner/sandbox.ContainerSpec) map[string]string` | proxyEnv points c's HTTP clients at the egress proxy, and lets them reach the containers already in the sandbox (and c itself) directly. | `runner/sandbox/docker/egress.go:44` | docker.box.Start |
 
 ### `github.com/august-dev/august/runner/sandbox/sandboxtest`
 | Name | Signature | Description | Defined in | Used by |

@@ -19,6 +19,8 @@ func TestRun(t *testing.T) {
 		{name: "version", args: []string{"version"}, wantCode: 0, wantStdout: "august dev"},
 		{name: "help", args: []string{"--help"}, wantCode: 0, wantStdout: "Commands:"},
 		{name: "unknown", args: []string{"boot"}, wantCode: 2, wantStderr: `unknown command "boot"`},
+		{name: "egress refuses an IP", args: []string{"egress", "-allow", "169.254.169.254"}, wantCode: 2, wantStderr: "IP addresses are not allowed"},
+		{name: "egress bad flag", args: []string{"egress", "-port", "1"}, wantCode: 2, wantStderr: "flag provided but not defined"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -28,7 +28,11 @@ const (
 
 // Options configures New.
 type Options struct {
-	Log *slog.Logger
+	// EgressImage runs a sandbox's egress proxy: an image whose entrypoint
+	// is the august binary (deploy/images/runner). Without it, a spec with
+	// an egress allowlist is refused.
+	EgressImage string
+	Log         *slog.Logger
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -36,10 +40,11 @@ type Options struct {
 // Provider creates sandboxes on the Docker daemon named by the DOCKER_HOST
 // environment (the local socket by default).
 type Provider struct {
-	api      *client.Client
-	log      *slog.Logger
-	now      func() time.Time
-	runtimes map[sandbox.Runtime]bool
+	api         *client.Client
+	egressImage string
+	log         *slog.Logger
+	now         func() time.Time
+	runtimes    map[sandbox.Runtime]bool
 }
 
 var _ sandbox.Provider = (*Provider)(nil)
@@ -56,7 +61,7 @@ func New(ctx context.Context, o Options) (*Provider, error) {
 		_ = api.Close()
 		return nil, fmt.Errorf("%w: docker daemon: %w", sandbox.ErrUnavailable, err)
 	}
-	p := &Provider{api: api, log: o.Log, now: o.Now, runtimes: map[sandbox.Runtime]bool{}}
+	p := &Provider{api: api, egressImage: o.EgressImage, log: o.Log, now: o.Now, runtimes: map[sandbox.Runtime]bool{}}
 	if p.log == nil {
 		p.log = slog.New(slog.DiscardHandler)
 	}
@@ -75,15 +80,16 @@ func (p *Provider) Close() error { return p.api.Close() }
 // Name is "docker".
 func (*Provider) Name() string { return "docker" }
 
-// Create makes the sandbox's internal network.
+// Create makes the sandbox's internal network and, if the spec has an
+// egress allowlist, starts the egress proxy: the one container that is also
+// on a network with a route out.
 func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandbox, error) {
 	spec = spec.WithDefaults()
 	if err := spec.Validate(); err != nil {
 		return nil, err
 	}
-	if len(spec.Egress) > 0 {
-		// The egress proxy is not built yet: refuse the allowlist rather than ignore it.
-		return nil, fmt.Errorf("%w: the docker provider does not support an egress allowlist yet", sandbox.ErrInvalid)
+	if len(spec.Egress) > 0 && p.egressImage == "" {
+		return nil, fmt.Errorf("%w: an egress allowlist needs Options.EgressImage", sandbox.ErrUnavailable)
 	}
 	runtime, err := p.runtime(spec.Runtime)
 	if err != nil {
@@ -98,6 +104,12 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 		Driver: "bridge", Internal: true, Labels: s.labels,
 	}); err != nil {
 		return nil, fmt.Errorf("sandbox %s: create network: %w", spec.RunID, err)
+	}
+	if len(spec.Egress) > 0 {
+		if err := s.startEgress(ctx); err != nil {
+			_ = p.destroy(context.WithoutCancel(ctx), spec.RunID)
+			return nil, err
+		}
 	}
 	return s, nil
 }

@@ -17,6 +17,7 @@ Usage:
   august <command>
 
 Commands:
+  egress    Serve a sandbox's egress proxy (used inside the sandbox)
   version   Print the runner version
   help      Show this help
 `
@@ -32,6 +33,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch args[0] {
+	case "egress":
+		return runEgress(args[1:], stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, "august", version)
 		return 0

@@ -80,7 +80,10 @@ func (s *box) Start(ctx context.Context, c sandbox.ContainerSpec) (sandbox.Conta
 	if err != nil {
 		return sandbox.Container{}, err
 	}
-	id, err := s.create(ctx, c, lim)
+	if len(s.spec.Egress) > 0 {
+		c.Env = s.proxyEnv(c)
+	}
+	id, err := s.create(ctx, c, lim, placement{networks: []string{s.network}})
 	if err != nil {
 		s.budget.Release(c.Name)
 		return sandbox.Container{}, err
@@ -91,7 +94,14 @@ func (s *box) Start(ctx context.Context, c sandbox.ContainerSpec) (sandbox.Conta
 	return sandbox.Container{ID: id, Name: c.Name}, nil
 }
 
-func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.Limits) (string, error) {
+// placement says where a container goes: networks[0] is its main network,
+// and it joins the rest before it starts.
+type placement struct {
+	networks []string
+	readOnly bool
+}
+
+func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.Limits, at placement) (string, error) {
 	if err := s.p.ensureImage(ctx, c.Image); err != nil {
 		return "", err
 	}
@@ -103,7 +113,7 @@ func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.L
 			WorkingDir: c.WorkDir, User: c.User, Hostname: c.Name, Labels: s.labels,
 		},
 		HostConfig: &container.HostConfig{
-			Runtime: string(s.runtime), NetworkMode: container.NetworkMode(s.network),
+			Runtime: string(s.runtime), NetworkMode: container.NetworkMode(at.networks[0]), ReadonlyRootfs: at.readOnly,
 			CapDrop: []string{"ALL"}, CapAdd: capabilities, SecurityOpt: []string{"no-new-privileges:true"},
 			Init: new(true),
 			// DiskBytes is not enforced yet: Docker's size option needs overlay2 on xfs with pquota (sandbox.md).
@@ -113,17 +123,30 @@ func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.L
 			LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "10m", "max-file": "1"}},
 		},
 		NetworkingConfig: &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{
-			s.network: {Aliases: []string{c.Name}},
+			at.networks[0]: {Aliases: []string{c.Name}},
 		}},
 	})
 	if err != nil {
 		return "", fmt.Errorf("sandbox %s: create %s: %w", s.spec.RunID, c.Name, err)
 	}
-	if _, err := s.p.api.ContainerStart(ctx, res.ID, client.ContainerStartOptions{}); err != nil {
+	if err := s.start(ctx, res.ID, c.Name, at.networks[1:]); err != nil {
 		_, _ = s.p.api.ContainerRemove(context.WithoutCancel(ctx), res.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 		return "", fmt.Errorf("sandbox %s: start %s: %w", s.spec.RunID, c.Name, err)
 	}
 	return res.ID, nil
+}
+
+// start joins the container to more networks, then starts it.
+func (s *box) start(ctx context.Context, id, name string, more []string) error {
+	for _, n := range more {
+		if _, err := s.p.api.NetworkConnect(ctx, n, client.NetworkConnectOptions{
+			Container: id, EndpointConfig: &network.EndpointSettings{Aliases: []string{name}},
+		}); err != nil {
+			return err
+		}
+	}
+	_, err := s.p.api.ContainerStart(ctx, id, client.ContainerStartOptions{})
+	return err
 }
 
 // ensureImage pulls ref unless the daemon has it.

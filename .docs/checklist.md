@@ -49,7 +49,7 @@
 
 ## Phase 3: Sandbox and runner
 - [x] 3.1 Sandbox provider interface
-- [ ] 3.2 Docker provider (gVisor-hardened), default-deny egress, resource limits, TTL
+- [x] 3.2 Docker provider (gVisor-hardened), default-deny egress, resource limits, TTL
 - [ ] 3.3 Repo boot: clone at SHA, stack auto-detect, compose/devcontainer support, DB + seed + test users
 - [ ] 3.4 `august.yml` parser + validation + "blocker" reporting when the app won't boot
 - [ ] 3.5 Third-party stubs: Mailpit, mock OAuth IdP, Stripe test mode, egress allowlist
