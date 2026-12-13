@@ -9,7 +9,7 @@ File name: `NNNN-short-title.md`. Copy [0000-template.md](0000-template.md).
 | [0001](0001-go-backend.md) | Go for the backend, not Rust | accepted |
 | [0002](0002-ts-playwright-agent.md) | In-sandbox test agent is TypeScript + Playwright | accepted |
 | [0003](0003-open-core-licence.md) | Open core: Apache-2.0 runner, paid control plane | accepted |
-| [0004](0004-postgres-river-queue.md) | Postgres + River job queue, no Redis in MVP | proposed |
-| [0005](0005-sandbox-providers.md) | Sandbox providers behind one interface; Docker + gVisor first | proposed |
+| [0004](0004-postgres-river-queue.md) | Postgres + River job queue, no Redis in MVP | accepted |
+| [0005](0005-sandbox-providers.md) | Sandbox providers behind one interface; Docker + gVisor first | accepted |
 | [0006](0006-commit-policy.md) | Commit after every task via script, one-line message | accepted |
 | [0007](0007-ai-suggests-never-commits.md) | Product AI suggests fixes, never commits | accepted |

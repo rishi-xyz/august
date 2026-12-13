@@ -19,7 +19,7 @@
 - [x] 0.10 Frontend docs: landing page, auth/RBAC, dashboard page specs (`04-frontend/`)
 - [x] 0.11 Ops docs: local dev, deployment (AWS or GCP, pending credits), observability (`07-ops/`)
 
-**Exit check:** every planned doc exists and the owner has reviewed the architecture.
+**Exit check:** every planned doc exists and the owner has reviewed the architecture. Passed 2026-12-13 (ADR-0004/0005 accepted).
 
 ## Phase 1: Repo scaffold and quality gates
 - [x] 1.1 Monorepo layout (`apps/web`, `backend`, `agent`, `action`, `packages/shared`, `api`, `deploy`) + root `Makefile`
@@ -32,7 +32,7 @@
 - [x] 1.8 CI workflow: lint, typecheck, tests, jscpd, gitleaks, govulncheck, osv-scanner, actionlint (SHA-pinned actions)
 - [x] 1.9 Local `docker-compose`: Postgres, SeaweedFS (local S3), Mailpit
 
-**Exit check:** `make check` passes on a clean clone, and CI is green.
+**Exit check:** `make check` passes on a clean clone, and CI is green. `make check` passes; CI green waits on a GitHub remote (owner deferred it, 2026-12-13).
 
 ## Phase 2: Backend core (MVP)
 - [ ] 2.1 Config, structured logging, OpenTelemetry, health endpoints

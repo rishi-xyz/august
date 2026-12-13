@@ -1,8 +1,8 @@
 # 0005: Sandbox providers behind one interface; Docker + gVisor first
 
-- **Status:** proposed (review with the architecture docs, checklist 0.8)
+- **Status:** accepted (owner, 2026-12-13)
 - **Date:** 2026-12-12
-- **Deciders:** owner (pending)
+- **Deciders:** owner
 
 ## Context
 We run untrusted customer code. It must work in three places: local development (Docker), our cloud (AWS or GCP, pending credits), and the customer's own CI runner. Depending on one sandbox vendor is a risk: Daytona went closed-source in 2026 ([risks](../01-research/strategy/risks.md) #10).

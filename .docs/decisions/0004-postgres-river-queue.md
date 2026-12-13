@@ -1,8 +1,8 @@
 # 0004: Postgres for data, River (Postgres-backed) for the job queue
 
-- **Status:** proposed (review with the architecture docs, checklist 0.8)
+- **Status:** accepted (owner, 2026-12-13)
 - **Date:** 2026-12-12
-- **Deciders:** owner (pending)
+- **Deciders:** owner
 
 ## Context
 The orchestrator needs durable jobs: build, boot, test phases, triage, reporting. These need retries, scheduling and visibility. The MVP should run on as little infrastructure as possible.

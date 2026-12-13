@@ -19,4 +19,4 @@
 | [github-integration.md](github-integration.md) | GitHub App permissions, events, Checks, PR comments, the Action |
 | [config-spec.md](config-spec.md) | The `august.yml` schema with examples |
 
-Status: draft v1, 2026-12-12. ADR-0004 and ADR-0005 are *proposed* until the owner reviews this section.
+Status: v1, reviewed by the owner 2026-12-13. ADR-0004 and ADR-0005 are accepted.
