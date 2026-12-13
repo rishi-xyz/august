@@ -14,3 +14,4 @@ File name: `NNNN-short-title.md`. Copy [0000-template.md](0000-template.md).
 | [0006](0006-commit-policy.md) | Commit after every task via script, one-line message | accepted |
 | [0007](0007-ai-suggests-never-commits.md) | Product AI suggests fixes, never commits | accepted |
 | [0008](0008-migrations-goose.md) | Schema migrations with goose, run as a separate job | accepted |
+| [0009](0009-rootless-buildkit-builds.md) | Build customer images with rootless BuildKit inside the sandbox | accepted |

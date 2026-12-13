@@ -37,7 +37,20 @@ type box struct {
 	mu         sync.RWMutex
 	destroyed  bool
 	cmu        sync.Mutex
-	containers map[string]string // container ID → name
+	containers map[string]member // by container ID
+	images     int               // images loaded so far, for naming
+
+	// bmu serializes builder starts and removals, which share the build proxy.
+	bmu        sync.Mutex
+	builders   int
+	buildProxy string // container ID while builders run
+	outNetwork bool   // whether the routed network for proxies exists
+}
+
+// member is a container of the sandbox.
+type member struct {
+	name string
+	role sandbox.Role
 }
 
 var _ sandbox.Sandbox = (*box)(nil)
@@ -63,7 +76,8 @@ func (s *box) use(c *sandbox.Container) (unlock func(), err error) {
 func (s *box) has(id string) bool {
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
-	return s.containers[id] != ""
+	_, ok := s.containers[id]
+	return ok
 }
 
 // Start creates and starts a container within the sandbox's budget.
@@ -80,18 +94,59 @@ func (s *box) Start(ctx context.Context, c sandbox.ContainerSpec) (sandbox.Conta
 	if err != nil {
 		return sandbox.Container{}, err
 	}
-	if len(s.spec.Egress) > 0 {
-		c.Env = s.proxyEnv(c)
-	}
-	id, err := s.create(ctx, c, lim, placement{networks: []string{s.network}})
+	id, err := s.startMember(ctx, c, lim)
 	if err != nil {
 		s.budget.Release(c.Name)
 		return sandbox.Container{}, err
 	}
 	s.cmu.Lock()
-	s.containers[id] = c.Name
+	s.containers[id] = member{name: c.Name, role: c.Role}
 	s.cmu.Unlock()
 	return sandbox.Container{ID: id, Name: c.Name}, nil
+}
+
+// startMember points c at its proxy, if it has one, and starts it. A
+// builder uses the build proxy, started with the first builder.
+func (s *box) startMember(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.Limits) (string, error) {
+	proxy := ""
+	switch {
+	case c.Role == sandbox.RoleBuilder:
+		if err := s.acquireBuildProxy(ctx); err != nil {
+			return "", err
+		}
+		proxy = buildEgressName
+	case len(s.spec.Egress) > 0:
+		proxy = egressName
+	}
+	if proxy != "" {
+		c.Env = s.proxyEnv(c, proxy)
+	}
+	id, err := s.create(ctx, c, lim, placement{networks: []string{s.network}})
+	if err != nil && c.Role == sandbox.RoleBuilder {
+		s.releaseBuildProxy(context.WithoutCancel(ctx))
+	}
+	return id, err
+}
+
+// Remove deletes one container and returns its budget.
+func (s *box) Remove(ctx context.Context, c sandbox.Container) error {
+	unlock, err := s.use(&c)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, err := s.p.api.ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true}); err != nil && !cerrdefs.IsNotFound(err) {
+		return fmt.Errorf("sandbox %s: remove %s: %w", s.spec.RunID, c.Name, err)
+	}
+	s.cmu.Lock()
+	m := s.containers[c.ID]
+	delete(s.containers, c.ID)
+	s.cmu.Unlock()
+	s.budget.Release(m.name)
+	if m.role == sandbox.RoleBuilder {
+		s.releaseBuildProxy(ctx)
+	}
+	return nil
 }
 
 // placement says where a container goes: networks[0] is its main network,
@@ -106,6 +161,12 @@ func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.L
 		return "", err
 	}
 	pids := lim.PIDs
+	capAdd, secOpt := capabilities, []string{"no-new-privileges:true"}
+	if c.Role == sandbox.RoleBuilder {
+		// Rootless BuildKit's newuidmap is setuid and its user namespaces
+		// need unconfined seccomp and AppArmor (ADR-0009).
+		capAdd, secOpt = []string{"SETUID", "SETGID"}, []string{"seccomp=unconfined", "apparmor=unconfined"}
+	}
 	res, err := s.p.api.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name: s.network + "-" + c.Name,
 		Config: &container.Config{
@@ -114,7 +175,7 @@ func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.L
 		},
 		HostConfig: &container.HostConfig{
 			Runtime: string(s.runtime), NetworkMode: container.NetworkMode(at.networks[0]), ReadonlyRootfs: at.readOnly,
-			CapDrop: []string{"ALL"}, CapAdd: capabilities, SecurityOpt: []string{"no-new-privileges:true"},
+			CapDrop: []string{"ALL"}, CapAdd: capAdd, SecurityOpt: secOpt,
 			Init: new(true),
 			// DiskBytes is not enforced yet: Docker's size option needs overlay2 on xfs with pquota (sandbox.md).
 			Resources: container.Resources{
@@ -299,8 +360,8 @@ func (s *box) Destroy(ctx context.Context) error {
 		return err
 	}
 	s.destroyed = true
-	for _, name := range s.containers {
-		s.budget.Release(name)
+	for _, m := range s.containers {
+		s.budget.Release(m.name)
 	}
 	clear(s.containers)
 	return nil

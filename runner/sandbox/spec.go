@@ -55,6 +55,9 @@ type Spec struct {
 	// "*.example.com". IP addresses are refused, so that link-local
 	// metadata endpoints and internal networks can never be allowed.
 	Egress []string
+	// BuildEgress lists the hosts builder containers may reach on top of
+	// Egress; nil means DefaultBuildEgress. App containers never get these.
+	BuildEgress []string
 	// Runtime is the required runtime; empty means the strongest available.
 	Runtime Runtime
 	// Labels are attached to every resource, for tracing and cleanup.
@@ -78,6 +81,10 @@ func (s Spec) WithDefaults() Spec {
 		s.TTL = DefaultTTL
 	}
 	s.Egress = slices.Clone(s.Egress)
+	if s.BuildEgress == nil {
+		s.BuildEgress = DefaultBuildEgress
+	}
+	s.BuildEgress = slices.Clone(s.BuildEgress)
 	s.Labels = maps.Clone(s.Labels)
 	return s
 }
@@ -94,7 +101,7 @@ func (s Spec) Validate() error {
 	case s.Runtime != "" && s.Runtime != RuntimeGVisor && s.Runtime != RuntimeRunc:
 		return invalid("unknown runtime %q", s.Runtime)
 	}
-	for _, h := range s.Egress {
+	for _, h := range slices.Concat(s.Egress, s.BuildEgress) {
 		if err := ValidateHost(h); err != nil {
 			return err
 		}
@@ -130,7 +137,19 @@ const (
 	RoleService Role = "service"
 	// RoleAgent is August's test agent.
 	RoleAgent Role = "agent"
+	// RoleBuilder builds images from untrusted code (rootless BuildKit,
+	// ADR-0009). It gets the build proxy, which also reaches registries.
+	RoleBuilder Role = "builder"
 )
+
+// DefaultBuildEgress are the image and package registries builds may use.
+var DefaultBuildEgress = []string{
+	"registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com",
+	"ghcr.io", "pkg-containers.githubusercontent.com", "quay.io", "cdn01.quay.io", "cdn02.quay.io", "cdn03.quay.io",
+	"registry.npmjs.org", "registry.yarnpkg.com", "pypi.org", "files.pythonhosted.org",
+	"rubygems.org", "index.rubygems.org", "proxy.golang.org", "sum.golang.org", "storage.googleapis.com",
+	"dl-cdn.alpinelinux.org", "deb.debian.org", "security.debian.org", "archive.ubuntu.com", "security.ubuntu.com",
+}
 
 // ContainerSpec describes a container to start.
 type ContainerSpec struct {
@@ -155,7 +174,7 @@ func (c ContainerSpec) Validate() error {
 	switch {
 	case !nameRe.MatchString(c.Name):
 		return invalid("container name %q: use a DNS label (lowercase letters, digits, dashes)", c.Name)
-	case c.Role != RoleApp && c.Role != RoleService && c.Role != RoleAgent:
+	case !slices.Contains([]Role{RoleApp, RoleService, RoleAgent, RoleBuilder}, c.Role):
 		return invalid("container %s: unknown role %q", c.Name, c.Role)
 	case strings.TrimSpace(c.Image) == "":
 		return invalid("container %s: image is required", c.Name)

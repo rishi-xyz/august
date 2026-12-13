@@ -32,6 +32,7 @@ func Run(t *testing.T, p sandbox.Provider) {
 		"logs":           testLogs,
 		"budget":         testBudget,
 		"destroy":        testDestroy,
+		"remove":         testRemove,
 		"sweep":          testSweep,
 		"invalid specs":  testInvalid,
 		"foreign handle": testForeignContainer,
@@ -226,6 +227,25 @@ func testDestroy(t *testing.T, p sandbox.Provider) {
 	}
 	if _, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "late", Role: sandbox.RoleApp, Image: Image}); !errors.Is(err, sandbox.ErrDestroyed) {
 		t.Errorf("start after destroy: %v", err)
+	}
+}
+
+// testRemove checks that a removed container is gone and its budget back.
+func testRemove(t *testing.T, p sandbox.Provider) {
+	s := NewSandbox(t, p, sandbox.Spec{Limits: sandbox.Limits{CPUs: 1, MemoryBytes: sandbox.GiB, DiskBytes: sandbox.GiB, PIDs: 256}})
+	all := sandbox.Limits{CPUs: 1, MemoryBytes: sandbox.GiB, PIDs: 256}
+	c, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "first", Role: sandbox.RoleApp, Image: Image, Cmd: []string{"sleep", "3600"}, Limits: all})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Exec(t.Context(), c, sandbox.ExecSpec{Cmd: []string{"true"}}); !errors.Is(err, sandbox.ErrInvalid) {
+		t.Errorf("exec in a removed container: %v, want ErrInvalid", err)
+	}
+	if _, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "first", Role: sandbox.RoleApp, Image: Image, Cmd: []string{"sleep", "3600"}, Limits: all}); err != nil {
+		t.Errorf("start with the removed container's budget and name: %v", err)
 	}
 }
 

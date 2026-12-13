@@ -58,6 +58,14 @@ type Sandbox interface {
 	CopyOut(ctx context.Context, c Container, path string) (io.ReadCloser, error)
 	// Logs streams the container's combined output so far.
 	Logs(ctx context.Context, c Container) (io.ReadCloser, error)
+	// Remove stops and deletes a container and returns its share of the
+	// budget. Removing the last builder also removes the build proxy.
+	Remove(ctx context.Context, c Container) error
+	// LoadImage loads an image tarball (docker save or OCI layout, one
+	// image) built in the sandbox, and returns a sandbox-scoped reference
+	// to start containers from. The tarball is untrusted: names inside it
+	// are ignored, and it may be at most the sandbox's disk limit.
+	LoadImage(ctx context.Context, tar io.Reader) (string, error)
 	// Destroy removes every container, volume and network of the sandbox.
 	// It is idempotent; other methods return ErrDestroyed afterwards.
 	Destroy(ctx context.Context) error

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -16,15 +17,16 @@ import (
 	"testing"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 
 	"github.com/august-dev/august/runner/sandbox"
 	"github.com/august-dev/august/runner/sandbox/sandboxtest"
 )
 
-func newProvider(t *testing.T) *Provider {
+func newProvider(t *testing.T, o Options) *Provider {
 	t.Helper()
-	p, err := New(t.Context(), Options{})
+	p, err := New(t.Context(), o)
 	if err != nil {
 		t.Fatalf("docker provider (tests need a Docker daemon): %v", err)
 	}
@@ -34,14 +36,14 @@ func newProvider(t *testing.T) *Provider {
 
 func TestConformance(t *testing.T) {
 	t.Parallel()
-	sandboxtest.Run(t, newProvider(t))
+	sandboxtest.Run(t, newProvider(t, Options{}))
 }
 
 // TestHardening checks what the conformance suite cannot see: the settings
 // Docker applies to a container and its network.
 func TestHardening(t *testing.T) {
 	t.Parallel()
-	p := newProvider(t)
+	p := newProvider(t, Options{})
 	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{Limits: sandbox.Limits{CPUs: 2, MemoryBytes: 2 * sandbox.GiB, DiskBytes: sandbox.GiB, PIDs: 400}})
 	c := sandboxtest.Sleeper(t, s, "box")
 
@@ -74,11 +76,7 @@ func TestHardening(t *testing.T) {
 // TestEgress needs the internet: it fetches example.com through the proxy.
 func TestEgress(t *testing.T) {
 	t.Parallel()
-	p, err := New(t.Context(), Options{EgressImage: runnerImage(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.Close() })
+	p := newProvider(t, Options{EgressImage: runnerImage(t)})
 	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{Egress: []string{"example.com"}})
 	box := sandboxtest.Sleeper(t, s, "box")
 
@@ -103,6 +101,144 @@ func TestEgress(t *testing.T) {
 	if code, _, _ := sandboxtest.Sh(t, s, box, "http_proxy= wget -q -T 5 -O - http://example.com/"); code == 0 {
 		t.Error("reached example.com without the proxy")
 	}
+}
+
+// builderImage is the rootless BuildKit image (ADR-0009).
+const builderImage = "moby/buildkit:v0.26.3-rootless"
+
+// TestBuilderProxy checks that a builder gets the build proxy, which exists
+// only while a builder does, and that other containers never get it.
+func TestBuilderProxy(t *testing.T) {
+	t.Parallel()
+	p := newProvider(t, Options{EgressImage: runnerImage(t)})
+	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{Egress: []string{"example.com"}})
+	app := sandboxtest.Sleeper(t, s, "app")
+	b, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "builder", Role: sandbox.RoleBuilder, Image: builderImage, Entrypoint: []string{"sleep"}, Cmd: []string{"3600"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxyEnv := func(c sandbox.Container) string {
+		_, out, _ := sandboxtest.Sh(t, s, c, "echo $HTTPS_PROXY")
+		return strings.TrimSpace(out)
+	}
+	if got := proxyEnv(b); got != "http://egress-build:3128" {
+		t.Errorf("builder proxy = %q", got)
+	}
+	if got := proxyEnv(app); got != "http://egress:3128" {
+		t.Errorf("app proxy = %q", got)
+	}
+	ins, err := p.api.ContainerInspect(t.Context(), b.ID, client.ContainerInspectOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps := make([]string, 0, 2)
+	for _, c := range ins.Container.HostConfig.CapAdd {
+		caps = append(caps, strings.TrimPrefix(c, "CAP_"))
+	}
+	slices.Sort(caps)
+	if h := ins.Container.HostConfig; !slices.Equal(caps, []string{"SETGID", "SETUID"}) || slices.Contains(h.SecurityOpt, "no-new-privileges:true") {
+		t.Errorf("builder profile: caps %v, security %v", h.CapAdd, h.SecurityOpt)
+	}
+	buildProxy := "august-run-" + s.ID() + "-" + buildEgressName
+	if !containerExists(t, p, buildProxy) {
+		t.Fatal("no build proxy while a builder runs")
+	}
+	if err := s.Remove(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	if containerExists(t, p, buildProxy) {
+		t.Error("the build proxy outlived the last builder")
+	}
+}
+
+func containerExists(t *testing.T, p *Provider, name string) bool {
+	t.Helper()
+	_, err := p.api.ContainerInspect(t.Context(), name, client.ContainerInspectOptions{})
+	return err == nil
+}
+
+// TestLoadImage loads a tarball that names another image, as a hostile
+// build could, and checks that the other image keeps its name.
+func TestLoadImage(t *testing.T) {
+	t.Parallel()
+	p := newProvider(t, Options{})
+	ctx := t.Context()
+	for _, img := range []string{sandboxtest.Image, builderImage} {
+		if err := p.ensureImage(ctx, img); err != nil {
+			t.Fatal(err)
+		}
+	}
+	victim := "august-victim-" + strings.ToLower(rand.Text())[:8] + ":1"
+	if _, err := p.api.ImageTag(ctx, client.ImageTagOptions{Source: builderImage, Target: victim}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = p.api.ImageRemove(context.WithoutCancel(ctx), victim, client.ImageRemoveOptions{}) })
+	victimID := imageID(t, p, victim)
+
+	hostile := hostileTarball(t, p, sandboxtest.Image, victim)
+
+	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{})
+	ref, err := s.LoadImage(ctx, bytes.NewReader(hostile.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref != "august-run-"+s.ID()+":1" {
+		t.Errorf("ref = %s", ref)
+	}
+	if imageID(t, p, victim) != victimID {
+		t.Fatal("loading a hostile tarball retagged another image")
+	}
+	c, err := s.Start(ctx, sandbox.ContainerSpec{Name: "built", Role: sandbox.RoleApp, Image: ref, Cmd: []string{"echo", "ran"}})
+	if err != nil || c.ID == "" {
+		t.Fatalf("start the loaded image: %v", err)
+	}
+
+	small := sandboxtest.NewSandbox(t, p, sandbox.Spec{Limits: sandbox.Limits{CPUs: 1, MemoryBytes: sandbox.GiB, DiskBytes: 1 << 20, PIDs: 64}})
+	if _, err := small.LoadImage(ctx, bytes.NewReader(hostile.Bytes())); !errors.Is(err, sandbox.ErrOverBudget) {
+		t.Errorf("an image over the disk limit: %v, want ErrOverBudget", err)
+	}
+	if err := s.Destroy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.api.ImageInspect(ctx, ref); !cerrdefs.IsNotFound(err) {
+		t.Errorf("the loaded image outlived its sandbox: %v", err)
+	}
+	if _, err := p.api.ImageInspect(ctx, sandboxtest.Image); err != nil {
+		t.Errorf("destroying the sandbox removed the identical shared image: %v", err)
+	}
+}
+
+// hostileTarball saves img and names it victim everywhere a daemon reads
+// names, as a compromised build could.
+func hostileTarball(t *testing.T, p *Provider, img, victim string) bytes.Buffer {
+	t.Helper()
+	saved, err := p.api.ImageSave(t.Context(), []string{img})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = saved.Close() }()
+	claim := func(v any) error {
+		for _, m := range v.(map[string]any)["manifests"].([]any) {
+			m.(map[string]any)["annotations"] = map[string]any{
+				"io.containerd.image.name": "docker.io/library/" + victim, "org.opencontainers.image.ref.name": "1",
+			}
+		}
+		return nil
+	}
+	var out bytes.Buffer
+	if err := rewriteTarball(saved, &out, func(v any) error { return renameManifest(v, victim) }, claim); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func imageID(t *testing.T, p *Provider, ref string) string {
+	t.Helper()
+	img, err := p.api.ImageInspect(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img.ID
 }
 
 var runner struct {

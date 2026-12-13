@@ -98,7 +98,7 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 	s := &box{
 		p: p, spec: spec, runtime: runtime, budget: sandbox.NewBudget(spec.Limits),
 		network: "august-run-" + spec.RunID,
-		labels:  labels(spec, p.now()), containers: map[string]string{},
+		labels:  labels(spec, p.now()), containers: map[string]member{},
 	}
 	if _, err := p.api.NetworkCreate(ctx, s.network, client.NetworkCreateOptions{
 		Driver: "bridge", Internal: true, Labels: s.labels,
@@ -106,7 +106,7 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 		return nil, fmt.Errorf("sandbox %s: create network: %w", spec.RunID, err)
 	}
 	if len(spec.Egress) > 0 {
-		if err := s.startEgress(ctx); err != nil {
+		if _, err := s.startProxy(ctx, egressName, spec.Egress); err != nil {
 			_ = p.destroy(context.WithoutCancel(ctx), spec.RunID)
 			return nil, err
 		}
@@ -147,18 +147,19 @@ func (p *Provider) Sweep(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("sweep: list networks: %w", err)
 	}
-	n := 0
+	n, done := 0, map[string]bool{}
 	for _, net := range nets.Items {
 		expires, err := strconv.ParseInt(net.Labels[LabelExpires], 10, 64)
-		if err == nil && p.now().Unix() < expires {
+		if (err == nil && p.now().Unix() < expires) || done[net.Labels[LabelRun]] {
 			continue
 		}
+		done[net.Labels[LabelRun]] = true
 		if err := p.destroy(ctx, net.Labels[LabelRun]); err != nil {
 			return n, err
 		}
 		n++
 	}
-	return n, nil
+	return n, p.sweepImages(ctx)
 }
 
 // destroy removes every container and the network labeled with runID.
@@ -183,5 +184,5 @@ func (p *Provider) destroy(ctx context.Context, runID string) error {
 			return fmt.Errorf("sandbox %s: remove network: %w", runID, err)
 		}
 	}
-	return nil
+	return p.removeImages(ctx, runID)
 }
