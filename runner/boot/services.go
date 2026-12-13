@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/august-dev/august/runner/config"
+	"github.com/august-dev/august/runner/idp"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
 )
@@ -39,9 +41,29 @@ type preset struct {
 	limits sandbox.Limits
 	// appEnv is what the app is told about the service.
 	appEnv map[string]string
+	// tool runs the runner image (the request's ToolImage) with cmd,
+	// instead of repo:tag.
+	tool bool
+	cmd  []string
 }
 
+// The mock identity provider's client, for the app; throwaway like the
+// database credentials.
+const (
+	oidcIssuer       = "http://oidc:9400"
+	oidcClientID     = "august-test"
+	oidcClientSecret = "august-test-secret"
+)
+
 var presets = map[string]preset{
+	"oidc": {
+		tool: true,
+		cmd:  []string{"idp", "-listen", ":9400", "-issuer", oidcIssuer, "-client-id", oidcClientID, "-client-secret", oidcClientSecret},
+		// The runner image has no shell: its own probe checks readiness.
+		ready:  []string{"/august", "probe", "-url", "http://127.0.0.1:9400/.well-known/openid-configuration", "-timeout", "5s"},
+		limits: sandbox.Limits{CPUs: 0.25, MemoryBytes: 64 << 20, DiskBytes: 64 << 20, PIDs: 32},
+		appEnv: map[string]string{"OIDC_ISSUER": oidcIssuer, "OIDC_CLIENT_ID": oidcClientID, "OIDC_CLIENT_SECRET": oidcClientSecret},
+	},
 	"postgres": {
 		repo: "postgres", tag: "18-alpine", suffix: "-alpine",
 		env:    map[string]string{"POSTGRES_USER": dbUser, "POSTGRES_PASSWORD": dbPassword, "POSTGRES_DB": dbName},
@@ -103,8 +125,10 @@ func serviceEnv(services map[string]config.Service) map[string]string {
 	return env
 }
 
-// startServices starts every service, then waits until all are ready.
-func startServices(ctx context.Context, sb sandbox.Sandbox, services map[string]config.Service) error {
+// startServices starts every service, then waits until all are ready. The
+// identity provider runs toolImage and is given the test users, without
+// their passwords: it signs anyone in who picks one.
+func startServices(ctx context.Context, sb sandbox.Sandbox, services map[string]config.Service, toolImage string, users []config.User) error {
 	names := slices.Sorted(maps.Keys(services))
 	started := make(map[string]sandbox.Container, len(names))
 	for _, name := range names {
@@ -112,9 +136,11 @@ func startServices(ctx context.Context, sb sandbox.Sandbox, services map[string]
 		if !ok {
 			return fmt.Errorf("boot: unknown service %q", name) // config validation refuses it first
 		}
-		c, err := sb.Start(ctx, sandbox.ContainerSpec{
-			Name: name, Role: sandbox.RoleService, Image: p.image(services[name].Version), Env: p.env, Limits: p.limits,
-		})
+		spec := sandbox.ContainerSpec{Name: name, Role: sandbox.RoleService, Image: p.image(services[name].Version), Env: p.env, Limits: p.limits}
+		if p.tool {
+			spec.Image, spec.Cmd, spec.Env = toolImage, p.cmd, map[string]string{"AUGUST_IDP_USERS": idpUsers(users)}
+		}
+		c, err := sb.Start(ctx, spec)
 		if err != nil {
 			return serviceFailed(name, "it did not start: "+err.Error(), "")
 		}
@@ -161,4 +187,14 @@ func serviceFailed(name, why, log string) *Error {
 		Logs:         result.Tail(log, result.MaxLogLines),
 		SuggestedFix: fix,
 	}}
+}
+
+// idpUsers is the users as the identity provider reads them.
+func idpUsers(users []config.User) string {
+	list := make([]idp.User, 0, len(users))
+	for _, u := range users {
+		list = append(list, idp.User{Email: u.Email, Role: u.Role})
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
 }

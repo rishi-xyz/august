@@ -19,6 +19,7 @@ Usage:
 Commands:
   egress    Serve a sandbox's egress proxy (used inside the sandbox)
   probe     Wait for the app's health check (used inside the sandbox)
+  idp       Serve a mock OpenID Connect provider (used inside the sandbox)
   version   Print the runner version
   help      Show this help
 `
@@ -36,6 +37,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "egress":
 		return runEgress(args[1:], stderr)
+	case "idp":
+		return runIDP(args[1:], stderr)
 	case "probe":
 		return runProbe(args[1:], stdout, stderr)
 	case "version":

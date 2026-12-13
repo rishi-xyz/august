@@ -24,6 +24,7 @@ services:                         # presets, started on the run network
   postgres: { version: "16" }     # exposes DATABASE_URL to app
   redis: {}                       # exposes REDIS_URL
   mailpit: {}                     # SMTP_URL; agent reads mail via API
+  oidc: {}                        # mock sign-in provider: OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET
 
 setup:                            # run in order, each in a fresh container from the app image, after services are ready
   - pnpm prisma migrate deploy
@@ -72,12 +73,14 @@ limits:
 - **Unknown keys are an error** (catches typos); there is a `x-` prefix for extensions.
 - **Every problem is reported at once,** with its field and line, as one Blocker finding (step `config`) that stops the run. `TestSpecExample` parses the example above, so it stays valid.
 - **Paths** (`dockerfile`, `compose`, report paths) must stay inside the repository. **Hosts** in `network.allow` follow the sandbox rules: names only, no IP addresses.
-- Values are checked against fixed lists: build presets `node python ruby go`; services `postgres mysql redis mailpit`; report format `junit`; `security.dynamic` `off passive`; `fail_on` uses the API's severities.
+- Values are checked against fixed lists: build presets `node python ruby go`; services `postgres mysql redis mailpit oidc` (`oidc` needs `users`); report format `junit`; `security.dynamic` `off passive`; `fail_on` uses the API's severities.
 - Durations use Go syntax (`90s`, `15m`).
 - A secret that's referenced but missing → a **Blocker** naming it.
 
 ## What the app is given (`runner/boot`)
 - **Services:** postgres `18-alpine`, mysql `8.4`, redis `7.4-alpine`, mailpit `v1.35.0` unless `version` says otherwise (a bare `16` becomes `16-alpine` where the default is alpine). Throwaway credentials `august`/`august`, database `app`, on the run's private network.
+- **`oidc`** is August's mock OpenID Connect provider (`august idp`, from the runner image). Point the app's sign-in at `OIDC_ISSUER` (`http://oidc:9400`, with discovery) using `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. It supports the authorization code flow with PKCE, `client_secret_basic` and `client_secret_post`, ID tokens signed RS256 with a key made per run, and userinfo. Its sign-in page lists the `users` by email and role; the agent signs in by picking one. It gets their emails and roles, never their passwords. Apps that hard-code Google or GitHub need a generic OIDC provider for test runs, switched on by these variables.
+- **Stripe test mode:** put the test keys in `app.secrets` and allow Stripe's hosts in `network.allow`: `api.stripe.com` for the server, and for Stripe.js or Checkout in the browser hosts such as `js.stripe.com`, `checkout.stripe.com` and `m.stripe.network`. Stripe cannot call into a sandbox, so **webhooks do not arrive**; flows that wait for one are not testable yet.
 - **Environment,** later entries winning: `POSTGRES_URL`, `MYSQL_URL`, `REDIS_URL`, `SMTP_URL` / `SMTP_HOST` / `SMTP_PORT` for the services, and `DATABASE_URL` when there is exactly one database; then `app.env`; then `PORT`; then `app.secrets`.
 - **Setup** commands run through `sh -c` with that environment plus `AUGUST_TEST_USERS`, a JSON list of `{role, email, password}`, so a seed script can create the users. Each has 10 minutes. The app itself never gets the users' passwords.
 - **Start:** `app.start` through `sh -c`, else the image's command. **Health:** `GET http://app:<port><health.path>` from inside the network must answer 2xx (redirects are not followed) within `health.timeout`. If the app exits first, the run stops at once with its log.

@@ -50,14 +50,14 @@ network: august-run-<id>   (internal, no default route)
   app        customer app (built from repo)        ← untrusted
   db         postgres / mysql / redis presets       ← from august.yml services
   mailpit    SMTP catcher + API                     ← stub
-  mock-idp   OAuth/OIDC mock                         ← stub (when configured)
+  oidc       mock OpenID Connect provider            ← stub (services.oidc)
   egress     filtering proxy (allowlist only)        ← the ONLY way out
   agent      Playwright + Chromium (our image)       ← talks to app via http://app:<port>
 ```
 
 ## Networking
 - The run network is `internal`. Containers reach the internet **only** through the `egress` proxy, which allows the hosts listed in `august.yml` `network.allow` plus package registries during the **build** step only.
-- Stripe test mode is reached through the allowlist. Email goes to Mailpit. OAuth goes to the mock IdP.
+- Stripe test mode is reached through the allowlist. Email goes to Mailpit. OAuth goes to the mock IdP (`oidc`). See [config-spec](config-spec.md#what-the-app-is-given-runnerboot).
 - The agent's LLM traffic goes from the agent through the proxy to the control plane's LLM proxy (cloud), or to the BYO provider endpoint (self-hosted). It is **never** routable from `app`.
 
 ## Boot process (`runner/boot`)

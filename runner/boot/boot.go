@@ -79,7 +79,7 @@ func Boot(ctx context.Context, sb sandbox.Sandbox, req Request) (*Result, error)
 	if err != nil {
 		return nil, err
 	}
-	if err := startServices(ctx, sb, c.Services); err != nil {
+	if err := startServices(ctx, sb, c.Services, req.ToolImage, c.Users); err != nil {
 		return nil, err
 	}
 	if err := startCompose(ctx, sb, req.Root, plan.file, plan.before); err != nil {

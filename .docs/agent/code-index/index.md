@@ -499,11 +499,12 @@
 | `startCompose` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, f *github.com/august-dev/august/runner/compose.File, names []string) error` | startCompose starts the named compose services in order, each once its image is built or pulled, waiting for those with a health check. | `runner/boot/compose.go:138` | boot.Boot |
 | `serviceImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, name string, svc github.com/august-dev/august/runner/compose.Service) (string, error)` | serviceImage builds the service, or pulls its image through the builder: image names in the repository are never resolved by the host. | `runner/boot/compose.go:163` | boot.startCompose |
 | `composeFailed` | `(file string, why string) *Error` | _(no doc comment)_ | `runner/boot/compose.go:175` | boot.planApp, boot.readCompose |
-| `preset.image` | `(version string) string` | image is the service's image for the version august.yml names. | `runner/boot/services.go:76` | boot.startServices |
-| `serviceEnv` | `(services map[string]github.com/august-dev/august/runner/config.Service) map[string]string` | serviceEnv is what the app is told about its services. | `runner/boot/services.go:90` | boot.appEnv |
-| `startServices` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, services map[string]github.com/august-dev/august/runner/config.Service) error` | startServices starts every service, then waits until all are ready. | `runner/boot/services.go:107` | boot.Boot |
-| `waitReady` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, ready []string, interval time.Duration) error` | waitReady runs the readiness command every interval until it succeeds. | `runner/boot/services.go:132` | boot.startCompose, boot.startServices |
-| `serviceFailed` | `(name string, why string, log string) *Error` | serviceFailed is a service's blocker: an august.yml preset, or a compose service (a name both have cannot start twice, so the name tells them apart). | `runner/boot/services.go:150` | boot.serviceImage, boot.startCompose, boot.startServices, boot.waitReady |
+| `preset.image` | `(version string) string` | image is the service's image for the version august.yml names. | `runner/boot/services.go:98` | boot.startServices |
+| `serviceEnv` | `(services map[string]github.com/august-dev/august/runner/config.Service) map[string]string` | serviceEnv is what the app is told about its services. | `runner/boot/services.go:112` | boot.appEnv |
+| `startServices` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, services map[string]github.com/august-dev/august/runner/config.Service, toolImage string, users []github.com/august-dev/august/runner/config.User) error` | startServices starts every service, then waits until all are ready. | `runner/boot/services.go:131` | boot.Boot |
+| `waitReady` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, ready []string, interval time.Duration) error` | waitReady runs the readiness command every interval until it succeeds. | `runner/boot/services.go:158` | boot.startCompose, boot.startServices |
+| `serviceFailed` | `(name string, why string, log string) *Error` | serviceFailed is a service's blocker: an august.yml preset, or a compose service (a name both have cannot start twice, so the name tells them apart). | `runner/boot/services.go:176` | boot.serviceImage, boot.startCompose, boot.startServices, boot.waitReady |
+| `idpUsers` | `(users []github.com/august-dev/august/runner/config.User) string` | idpUsers is the users as the identity provider reads them. | `runner/boot/services.go:193` | boot.startServices |
 | `runSetup` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string, commands []string, env map[string]string) error` | runSetup runs each setup command in a fresh container from the app image, in order, after the services are ready. | `runner/boot/steps.go:16` | boot.Boot |
 | `runOne` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, spec github.com/august-dev/august/runner/sandbox.ContainerSpec) error` | runOne runs a setup command to its end and removes its container. | `runner/boot/steps.go:29` | boot.runSetup |
 | `setupFailed` | `(cmd string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/steps.go:50` | boot.runOne |
@@ -530,8 +531,10 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `runEgress` | `(args []string, stderr io.Writer) int` | runEgress serves the sandbox's egress proxy until SIGTERM. | `runner/cmd/august/egress.go:20` | august.run |
-| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:26` | entrypoint |
-| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:31` | august.main |
+| `serve` | `(srv *net/http.Server, log *log/slog.Logger, what string) int` | serve runs srv until SIGTERM or SIGINT, then shuts it down gracefully; the result is the exit code. | `runner/cmd/august/egress.go:48` | august.runEgress, august.runIDP |
+| `runIDP` | `(args []string, stderr io.Writer) int` | runIDP serves the mock OpenID Connect provider until SIGTERM. | `runner/cmd/august/idp.go:18` | august.run |
+| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:27` | entrypoint |
+| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:32` | august.main |
 | `runProbe` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runProbe waits for a URL to answer 2xx; exit 0 when it does, 1 on timeout. | `runner/cmd/august/probe.go:14` | august.run |
 
 ### `github.com/august-dev/august/runner/compose`
@@ -571,17 +574,17 @@
 | `checker.add` | `(field string, format string, a ...any)` | _(no doc comment)_ | `runner/config/validate.go:46` | config.Config.validate, config.checker.app, config.checker.build, config.checker.flows, +7 more |
 | `Config.Validate` | `() []Problem` | Validate returns every problem with c, for a config that did not come from a file (such as a resolved one); the problems have no line numbers. | `runner/config/validate.go:52` | exported API / interface |
 | `Config.validate` | `(lines map[string]int) []Problem` | validate returns every problem with c; lines maps fields to lines. | `runner/config/validate.go:55` | config.Config.Validate, config.Parse |
-| `checker.app` | `(a App)` | _(no doc comment)_ | `runner/config/validate.go:86` | config.Config.validate |
-| `checker.build` | `(b Build)` | _(no doc comment)_ | `runner/config/validate.go:112` | config.checker.app |
-| `checker.services` | `(svcs map[string]Service)` | _(no doc comment)_ | `runner/config/validate.go:132` | config.Config.validate |
-| `checker.users` | `(users []User)` | _(no doc comment)_ | `runner/config/validate.go:143` | config.Config.validate |
-| `checker.auth` | `(a Auth)` | _(no doc comment)_ | `runner/config/validate.go:165` | config.Config.validate |
-| `checker.suites` | `(suites []Suite)` | _(no doc comment)_ | `runner/config/validate.go:172` | config.Config.validate |
-| `checker.flows` | `(f Flows)` | _(no doc comment)_ | `runner/config/validate.go:195` | config.Config.validate |
-| `checker.security` | `(s Security)` | _(no doc comment)_ | `runner/config/validate.go:209` | config.Config.validate |
-| `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:218` | config.checker.app, config.checker.auth, config.checker.users |
-| `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:225` | config.checker.build, config.checker.suites |
-| `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:235` | config.checker.app, config.checker.auth, config.checker.flows |
+| `checker.app` | `(a App)` | _(no doc comment)_ | `runner/config/validate.go:89` | config.Config.validate |
+| `checker.build` | `(b Build)` | _(no doc comment)_ | `runner/config/validate.go:115` | config.checker.app |
+| `checker.services` | `(svcs map[string]Service)` | _(no doc comment)_ | `runner/config/validate.go:135` | config.Config.validate |
+| `checker.users` | `(users []User)` | _(no doc comment)_ | `runner/config/validate.go:146` | config.Config.validate |
+| `checker.auth` | `(a Auth)` | _(no doc comment)_ | `runner/config/validate.go:168` | config.Config.validate |
+| `checker.suites` | `(suites []Suite)` | _(no doc comment)_ | `runner/config/validate.go:175` | config.Config.validate |
+| `checker.flows` | `(f Flows)` | _(no doc comment)_ | `runner/config/validate.go:198` | config.Config.validate |
+| `checker.security` | `(s Security)` | _(no doc comment)_ | `runner/config/validate.go:212` | config.Config.validate |
+| `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:221` | config.checker.app, config.checker.auth, config.checker.users |
+| `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:228` | config.checker.build, config.checker.suites |
+| `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:238` | config.checker.app, config.checker.auth, config.checker.flows |
 
 ### `github.com/august-dev/august/runner/detect`
 | Name | Signature | Description | Defined in | Used by |
@@ -634,6 +637,28 @@
 |---|---|---|---|---|
 | `Check` | `(ctx context.Context, url string, interval time.Duration) error` | Check polls url every interval until it answers 2xx, and returns nil then. | `runner/health/health.go:19` | august.runProbe |
 | `probe` | `(ctx context.Context, c *net/http.Client, url string, prev error) error` | probe makes one request; prev is kept when ctx ended the request, so the error names what the app did, not the deadline. | `runner/health/health.go:43` | health.Check |
+
+### `github.com/august-dev/august/runner/idp`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(cfg Config) (*Provider, error)` | New makes a provider with a fresh signing key. | `runner/idp/idp.go:70` | august.runIDP |
+| `Provider.ServeHTTP` | `(w net/http.ResponseWriter, r *net/http.Request)` | ServeHTTP implements http.Handler. | `runner/idp/idp.go:93` | exported API / interface |
+| `Provider.discovery` | `(w net/http.ResponseWriter, _ *net/http.Request)` | _(no doc comment)_ | `runner/idp/idp.go:95` | idp.New |
+| `Provider.authorizeForm` | `(w net/http.ResponseWriter, r *net/http.Request)` | _(no doc comment)_ | `runner/idp/idp.go:125` | idp.New |
+| `Provider.checkAuthRequest` | `(q net/url.Values) error` | _(no doc comment)_ | `runner/idp/idp.go:141` | idp.Provider.authorize, idp.Provider.authorizeForm |
+| `Provider.authorize` | `(w net/http.ResponseWriter, r *net/http.Request)` | _(no doc comment)_ | `runner/idp/idp.go:160` | idp.New |
+| `Provider.user` | `(email string) (User, bool)` | _(no doc comment)_ | `runner/idp/idp.go:197` | idp.Provider.authorize |
+| `Provider.token` | `(w net/http.ResponseWriter, r *net/http.Request)` | _(no doc comment)_ | `runner/idp/idp.go:206` | idp.New |
+| `Provider.clientOK` | `(r *net/http.Request) bool` | clientOK checks the client's credentials, sent by basic auth or in the form. | `runner/idp/idp.go:243` | idp.Provider.token |
+| `Provider.redeem` | `(f net/url.Values) (grant, error)` | redeem spends a code once, checking it was issued for this redirect and, with PKCE, this verifier. | `runner/idp/idp.go:256` | idp.Provider.token |
+| `Provider.idToken` | `(g grant) (string, error)` | idToken is a signed RS256 JWT for the grant's user. | `runner/idp/idp.go:284` | idp.Provider.token |
+| `Provider.userinfo` | `(w net/http.ResponseWriter, r *net/http.Request)` | _(no doc comment)_ | `runner/idp/idp.go:308` | idp.New |
+| `Provider.jwks` | `(w net/http.ResponseWriter, _ *net/http.Request)` | _(no doc comment)_ | `runner/idp/idp.go:321` | idp.New |
+| `subject` | `(email string) string` | subject is a stable subject for an email: the same user signs in as the same account across runs. | `runner/idp/idp.go:331` | idp.Provider.idToken, idp.Provider.userinfo |
+| `tokenError` | `(w net/http.ResponseWriter, code string, desc string)` | _(no doc comment)_ | `runner/idp/idp.go:336` | idp.Provider.token |
+| `writeJSON` | `(w net/http.ResponseWriter, status int, v any)` | _(no doc comment)_ | `runner/idp/idp.go:340` | idp.Provider.discovery, idp.Provider.jwks, idp.Provider.token, idp.Provider.userinfo, +1 more |
+| `random` | `() string` | _(no doc comment)_ | `runner/idp/idp.go:346` | idp.Provider.authorize, idp.Provider.token |
+| `b64` | `(b []byte) string` | _(no doc comment)_ | `runner/idp/idp.go:348` | idp.Provider.idToken, idp.Provider.jwks, idp.subject |
 
 ### `github.com/august-dev/august/runner/repo`
 | Name | Signature | Description | Defined in | Used by |

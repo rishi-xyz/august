@@ -16,7 +16,7 @@ import (
 // api/openapi.yaml (a test checks).
 var (
 	Presets     = []string{"node", "python", "ruby", "go"}
-	ServiceKind = []string{"postgres", "mysql", "redis", "mailpit"}
+	ServiceKind = []string{"postgres", "mysql", "redis", "mailpit", "oidc"}
 	Severities  = []string{"critical", "high", "medium", "low", "info"}
 	DynamicScan = []string{"off", "passive"}
 	ReportKinds = []string{"junit"}
@@ -62,6 +62,9 @@ func (c *Config) validate(lines map[string]int) []Problem {
 	}
 	k.app(c.App)
 	k.services(c.Services)
+	if _, ok := c.Services["oidc"]; ok && len(c.Users) == 0 {
+		k.add("services.oidc", "needs test users to sign in as: list them under users")
+	}
 	for i, s := range c.Setup {
 		if strings.TrimSpace(s) == "" {
 			k.add(fmt.Sprintf("setup[%d]", i), "is empty")

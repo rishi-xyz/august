@@ -62,6 +62,7 @@ func TestProblems(t *testing.T) {
 		{"version: 1\napp:\n  env: { TOKEN: x }\n  secrets: [TOKEN]\n", "app.secrets[0]", 4},
 		{"version: 1\napp:\n  secrets: [lower]\n", "app.secrets[0]", 3},
 		{"version: 1\nservices:\n  mongo: {}\n", "services.mongo", 3},
+		{"version: 1\nservices:\n  oidc: {}\n", "services.oidc", 3},
 		{"version: 1\nusers:\n  - role: admin\n    email: a@example.test\n", "users[0].password_secret", 0},
 		{"version: 1\ntests:\n  - name: unit\n    run: x\n    report: { format: tap, path: r.tap }\n", "tests[0].report.format", 5},
 		{"version: 1\nflows:\n  explore: { max_flows: 500 }\n", "flows.explore.max_flows", 3},

@@ -39,6 +39,13 @@ func runEgress(args []string, stderr io.Writer) int {
 		Addr: *listen, Handler: &egress.Proxy{Policy: policy, Log: log},
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	log.Info("egress proxy listening", "addr", *listen, "allow", hosts)
+	return serve(srv, log, "egress proxy")
+}
+
+// serve runs srv until SIGTERM or SIGINT, then shuts it down gracefully;
+// the result is the exit code.
+func serve(srv *http.Server, log *slog.Logger, what string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	go func() {
@@ -47,9 +54,8 @@ func runEgress(args []string, stderr io.Writer) int {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	log.Info("egress proxy listening", "addr", *listen, "allow", hosts)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Error("egress proxy", "error", err.Error())
+		log.Error(what, "error", err.Error())
 		return 1
 	}
 	return 0

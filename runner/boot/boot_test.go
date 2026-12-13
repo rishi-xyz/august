@@ -57,12 +57,14 @@ func TestBoot(t *testing.T) {
 	t.Parallel()
 	c := baseConfig()
 	c.App.Secrets = []string{"API_KEY"}
-	c.Services = map[string]config.Service{"postgres": {}, "redis": {}, "mailpit": {}}
+	c.Services = map[string]config.Service{"postgres": {}, "redis": {}, "mailpit": {}, "oidc": {}}
 	c.Users = []config.User{{Role: "admin", Email: "admin@example.test", PasswordSecret: "ADMIN_PW"}}
 	c.Setup = []string{
 		`test "$DATABASE_URL" = "postgres://august:august@postgres:5432/app?sslmode=disable"`,
 		`nc -z postgres 5432 && nc -z redis 6379 && nc -z mailpit 1025`,
 		`test "$API_KEY" = s3cret && echo "$AUGUST_TEST_USERS" | grep -q '"password":"pw"'`,
+		`wget -q -O- "$OIDC_ISSUER/.well-known/openid-configuration" | grep -q '"issuer":"http://oidc:9400"'`,
+		`wget -q -O- "$OIDC_ISSUER/authorize?client_id=$OIDC_CLIENT_ID&response_type=code&redirect_uri=http://app:8080/cb" | grep -q 'admin@example.test (admin)'`,
 	}
 	res := bootOK(t, testbox.New(t, sandbox.Spec{}), Request{
 		Root: app(t, ""), Config: c, ToolImage: dockertest.RunnerImage(t),
@@ -154,7 +156,7 @@ func TestServiceEnvAndImages(t *testing.T) {
 func TestMySQL(t *testing.T) {
 	t.Parallel()
 	sb := testbox.New(t, sandbox.Spec{})
-	if err := startServices(t.Context(), sb, map[string]config.Service{"mysql": {}}); err != nil {
+	if err := startServices(t.Context(), sb, map[string]config.Service{"mysql": {}}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 }
