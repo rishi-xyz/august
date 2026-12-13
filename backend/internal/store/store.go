@@ -24,6 +24,9 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// ErrNotFound is returned by a :one query that matches no row.
+var ErrNotFound = pgx.ErrNoRows
+
 // ErrSchemaBehind is returned by Open when the database has not been migrated
 // to the version this binary needs. Run `migrate` first.
 var ErrSchemaBehind = errors.New("database schema is behind this binary")

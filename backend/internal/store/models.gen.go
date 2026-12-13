@@ -1141,6 +1141,14 @@ type GithubInstallation struct {
 	CreatedAt            time.Time
 }
 
+type LoginToken struct {
+	TokenHash []byte
+	Email     string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
 type Membership struct {
 	OrgID     uuid.UUID
 	UserID    uuid.UUID
@@ -1194,6 +1202,17 @@ type RunPhase struct {
 	StartedAt  *time.Time
 	FinishedAt *time.Time
 	Summary    []byte
+}
+
+type Session struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	TokenHash  []byte
+	Ip         string
+	UserAgent  string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
 }
 
 type Step struct {

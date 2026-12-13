@@ -5,6 +5,8 @@ generate:
   models: true
   std-http-server: true
   strict-server: true
+  # Embedded so the server can read each operation's security from the one spec.
+  embedded-spec: true
 output-options:
   # Generate every schema, not only those referenced by an operation, so shared
   # types such as Problem have one Go definition (rule R2).

@@ -45,16 +45,34 @@ func NewDatabase(t testing.TB) string {
 	}
 
 	name := "t_" + strings.ToLower(rand.Text())
-	exec(t, "CREATE DATABASE "+name+" TEMPLATE "+templateDB)
-	t.Cleanup(func() { exec(t, "DROP DATABASE "+name+" WITH (FORCE)") })
+	ExecSQL(t, withDatabase("postgres"), "CREATE DATABASE "+name+" TEMPLATE "+templateDB)
+	t.Cleanup(func() { ExecSQL(t, withDatabase("postgres"), "DROP DATABASE "+name+" WITH (FORCE)") })
 	return withDatabase(name)
 }
 
-// exec runs one statement on the server's maintenance database.
-func exec(t testing.TB, sql string) {
+// NewStore opens a store on a fresh database (NewDatabase), closed when the test ends.
+func NewStore(t testing.TB) *store.Store {
+	t.Helper()
+	return OpenStore(t, NewDatabase(t))
+}
+
+// OpenStore opens a store on the database at url, closed when the test ends.
+func OpenStore(t testing.TB, url string) *store.Store {
+	t.Helper()
+	s, err := store.Open(t.Context(), url)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+// ExecSQL runs one raw statement on the database at url. Tests use it to set
+// up states the app's queries never produce, e.g. moving expiry into the past.
+func ExecSQL(t testing.TB, url, sql string) {
 	t.Helper()
 	ctx := context.WithoutCancel(t.Context()) // cleanups run after t.Context is canceled
-	conn, err := pgx.Connect(ctx, withDatabase("postgres"))
+	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}

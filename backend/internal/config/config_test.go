@@ -3,78 +3,117 @@ package config
 import (
 	"errors"
 	"log/slog"
+	"net/url"
+	"reflect"
 	"testing"
 )
 
-const dbURL = "postgres://u:p@127.0.0.1:5432/august"
+const (
+	dbURL      = "postgres://u:p@127.0.0.1:5432/august"
+	smtpURL    = "smtp://127.0.0.1:1025"
+	defaultOps = "127.0.0.1:9091"
+)
 
-// envMap serves m, with a valid AUGUST_DATABASE_URL unless m sets one.
+// envMap serves m on top of the required variables; a key set to "" in m unsets it.
 func envMap(m map[string]string) func(string) string {
 	return func(k string) string {
 		if v, ok := m[k]; ok {
 			return v
 		}
-		if k == "AUGUST_DATABASE_URL" {
-			return dbURL
-		}
-		return ""
+		return map[string]string{"AUGUST_DATABASE_URL": dbURL, "AUGUST_SMTP_URL": smtpURL}[k]
+	}
+}
+
+func mustURL(s string) *url.URL {
+	u, err := url.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}
+
+// defaults is the configuration with nothing but the required variables set.
+func defaults() Config {
+	return Config{
+		Env: EnvLocal, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, DatabaseURL: dbURL,
+		PublicURL: mustURL("http://localhost:3000"), SMTPURL: mustURL(smtpURL), MailFrom: "August <noreply@localhost>",
 	}
 }
 
 func TestLoad(t *testing.T) {
 	t.Parallel()
-	const defaultOps = "127.0.0.1:9091"
-
 	tests := []struct {
-		name    string
-		env     map[string]string
-		want    Config
-		wantErr bool
+		name string
+		env  map[string]string
+		edit func(*Config)
 	}{
-		{
-			name: "defaults",
-			env:  map[string]string{},
-			want: Config{Env: EnvLocal, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, DatabaseURL: dbURL},
-		},
+		{name: "defaults", edit: func(*Config) {}},
 		{
 			name: "explicit values",
 			env: map[string]string{
 				"AUGUST_ENV": "production", "AUGUST_HTTP_ADDR": ":9000", "AUGUST_OPS_ADDR": ":9100",
 				"AUGUST_LOG_LEVEL": "debug", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example:4318",
+				"AUGUST_PUBLIC_URL": "https://app.example.com/", "AUGUST_MAIL_FROM": "A <a@example.com>",
 			},
-			want: Config{
-				Env: EnvProduction, HTTPAddr: ":9000", OpsAddr: ":9100",
-				LogLevel: slog.LevelDebug, OTLPEndpoint: "https://otel.example:4318", DatabaseURL: dbURL,
+			edit: func(c *Config) {
+				c.Env, c.HTTPAddr, c.OpsAddr, c.LogLevel = EnvProduction, ":9000", ":9100", slog.LevelDebug
+				c.OTLPEndpoint, c.PublicURL, c.MailFrom = "https://otel.example:4318", mustURL("https://app.example.com"), "A <a@example.com>"
 			},
 		},
 		{
 			name: "whitespace is trimmed",
 			env:  map[string]string{"AUGUST_ENV": "  staging  ", "OTEL_EXPORTER_OTLP_ENDPOINT": " http://c:4318 "},
-			want: Config{Env: EnvStaging, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, OTLPEndpoint: "http://c:4318", DatabaseURL: dbURL},
+			edit: func(c *Config) { c.Env, c.OTLPEndpoint = EnvStaging, "http://c:4318" },
 		},
-		{name: "missing database url", env: map[string]string{"AUGUST_DATABASE_URL": " "}, wantErr: true},
-		{name: "unknown env", env: map[string]string{"AUGUST_ENV": "prod"}, wantErr: true},
-		{name: "bad log level", env: map[string]string{"AUGUST_LOG_LEVEL": "loud"}, wantErr: true},
-		{name: "otlp endpoint without scheme", env: map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318"}, wantErr: true},
-		{name: "otlp endpoint wrong scheme", env: map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "grpc://c:4317"}, wantErr: true},
-		{name: "otlp endpoint unparsable", env: map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://[::1"}, wantErr: true},
+		{
+			name: "github sign-in with default URLs",
+			env:  map[string]string{"AUGUST_GITHUB_CLIENT_ID": "id", "AUGUST_GITHUB_CLIENT_SECRET": "secret"},
+			edit: func(c *Config) {
+				c.GitHubOAuth = &GitHubOAuth{
+					ClientID: "id", ClientSecret: "secret",
+					WebURL: mustURL("https://github.com"), APIURL: mustURL("https://api.github.com"),
+				}
+			},
+		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got, err := Load(envMap(tt.env))
-			if tt.wantErr {
-				if !errors.Is(err, ErrInvalid) {
-					t.Fatalf("Load() error = %v, want ErrInvalid", err)
-				}
-				return
-			}
 			if err != nil {
 				t.Fatalf("Load() unexpected error: %v", err)
 			}
-			if got != tt.want {
-				t.Errorf("Load() = %+v, want %+v", got, tt.want)
+			want := defaults()
+			tt.edit(&want)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("Load() =\n%+v\nwant\n%+v", got, want)
+			}
+		})
+	}
+}
+
+func TestLoadInvalid(t *testing.T) {
+	t.Parallel()
+	tests := map[string]map[string]string{
+		"missing database url":         {"AUGUST_DATABASE_URL": " "},
+		"unknown env":                  {"AUGUST_ENV": "prod"},
+		"bad log level":                {"AUGUST_LOG_LEVEL": "loud"},
+		"otlp endpoint without scheme": {"OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318"},
+		"otlp endpoint wrong scheme":   {"OTEL_EXPORTER_OTLP_ENDPOINT": "grpc://c:4317"},
+		"otlp endpoint unparsable":     {"OTEL_EXPORTER_OTLP_ENDPOINT": "http://[::1"},
+		"public url with a path":       {"AUGUST_PUBLIC_URL": "https://example.com/app"},
+		"public url not http":          {"AUGUST_PUBLIC_URL": "ftp://example.com"},
+		"missing smtp url":             {"AUGUST_SMTP_URL": ""},
+		"smtp url wrong scheme":        {"AUGUST_SMTP_URL": "http://mail:25"},
+		"github id without secret":     {"AUGUST_GITHUB_CLIENT_ID": "id"},
+		"github bad api url":           {"AUGUST_GITHUB_CLIENT_ID": "id", "AUGUST_GITHUB_CLIENT_SECRET": "s", "AUGUST_GITHUB_API_URL": "api"},
+		"github bad web url":           {"AUGUST_GITHUB_CLIENT_ID": "id", "AUGUST_GITHUB_CLIENT_SECRET": "s", "AUGUST_GITHUB_URL": "gh"},
+	}
+	for name, env := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := Load(envMap(env)); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Load() error = %v, want ErrInvalid", err)
 			}
 		})
 	}

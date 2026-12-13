@@ -7,12 +7,16 @@ info:
   description: Control-plane API for the August dashboard and runners.
 servers:
   - url: http://localhost:8080
+# Every operation needs a dashboard session unless it says `security: []`.
+security:
+  - session: []
 paths:
   /healthz:
     get:
       operationId: getHealthz
       summary: Liveness probe
       tags: [system]
+      security: []
       responses:
         "200":
           description: The server is alive.
@@ -20,8 +24,184 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /v1/auth/magic-link:
+    post:
+      operationId: requestMagicLink
+      summary: Email a one-time sign-in link
+      description: >
+        Always answers 202, whether or not an account exists, so the endpoint
+        cannot be used to find out who has one. The link expires in 15 minutes.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MagicLinkRequest" }
+      responses:
+        "202": { description: If the address is valid, a link is on its way. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /v1/auth/magic-link/verify:
+    post:
+      operationId: verifyMagicLink
+      summary: Exchange a magic-link token for a session
+      description: >
+        Consumes the token (single use) and sets the session cookie. Called by
+        the dashboard's /auth/verify page with the token from the link's URL
+        fragment, so a mail scanner that prefetches the link cannot use it up.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MagicLinkVerify" }
+      responses:
+        "204": { description: Signed in; the session cookie is set. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/auth/github/start:
+    get:
+      operationId: startGithubLogin
+      summary: Redirect to GitHub to sign in
+      tags: [auth]
+      security: []
+      parameters:
+        - name: return_to
+          in: query
+          description: Dashboard path to land on after sign-in, e.g. /acme/runs. Must be a relative path.
+          schema: { type: string }
+      responses:
+        "302": { description: Redirect to GitHub's authorize page; sets the short-lived OAuth state cookie. }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/auth/github/callback:
+    get:
+      operationId: githubLoginCallback
+      summary: GitHub OAuth callback
+      description: Always redirects to the dashboard, to return_to on success or to /login?error=… on failure.
+      tags: [auth]
+      security: []
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+        - { name: __Host-august_oauth, in: cookie, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to the dashboard. }
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      tags: [auth]
+      responses:
+        "204": { description: Signed out; the session cookie is cleared. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: The signed-in user, their orgs and the CSRF token
+      tags: [me]
+      responses:
+        "200":
+          description: The current user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/me/sessions:
+    get:
+      operationId: listMySessions
+      summary: The signed-in user's active sessions
+      tags: [me]
+      responses:
+        "200":
+          description: Active sessions, most recently used first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/me/sessions/{session_id}:
+    delete:
+      operationId: revokeMySession
+      summary: Revoke one of the signed-in user's sessions
+      tags: [me]
+      parameters:
+        - { name: session_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Revoked (or already gone). }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
 components:
+  securitySchemes:
+    session:
+      description: >
+        Opaque session token in an HttpOnly cookie. Mutating requests must also
+        send X-CSRF-Token (from GET /v1/me) and, from browsers, a same-origin Origin.
+      type: apiKey
+      in: cookie
+      name: __Host-august_session
+  responses:
+    Problem:
+      description: RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    MagicLinkRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    MagicLinkVerify:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 128 }
+    User:
+      type: object
+      required: [id, email, name]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        avatar_url: { type: string }
+    MemberRole:
+      type: string
+      enum: [owner, admin, member, viewer]
+    OrgMembership:
+      type: object
+      required: [id, slug, name, role]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/MemberRole" }
+    Me:
+      type: object
+      required: [user, orgs, csrf_token]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        orgs:
+          type: array
+          items: { $ref: "#/components/schemas/OrgMembership" }
+        csrf_token:
+          type: string
+          description: Send as X-CSRF-Token on every mutating request.
+    Session:
+      type: object
+      required: [id, created_at, last_seen_at, expires_at, current]
+      properties:
+        id: { type: string, format: uuid }
+        ip: { type: string }
+        user_agent: { type: string }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        current: { type: boolean, description: True for the session making this request. }
     Health:
       type: object
       required: [status]

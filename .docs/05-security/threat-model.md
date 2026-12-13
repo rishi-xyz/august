@@ -40,7 +40,7 @@ See [system overview](../03-architecture/system-overview.md#trust-boundaries): c
 | T9 | Leaking secrets through screenshots, video, HAR or logs | I | Mask password inputs and `mask_selectors`; redact known secret values from logs and HAR; artifact access needs a viewer role; presigned URLs ≤ 5 min | design |
 | T10 | Cross-tenant data access through the API (IDOR) | I/E | `org_id` on every row and query; RBAC middleware; authz tests per endpoint; UUIDv7 IDs (not guessable, but not relied on) | design |
 | T11 | Webhook spoofing or replay | S/T | HMAC-SHA256 verify (constant time); dedupe by delivery ID | design |
-| T12 | Session or token theft | S | HttpOnly Secure cookies; CSRF tokens; tokens stored hashed; short-lived magic links; rate-limited auth endpoints | design |
+| T12 | Session or token theft, CSRF, login CSRF | S | `__Host-` HttpOnly Secure SameSite=Lax cookies; HMAC-derived CSRF token + same-origin check on every mutation; tokens stored as SHA-256; single-use 15-min magic links delivered in the URL fragment and redeemed by POST; OAuth state + PKCE; per-email rate limit (per-IP: checklist 2.9) | built (2.3) |
 | T13 | Secrets at rest compromised (DB dump) | I | Envelope encryption with a KMS-wrapped per-org key; values write-only through the API | design |
 | T14 | DAST hits non-sandbox targets | T/D | ZAP target is hard-coded to the `app` service; the egress proxy blocks everything else | design |
 | T15 | Supply chain: our dependencies, images or Action | T | Pinned versions + checksums; signed images (cosign); Action downloads a checksum-verified binary; Renovate; govulncheck + osv in CI | planned |

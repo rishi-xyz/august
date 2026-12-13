@@ -6,11 +6,19 @@
 > - Users belong to orgs with one role each: **Owner, Admin, Member, Viewer**. Permissions are checked in the API (authoritative) and mirrored in the UI.
 
 ## Sign-up and sign-in
-1. `/signup` or `/login` → **Continue with GitHub** (OAuth; `read:user`, `user:email`), or **email magic link** (15 min, single use, token stored hashed).
-2. First login: create a user. If they have a pending invite, accept it; otherwise go to **create org**.
-3. Session: an opaque token in a `__Host-august_session` cookie (HttpOnly, Secure, SameSite=Lax), with a 30-day sliding expiry, revocable from **Settings → Sessions**.
-4. CSRF: double-submit token header on every mutating request.
-5. Rate limits on `/auth/*`: per IP and per email.
+Built in checklist 2.3: `backend/internal/auth`, endpoints in [api.md](../03-architecture/api.md#auth-endpoints).
+
+1. `/signup` or `/login` → **Continue with GitHub** or **email magic link**.
+   - **GitHub:** OAuth with PKCE (`read:user`, `user:email`). The state and verifier live in a 10-minute `__Host-august_oauth` cookie. Only the account's **verified primary** email is used. A GitHub account is matched by its GitHub ID first, then by email, which links it to an existing email user. `return_to` must be a local path; anything else becomes `/`.
+   - **Magic link:** 15 minutes, single use, token stored hashed. The request always answers 202, so it doesn't reveal whether an account exists. The email links to `/auth/verify#token=…`. The token sits in the URL **fragment**, so it never reaches a server log or a Referer. The page then POSTs it to `/v1/auth/magic-link/verify`, so mail scanners that prefetch links can't use it up.
+2. First login creates the user. If they have a pending invite, accept it; otherwise go to **create org** (invites and org creation: checklist 5.2).
+3. Session: an opaque token in a `__Host-august_session` cookie (HttpOnly, Secure, SameSite=Lax, Path=/), stored as a SHA-256 hash. 30-day sliding expiry, renewed at most hourly. Revocable from **Settings → Sessions** (`GET /v1/me/sessions`, `DELETE /v1/me/sessions/{id}`).
+4. CSRF has two layers:
+   - Every mutating request that uses the session needs `X-CSRF-Token`. The token is an HMAC of the session token, so nothing extra is stored; the dashboard reads it from `GET /v1/me`.
+   - Every mutating browser request must come from the dashboard origin (`Origin` / `Sec-Fetch-Site`). This also blocks login CSRF on the public auth endpoints.
+5. Rate limits on `/auth/*`: per email now (5 links per 15 minutes, counted in Postgres). Per IP waits on trusted-proxy client IPs (checklist 2.9).
+
+Which operations need a session is declared once, in `api/openapi.yaml` (`security: []` marks the public ones). The API reads it from the embedded spec.
 
 **Later (enterprise):** SAML/OIDC SSO and SCIM through WorkOS or an equivalent, behind the same session model.
 

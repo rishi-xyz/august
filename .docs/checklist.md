@@ -37,12 +37,13 @@
 ## Phase 2: Backend core (MVP)
 - [x] 2.1 Config, structured logging, OpenTelemetry, health endpoints
 - [x] 2.2 DB schema + migrations + sqlc (orgs, users, memberships/roles, repos, runs, flows, steps, findings, artifacts)
-- [ ] 2.3 Auth: GitHub OAuth + email magic link, sessions
+- [x] 2.3 Auth: GitHub OAuth + email magic link, sessions
 - [ ] 2.4 RBAC: Owner / Admin / Member / Viewer, enforced in middleware
 - [ ] 2.5 GitHub App: install flow, webhook signature verification, push/PR events
 - [ ] 2.6 Runs API + River job queue + orchestrator state machine
 - [ ] 2.7 Artifact storage (S3; SeaweedFS locally) with signed URLs
 - [ ] 2.8 GitHub Check Runs + PR summary comment
+- [ ] 2.9 Auth hardening: per-IP rate limits on `/v1/auth/*` (client IP from a trusted proxy), send sign-in email from a River job, periodic cleanup of expired sessions and login tokens
 
 ## Phase 3: Sandbox and runner
 - [ ] 3.1 Sandbox provider interface

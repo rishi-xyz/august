@@ -12,8 +12,7 @@ import (
 
 func TestHealthz(t *testing.T) {
 	t.Parallel()
-	log, _ := testutil.NewLogger()
-	h := NewHandler(&Server{}, log)
+	h := newTestAPI(t, nil).h
 
 	tests := []struct {
 		method   string

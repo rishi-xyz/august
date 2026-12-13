@@ -9,8 +9,8 @@
 ### `github.com/august-dev/august/backend/cmd/api`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:15` | entrypoint |
-| `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:20` | api.main |
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:17` | entrypoint |
+| `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:22` | api.main |
 
 ### `github.com/august-dev/august/backend/cmd/migrate`
 | Name | Signature | Description | Defined in | Used by |
@@ -27,10 +27,36 @@
 ### `github.com/august-dev/august/backend/internal/api`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `NewHandler` | `(s *Server, log *log/slog.Logger) net/http.Handler` | NewHandler returns the http.Handler that serves the whole API through the generated router. | `backend/internal/api/server.go:22` | api.serve |
-| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:38` | api.serve |
-| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:44` | api.InternalError, api.NewHandler |
-| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:59` | exported API / interface |
+| `Server.RequestMagicLink` | `(ctx context.Context, req RequestMagicLinkRequestObject) (RequestMagicLinkResponseObject, error)` | RequestMagicLink emails a sign-in link. | `backend/internal/api/auth.go:13` | exported API / interface |
+| `Server.VerifyMagicLink` | `(ctx context.Context, req VerifyMagicLinkRequestObject) (VerifyMagicLinkResponseObject, error)` | VerifyMagicLink exchanges a magic-link token for a session cookie. | `backend/internal/api/auth.go:27` | exported API / interface |
+| `Server.StartGithubLogin` | `(_ context.Context, req StartGithubLoginRequestObject) (StartGithubLoginResponseObject, error)` | StartGithubLogin redirects to GitHub's consent page. | `backend/internal/api/auth.go:39` | exported API / interface |
+| `Server.GithubLoginCallback` | `(ctx context.Context, req GithubLoginCallbackRequestObject) (GithubLoginCallbackResponseObject, error)` | GithubLoginCallback finishes GitHub sign-in. | `backend/internal/api/auth.go:57` | exported API / interface |
+| `Server.Logout` | `(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error)` | Logout ends the current session and clears its cookie. | `backend/internal/api/auth.go:72` | exported API / interface |
+| `cookieNoContent.write` | `(w net/http.ResponseWriter) error` | _(no doc comment)_ | `backend/internal/api/auth.go:86` | api.cookieNoContent.VisitLogoutResponse, api.cookieNoContent.VisitVerifyMagicLinkResponse |
+| `cookieNoContent.VisitVerifyMagicLinkResponse` | `(w net/http.ResponseWriter) error` | VisitVerifyMagicLinkResponse writes the response. | `backend/internal/api/auth.go:96` | exported API / interface |
+| `cookieNoContent.VisitLogoutResponse` | `(w net/http.ResponseWriter) error` | VisitLogoutResponse writes the response. | `backend/internal/api/auth.go:99` | exported API / interface |
+| `redirect.write` | `(w net/http.ResponseWriter) error` | _(no doc comment)_ | `backend/internal/api/auth.go:107` | api.redirect.VisitGithubLoginCallbackResponse, api.redirect.VisitStartGithubLoginResponse |
+| `redirect.VisitStartGithubLoginResponse` | `(w net/http.ResponseWriter) error` | VisitStartGithubLoginResponse writes the response. | `backend/internal/api/auth.go:118` | exported API / interface |
+| `redirect.VisitGithubLoginCallbackResponse` | `(w net/http.ResponseWriter) error` | VisitGithubLoginCallbackResponse writes the response. | `backend/internal/api/auth.go:121` | exported API / interface |
+| `noStore` | `(w net/http.ResponseWriter)` | noStore keeps auth responses out of every cache. | `backend/internal/api/auth.go:124` | api.cookieNoContent.write, api.redirect.write |
+| `deref` | `(p *string) string` | deref returns *p, or "" when p is nil. | `backend/internal/api/auth.go:127` | api.Server.GithubLoginCallback |
+| `newGuard` | `(a *github.com/august-dev/august/backend/internal/auth.Service, publicURL *net/url.URL) (*guard, error)` | newGuard reads the public operations from the embedded spec, so api/openapi.yaml is the one place that decides what needs a session. | `backend/internal/api/guard.go:26` | api.NewHandler |
+| `guard.middleware` | `(f StrictHandlerFunc, operationID string) StrictHandlerFunc` | middleware is a StrictMiddlewareFunc. operationID arrives in its Go spelling ("GetMe" for getMe), hence the lower-cased lookup. | `backend/internal/api/guard.go:44` | api.NewHandler |
+| `guard.sameOrigin` | `(r *net/http.Request) bool` | sameOrigin rejects browser requests made from another site. | `backend/internal/api/guard.go:77` | api.guard.middleware |
+| `clientOf` | `(r *net/http.Request) github.com/august-dev/august/backend/internal/auth.Client` | clientOf describes the caller for session records. | `backend/internal/api/guard.go:87` | api.guard.middleware |
+| `withClient` | `(ctx context.Context, c github.com/august-dev/august/backend/internal/auth.Client) context.Context` | _(no doc comment)_ | `backend/internal/api/guard.go:98` | api.guard.middleware |
+| `clientFrom` | `(ctx context.Context) github.com/august-dev/august/backend/internal/auth.Client` | clientFrom returns the caller set by the guard. | `backend/internal/api/guard.go:103` | api.Server.GithubLoginCallback, api.Server.VerifyMagicLink |
+| `identity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/auth.Identity, error)` | identity returns the signed-in caller. | `backend/internal/api/guard.go:110` | api.Server.GetMe, api.Server.ListMySessions, api.Server.Logout, api.Server.RevokeMySession |
+| `Server.GetMe` | `(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error)` | GetMe returns the signed-in user, their orgs with roles, and the CSRF token. | `backend/internal/api/me.go:12` | exported API / interface |
+| `Server.ListMySessions` | `(ctx context.Context, _ ListMySessionsRequestObject) (ListMySessionsResponseObject, error)` | ListMySessions lists the signed-in user's active sessions. | `backend/internal/api/me.go:29` | exported API / interface |
+| `Server.RevokeMySession` | `(ctx context.Context, req RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)` | RevokeMySession signs one of the user's sessions out (204 even if it was already gone). | `backend/internal/api/me.go:49` | exported API / interface |
+| `toUser` | `(u github.com/august-dev/august/backend/internal/store.User) User` | toUser maps a stored user to its API shape. | `backend/internal/api/me.go:61` | api.Server.GetMe |
+| `NewHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | NewHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:37` | api.serve |
+| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:67` | exported API / interface |
+| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:71` | api.Server.RequestMagicLink, api.Server.StartGithubLogin, api.Server.VerifyMagicLink, api.guard.middleware |
+| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:75` | api.serve |
+| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:81` | api.InternalError, api.NewHandler |
+| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:96` | exported API / interface |
 
 ### `github.com/august-dev/august/backend/internal/app`
 | Name | Signature | Description | Defined in | Used by |
@@ -38,12 +64,46 @@
 | `Main` | `(service string, body Body) int` | Main runs body as service with the real process environment, stopping on SIGINT or SIGTERM, and returns the process exit code. | `backend/internal/app/app.go:57` | api.main, worker.main |
 | `Run` | `(ctx context.Context, opts Options, body Body) (err error)` | Run loads configuration, sets up logging and telemetry, opens the database, serves the ops endpoints and runs body. | `backend/internal/app/app.go:70` | app.Main |
 
+### `github.com/august-dev/august/backend/internal/auth`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(o Options) *Service` | New returns a Service. | `backend/internal/auth/auth.go:81` | api.serve |
+| `Identity.CSRFToken` | `() string` | CSRFToken is the value the caller must send in CSRFHeader. | `backend/internal/auth/auth.go:108` | api.Server.GetMe, auth.ValidCSRF |
+| `Service.Authenticate` | `(ctx context.Context, token string) (Identity, error)` | Authenticate resolves a session cookie value to its user and renews the session's expiry if it has not been renewed for an hour. | `backend/internal/auth/auth.go:112` | api.guard.middleware |
+| `Service.Logout` | `(ctx context.Context, id Identity) error` | Logout ends the caller's session. | `backend/internal/auth/auth.go:133` | api.Server.Logout |
+| `Service.RevokeSession` | `(ctx context.Context, userID github.com/google/uuid.UUID, sessionID github.com/google/uuid.UUID) error` | RevokeSession deletes one of user's sessions. | `backend/internal/auth/auth.go:139` | api.Server.RevokeMySession, auth.Service.Logout |
+| `Service.startSession` | `(ctx context.Context, userID github.com/google/uuid.UUID, c Client) (*net/http.Cookie, error)` | startSession creates a session for user and returns its cookie. | `backend/internal/auth/auth.go:147` | auth.Service.FinishGitHub, auth.Service.VerifyMagicLink |
+| `ClearSessionCookie` | `() *net/http.Cookie` | ClearSessionCookie returns a cookie that deletes the session cookie. | `backend/internal/auth/auth.go:159` | api.Server.Logout |
+| `cookie` | `(name string, value string, maxAge time.Duration) *net/http.Cookie` | cookie builds a __Host- cookie: Secure, HttpOnly, SameSite=Lax, Path=/. | `backend/internal/auth/auth.go:164` | auth.ClearOAuthCookie, auth.ClearSessionCookie, auth.Service.StartGitHub, auth.Service.startSession |
+| `newToken` | `() (string, []byte)` | newToken returns a random 256-bit token (base64url) and its hash. | `backend/internal/auth/auth.go:176` | auth.Service.RequestMagicLink, auth.Service.startSession |
+| `hashToken` | `(token string) []byte` | hashToken is the form in which tokens are stored and looked up. | `backend/internal/auth/auth.go:184` | auth.Service.Authenticate, auth.Service.VerifyMagicLink, auth.newToken |
+| `CSRFToken` | `(sessionToken string) string` | CSRFToken derives the CSRF token from a session token, so it needs no storage and is useless without the session it belongs to. | `backend/internal/auth/auth.go:191` | auth.Identity.CSRFToken |
+| `ValidCSRF` | `(id Identity, header string) bool` | ValidCSRF reports, in constant time, whether header is the CSRF token for id. | `backend/internal/auth/auth.go:198` | api.guard.middleware |
+| `truncate` | `(s string, n int) string` | truncate cuts s to at most n bytes. | `backend/internal/auth/auth.go:203` | auth.Service.startSession |
+| `WithIdentity` | `(ctx context.Context, id Identity) context.Context` | WithIdentity returns ctx carrying id. | `backend/internal/auth/auth.go:214` | api.guard.middleware |
+| `IdentityFrom` | `(ctx context.Context) (Identity, bool)` | IdentityFrom returns the caller set by WithIdentity. | `backend/internal/auth/auth.go:219` | api.identity |
+| `newGitHub` | `(cfg *github.com/august-dev/august/backend/internal/config.GitHubOAuth, client *net/http.Client, redirectURL string) *github` | _(no doc comment)_ | `backend/internal/auth/github.go:43` | auth.New |
+| `Service.GitHubEnabled` | `() bool` | GitHubEnabled reports whether GitHub sign-in is configured. | `backend/internal/auth/github.go:67` | exported API / interface |
+| `Service.StartGitHub` | `(returnTo string) (string, *net/http.Cookie, error)` | StartGitHub returns GitHub's authorize URL and the state cookie to set. returnTo is where the dashboard lands after sign-in; anything but a local path becomes "/", so the redirect cannot be pointed at another site. | `backend/internal/auth/github.go:72` | api.Server.StartGithubLogin |
+| `Service.FinishGitHub` | `(ctx context.Context, code string, state string, stateCookie string, c Client) (*net/http.Cookie, string, error)` | FinishGitHub completes the callback: it checks state against the cookie, exchanges the code (with the PKCE verifier), reads the user's verified primary email and starts a session. | `backend/internal/auth/github.go:89` | api.Server.GithubLoginCallback |
+| `Service.githubUser` | `(ctx context.Context, gu githubProfile) (github.com/august-dev/august/backend/internal/store.User, error)` | githubUser finds the user for a GitHub account: by GitHub ID first (the account may have changed its email), else by verified email, linking it. | `backend/internal/auth/github.go:116` | auth.Service.FinishGitHub |
+| `github.user` | `(ctx context.Context, accessToken string) (githubProfile, error)` | user reads the profile and verified primary email for an access token. | `backend/internal/auth/github.go:142` | auth.Service.FinishGitHub |
+| `github.get` | `(ctx context.Context, accessToken string, path string, out any) error` | get calls a GitHub API path and decodes the JSON response into out. | `backend/internal/auth/github.go:181` | auth.github.user |
+| `ClearOAuthCookie` | `() *net/http.Cookie` | ClearOAuthCookie returns a cookie that deletes the OAuth state cookie. | `backend/internal/auth/github.go:204` | api.Server.GithubLoginCallback |
+| `Service.LoginErrorURL` | `() string` | LoginErrorURL is where a failed GitHub sign-in lands. | `backend/internal/auth/github.go:207` | api.Server.GithubLoginCallback |
+| `Service.DashboardURL` | `(path string) string` | DashboardURL returns the absolute dashboard URL for a local path (which may carry a query), e.g. one returned by FinishGitHub. | `backend/internal/auth/github.go:212` | api.Server.GithubLoginCallback, auth.New, auth.Service.LoginErrorURL, auth.Service.RequestMagicLink |
+| `safeReturnTo` | `(p string) string` | safeReturnTo keeps a same-site path ("/acme/runs?x=1") and turns anything else, including "//evil.com" and "/\evil.com", into "/". | `backend/internal/auth/github.go:218` | auth.Service.StartGitHub |
+| `Service.RequestMagicLink` | `(ctx context.Context, email string) error` | RequestMagicLink emails a one-time sign-in link to email. | `backend/internal/auth/magiclink.go:30` | api.Server.RequestMagicLink |
+| `Service.VerifyMagicLink` | `(ctx context.Context, token string, c Client) (*net/http.Cookie, error)` | VerifyMagicLink consumes a magic-link token (single use) and starts a session for its email, creating the user on first sign-in. | `backend/internal/auth/magiclink.go:64` | api.Server.VerifyMagicLink |
+| `normalizeEmail` | `(email string) (string, error)` | normalizeEmail accepts a bare address ("a@b.c", no display name) of at most maxEmailLen bytes, trimmed of surrounding space. | `backend/internal/auth/magiclink.go:84` | auth.Service.RequestMagicLink, auth.github.user |
+
 ### `github.com/august-dev/august/backend/internal/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:50` | app.Run, migrate.run |
-| `validateHTTPURL` | `(s string) error` | validateHTTPURL reports whether s is an absolute http(s) URL with a host. | `backend/internal/config/config.go:83` | config.Load |
-| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:95` | config.Load |
+| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:70` | app.Run, migrate.run |
+| `loadWeb` | `(cfg *Config, getenv func(string) string) error` | loadWeb reads the settings for users and browsers: public URL, mail and GitHub sign-in. | `backend/internal/config/config.go:106` | config.Load |
+| `parseHTTPURL` | `(s string) (*net/url.URL, error)` | parseHTTPURL parses s, which must be an absolute http(s) URL with a host. | `backend/internal/config/config.go:141` | config.Load, config.loadWeb |
+| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:153` | config.Load, config.loadWeb |
 
 ### `github.com/august-dev/august/backend/internal/httpx`
 | Name | Signature | Description | Defined in | Used by |
@@ -60,6 +120,15 @@
 | `NewServer` | `(addr string, h net/http.Handler) *net/http.Server` | NewServer returns an http.Server with conservative timeouts so slow or malicious clients cannot hold connections open indefinitely. | `backend/internal/httpx/server.go:20` | api.serve, app.Run |
 | `Serve` | `(ctx context.Context, srv *net/http.Server, ln net.Listener, log *log/slog.Logger) error` | Serve runs srv on ln until ctx is canceled, then shuts it down gracefully. | `backend/internal/httpx/server.go:33` | api.serve, app.Run |
 
+### `github.com/august-dev/august/backend/internal/mail`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `NewSMTP` | `(u *net/url.URL, from string) (*SMTP, error)` | NewSMTP returns a sender for u (smtp://[user:pass@]host:port or smtps://user:pass@host:port) sending as from, e.g. "August <noreply@example.com>". | `backend/internal/mail/mail.go:46` | api.serve |
+| `SMTP.Send` | `(ctx context.Context, m Message) error` | Send delivers m, honoring ctx's deadline (or sendTimeout). | `backend/internal/mail/mail.go:63` | exported API / interface |
+| `SMTP.dial` | `(ctx context.Context) (net.Conn, error)` | dial opens the connection, with TLS from the start for smtps. | `backend/internal/mail/mail.go:93` | mail.SMTP.Send |
+| `SMTP.deliver` | `(c *net/smtp.Client, to string, raw []byte) error` | deliver runs the SMTP conversation on an open client. | `backend/internal/mail/mail.go:102` | mail.SMTP.Send |
+| `SMTP.render` | `(m Message, now time.Time) ([]byte, string, error)` | render builds the RFC 5322 message and returns it with the bare recipient address. | `backend/internal/mail/mail.go:138` | mail.SMTP.Send |
+
 ### `github.com/august-dev/august/backend/internal/ops`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
@@ -69,15 +138,15 @@
 ### `github.com/august-dev/august/backend/internal/store`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Open` | `(ctx context.Context, url string) (*Store, error)` | Open connects to url, checks the connection and refuses to start against a database whose schema is older than this binary's latest migration. | `backend/internal/store/store.go:42` | app.Run |
-| `Store.Close` | `()` | Close waits for in-flight queries and closes every connection. | `backend/internal/store/store.go:56` | app.Run |
-| `Store.Ping` | `(ctx context.Context) error` | Ping reports whether the database answers; it backs the readiness check. | `backend/internal/store/store.go:59` | app.Run |
-| `Store.WithTx` | `(ctx context.Context, fn func(q *Queries) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:69` | exported API / interface |
-| `Migrate` | `(ctx context.Context, url string, log *log/slog.Logger) error` | Migrate applies every pending migration to the database at url. | `backend/internal/store/store.go:79` | migrate.run, testutil.startPostgres |
-| `Store.checkSchema` | `(ctx context.Context) error` | checkSchema compares the database's migration version with the latest embedded one. | `backend/internal/store/store.go:95` | store.Open |
-| `withProvider` | `(ctx context.Context, url string, fn func(*github.com/pressly/goose/v3.Provider) error) error` | withProvider opens a dedicated connection pool for goose, runs fn and closes it. | `backend/internal/store/store.go:113` | store.Migrate |
-| `newProvider` | `(db *database/sql.DB, opts ...github.com/pressly/goose/v3.ProviderOption) (*github.com/pressly/goose/v3.Provider, error)` | newProvider builds a goose provider over the embedded migrations. | `backend/internal/store/store.go:134` | store.Store.checkSchema, store.withProvider |
-| `latestVersion` | `(p *github.com/pressly/goose/v3.Provider) int64` | latestVersion is the highest embedded migration version. | `backend/internal/store/store.go:147` | store.Store.checkSchema |
+| `Open` | `(ctx context.Context, url string) (*Store, error)` | Open connects to url, checks the connection and refuses to start against a database whose schema is older than this binary's latest migration. | `backend/internal/store/store.go:45` | app.Run, testutil.OpenStore |
+| `Store.Close` | `()` | Close waits for in-flight queries and closes every connection. | `backend/internal/store/store.go:59` | app.Run, testutil.OpenStore |
+| `Store.Ping` | `(ctx context.Context) error` | Ping reports whether the database answers; it backs the readiness check. | `backend/internal/store/store.go:62` | app.Run |
+| `Store.WithTx` | `(ctx context.Context, fn func(q *Queries) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:72` | exported API / interface |
+| `Migrate` | `(ctx context.Context, url string, log *log/slog.Logger) error` | Migrate applies every pending migration to the database at url. | `backend/internal/store/store.go:82` | migrate.run, testutil.startPostgres |
+| `Store.checkSchema` | `(ctx context.Context) error` | checkSchema compares the database's migration version with the latest embedded one. | `backend/internal/store/store.go:98` | store.Open |
+| `withProvider` | `(ctx context.Context, url string, fn func(*github.com/pressly/goose/v3.Provider) error) error` | withProvider opens a dedicated connection pool for goose, runs fn and closes it. | `backend/internal/store/store.go:116` | store.Migrate |
+| `newProvider` | `(db *database/sql.DB, opts ...github.com/pressly/goose/v3.ProviderOption) (*github.com/pressly/goose/v3.Provider, error)` | newProvider builds a goose provider over the embedded migrations. | `backend/internal/store/store.go:137` | store.Store.checkSchema, store.withProvider |
+| `latestVersion` | `(p *github.com/pressly/goose/v3.Provider) int64` | latestVersion is the highest embedded migration version. | `backend/internal/store/store.go:150` | store.Store.checkSchema |
 
 ### `github.com/august-dev/august/backend/internal/telemetry`
 | Name | Signature | Description | Defined in | Used by |
@@ -96,17 +165,29 @@
 ### `github.com/august-dev/august/backend/internal/testutil`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
+| `NewFakeGitHub` | `(t testing.TB, user GitHubUser) *FakeGitHub` | NewFakeGitHub starts a fake GitHub that signs in user; it stops with the test. | `backend/internal/testutil/github.go:45` | exported API / interface |
+| `FakeGitHub.Authorize` | `(t testing.TB, authURL string) net/url.Values` | Authorize plays the user approving the consent page opened at authURL and returns the callback query GitHub would redirect the browser with. | `backend/internal/testutil/github.go:62` | exported API / interface |
+| `FakeGitHub.token` | `(w net/http.ResponseWriter, r *net/http.Request)` | token exchanges a code for an access token after checking the PKCE verifier. | `backend/internal/testutil/github.go:80` | testutil.NewFakeGitHub |
+| `FakeGitHub.api` | `(body func() any) net/http.HandlerFunc` | api wraps a JSON API endpoint that needs an issued access token. | `backend/internal/testutil/github.go:101` | testutil.NewFakeGitHub |
 | `ServeAndCheck` | `(t testing.TB, h net/http.Handler, method string, path string, wantCode int, wantBody string)` | ServeAndCheck sends method path to h and fails the test unless the response has wantCode and, when wantBody is not empty, exactly wantBody. | `backend/internal/testutil/http.go:11` | exported API / interface |
 | `LogBuffer.Write` | `(p []byte) (int, error)` | Write appends p; it is safe to call from several goroutines. | `backend/internal/testutil/log.go:22` | exported API / interface |
 | `LogBuffer.String` | `() string` | String returns everything written so far. | `backend/internal/testutil/log.go:29` | testutil.LogBuffer.Find, testutil.LogBuffer.Lines |
 | `LogBuffer.Lines` | `(t testing.TB) []map[string]any` | Lines decodes every JSON log line written so far, failing the test on bad JSON. | `backend/internal/testutil/log.go:36` | testutil.LogBuffer.Find |
 | `LogBuffer.Find` | `(t testing.TB, msg string) map[string]any` | Find returns the first log line whose msg is msg, failing the test if none is found. | `backend/internal/testutil/log.go:50` | exported API / interface |
 | `NewLogger` | `() (*log/slog.Logger, *LogBuffer)` | NewLogger returns a production-shaped logger (telemetry.NewLogger, debug level, service "test") writing to a fresh LogBuffer. | `backend/internal/testutil/log.go:63` | exported API / interface |
-| `NewDatabase` | `(t testing.TB) string` | NewDatabase returns the URL of a fresh, fully migrated database that is dropped when the test ends. | `backend/internal/testutil/postgres.go:40` | exported API / interface |
-| `exec` | `(t testing.TB, sql string)` | exec runs one statement on the server's maintenance database. | `backend/internal/testutil/postgres.go:54` | testutil.NewDatabase |
-| `startPostgres` | `(ctx context.Context) (net/url.URL, error)` | startPostgres starts the container and migrates the template database. | `backend/internal/testutil/postgres.go:68` | testutil.NewDatabase |
-| `withDatabase` | `(name string) string` | withDatabase returns the shared server's URL pointing at database name. | `backend/internal/testutil/postgres.go:92` | testutil.NewDatabase, testutil.exec |
-| `composeImage` | `(service string) (string, error)` | composeImage reads the image of service from deploy/compose/docker-compose.yml, so tests and local dev run the same pinned version (rule R2). | `backend/internal/testutil/postgres.go:100` | testutil.startPostgres |
+| `Mailbox.Send` | `(_ context.Context, m github.com/august-dev/august/backend/internal/mail.Message) error` | Send records m. | `backend/internal/testutil/mailbox.go:19` | exported API / interface |
+| `Mailbox.Messages` | `() []github.com/august-dev/august/backend/internal/mail.Message` | Messages returns a copy of everything sent so far. | `backend/internal/testutil/mailbox.go:27` | testutil.Mailbox.MagicLinkToken |
+| `Mailbox.MagicLinkToken` | `(t testing.TB, addr string) string` | MagicLinkToken returns the token from the last sign-in email sent to addr. | `backend/internal/testutil/mailbox.go:37` | exported API / interface |
+| `NewMailpit` | `(t testing.TB) *Mailpit` | NewMailpit starts Mailpit for one test; it is removed when the test ends. | `backend/internal/testutil/mailpit.go:23` | exported API / interface |
+| `Mailpit.Latest` | `(t testing.TB) MailpitMessage` | Latest returns the most recently received message, with its text and headers. | `backend/internal/testutil/mailpit.go:58` | exported API / interface |
+| `Mailpit.get` | `(t testing.TB, path string, out any)` | _(no doc comment)_ | `backend/internal/testutil/mailpit.go:66` | testutil.Mailpit.Latest |
+| `NewDatabase` | `(t testing.TB) string` | NewDatabase returns the URL of a fresh, fully migrated database that is dropped when the test ends. | `backend/internal/testutil/postgres.go:40` | testutil.NewStore |
+| `NewStore` | `(t testing.TB) *github.com/august-dev/august/backend/internal/store.Store` | NewStore opens a store on a fresh database (NewDatabase), closed when the test ends. | `backend/internal/testutil/postgres.go:54` | exported API / interface |
+| `OpenStore` | `(t testing.TB, url string) *github.com/august-dev/august/backend/internal/store.Store` | OpenStore opens a store on the database at url, closed when the test ends. | `backend/internal/testutil/postgres.go:60` | testutil.NewStore |
+| `ExecSQL` | `(t testing.TB, url string, sql string)` | ExecSQL runs one raw statement on the database at url. | `backend/internal/testutil/postgres.go:72` | testutil.NewDatabase |
+| `startPostgres` | `(ctx context.Context) (net/url.URL, error)` | startPostgres starts the container and migrates the template database. | `backend/internal/testutil/postgres.go:86` | testutil.NewDatabase |
+| `withDatabase` | `(name string) string` | withDatabase returns the shared server's URL pointing at database name. | `backend/internal/testutil/postgres.go:110` | testutil.NewDatabase |
+| `composeImage` | `(service string) (string, error)` | composeImage reads the image of service from deploy/compose/docker-compose.yml, so tests and local dev run the same pinned version (rule R2). | `backend/internal/testutil/postgres.go:118` | testutil.NewMailpit, testutil.startPostgres |
 | `NewTelemetry` | `(t testing.TB) *github.com/august-dev/august/backend/internal/telemetry.Telemetry` | NewTelemetry returns providers with no exporter (spans are created, not sent), shut down when the test ends. | `backend/internal/testutil/telemetry.go:11` | exported API / interface |
 
 ### `github.com/august-dev/august/runner/cmd/august`

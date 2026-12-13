@@ -21,16 +21,6 @@ type fixture struct {
 	repo store.Repo
 }
 
-func openStore(t *testing.T) *store.Store {
-	t.Helper()
-	s, err := store.Open(t.Context(), testutil.NewDatabase(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(s.Close)
-	return s
-}
-
 func newFixture(t *testing.T, s *store.Store, slug string, githubID int64) fixture {
 	t.Helper()
 	ctx := t.Context()
@@ -93,15 +83,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 func TestOpenRejectsSchemaBehind(t *testing.T) {
 	t.Parallel()
 	url := testutil.NewDatabase(t)
-	conn, err := pgx.Connect(t.Context(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Pretend no migration ran yet.
-	if _, err := conn.Exec(t.Context(), "DELETE FROM goose_db_version WHERE version_id > 0"); err != nil {
-		t.Fatal(err)
-	}
-	_ = conn.Close(t.Context())
+	testutil.ExecSQL(t, url, "DELETE FROM goose_db_version WHERE version_id > 0") // as if never migrated
 
 	if _, err := store.Open(t.Context(), url); !errors.Is(err, store.ErrSchemaBehind) {
 		t.Fatalf("Open() = %v, want ErrSchemaBehind", err)
@@ -110,7 +92,7 @@ func TestOpenRejectsSchemaBehind(t *testing.T) {
 
 func TestTenantIsolation(t *testing.T) {
 	t.Parallel()
-	s := openStore(t)
+	s := testutil.NewStore(t)
 	a := newFixture(t, s, "acme", 1)
 	b := newFixture(t, s, "globex", 2)
 	run := newRun(t, s, a)
@@ -129,7 +111,7 @@ func TestTenantIsolation(t *testing.T) {
 
 func TestRunConstraints(t *testing.T) {
 	t.Parallel()
-	s := openStore(t)
+	s := testutil.NewStore(t)
 	f := newFixture(t, s, "acme", 1)
 	pr := int32(7)
 	tests := []struct {
@@ -152,7 +134,7 @@ func TestRunConstraints(t *testing.T) {
 
 func TestTransitionRunStatus(t *testing.T) {
 	t.Parallel()
-	s := openStore(t)
+	s := testutil.NewStore(t)
 	f := newFixture(t, s, "acme", 1)
 	run := newRun(t, s, f)
 	if run.Status != store.RunStatusQueued || run.StartedAt != nil || !run.CostUsd.IsZero() {
@@ -179,7 +161,7 @@ func TestTransitionRunStatus(t *testing.T) {
 
 func TestListRunsByRepoPages(t *testing.T) {
 	t.Parallel()
-	s := openStore(t)
+	s := testutil.NewStore(t)
 	f := newFixture(t, s, "acme", 1)
 	var ids []uuid.UUID
 	for range 3 {
@@ -210,7 +192,7 @@ func TestListRunsByRepoPages(t *testing.T) {
 
 func TestWithTx(t *testing.T) {
 	t.Parallel()
-	s := openStore(t)
+	s := testutil.NewStore(t)
 	errBoom := errors.New("boom")
 
 	err := s.WithTx(t.Context(), func(q *store.Queries) error {
@@ -240,7 +222,7 @@ func TestWithTx(t *testing.T) {
 
 func TestMemberships(t *testing.T) {
 	t.Parallel()
-	s := openStore(t)
+	s := testutil.NewStore(t)
 	ctx := t.Context()
 	a := newFixture(t, s, "acme", 1)
 	b := newFixture(t, s, "globex", 2)
@@ -274,7 +256,7 @@ func TestMemberships(t *testing.T) {
 
 func TestFindings(t *testing.T) {
 	t.Parallel()
-	s := openStore(t)
+	s := testutil.NewStore(t)
 	ctx := t.Context()
 	f := newFixture(t, s, "acme", 1)
 	other := newFixture(t, s, "globex", 2)

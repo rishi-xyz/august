@@ -40,6 +40,7 @@ func TestEnumsMatchOpenAPI(t *testing.T) {
 		{"FindingKind", values(store.AllFindingKindValues())},
 		{"Severity", values(store.AllSeverityValues())},
 		{"FindingStatus", values(store.AllFindingStatusValues())},
+		{"MemberRole", values(store.AllMemberRoleValues())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.schema, func(t *testing.T) {

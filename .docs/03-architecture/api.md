@@ -10,10 +10,21 @@
 | Self-hosted runner | **Org API token** (`aug_…`, stored hashed) | Create runs and upload results for that org's repos |
 | GitHub | HMAC-SHA256 webhook signature | `/webhooks/github` only |
 
+## Auth endpoints
+| Method & path | Purpose |
+|---|---|
+| `POST /v1/auth/magic-link` | Email a sign-in link (always 202; 429 past 5 per 15 min per address) |
+| `POST /v1/auth/magic-link/verify` | Exchange the link's token for the session cookie |
+| `GET /v1/auth/github/start` · `GET /v1/auth/github/callback` | GitHub OAuth (PKCE); the callback always redirects to the dashboard |
+| `POST /v1/auth/logout` | End the session |
+| `GET /v1/me/sessions` · `DELETE /v1/me/sessions/{id}` | List and revoke own sessions |
+
+The dashboard reaches the API through its `/api` rewrite, so the GitHub callback URL is `<AUGUST_PUBLIC_URL>/api/v1/auth/github/callback`. Register that URL on the GitHub OAuth app.
+
 ## Resources (dashboard)
 | Method & path | Purpose | Min role |
 |---|---|---|
-| `GET /v1/me` | Current user + orgs | any |
+| `GET /v1/me` | Current user + orgs + CSRF token | any |
 | `POST /v1/orgs` · `GET/PATCH /v1/orgs/{org}` | Create / read / update an org | owner for PATCH |
 | `GET/POST /v1/orgs/{org}/members` · `PATCH/DELETE …/members/{user}` | Members and roles | admin |
 | `POST /v1/orgs/{org}/invites` · `POST /v1/invites/{token}/accept` | Invites | admin |
