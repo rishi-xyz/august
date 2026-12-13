@@ -50,6 +50,12 @@ func NewSandbox(t *testing.T, p sandbox.Provider, spec sandbox.Spec) sandbox.San
 	t.Helper()
 	spec.RunID = "t-" + strings.ToLower(rand.Text())[:16]
 	s, err := p.Create(t.Context(), spec)
+	// Test packages run in parallel and can fill the host, as a busy runner
+	// would: wait, as the runner requeues.
+	for wait := time.Second; errors.Is(err, sandbox.ErrCapacity) && wait < time.Minute; wait *= 2 {
+		time.Sleep(wait)
+		s, err = p.Create(t.Context(), spec)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

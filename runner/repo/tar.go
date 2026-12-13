@@ -6,22 +6,28 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
+	"slices"
 )
 
 // Tar streams the checkout in root as a tar archive under prefix, for
 // copying into a sandbox: every file except .git, symlinks kept as links,
-// all owned by uid:gid. Reading through root keeps symlinks from leading
-// outside the checkout.
-func Tar(root *os.Root, prefix string, uid, gid int) io.ReadCloser {
+// all owned by uid:gid, plus the extra files (name → content), which
+// replace checkout files of the same name. Reading through root keeps
+// symlinks from leading outside the checkout.
+func Tar(root *os.Root, prefix string, uid, gid int, extra map[string]string) io.ReadCloser {
 	pr, pw := io.Pipe()
-	go func() { pw.CloseWithError(writeTar(root, pw, prefix, uid, gid)) }()
+	go func() { pw.CloseWithError(writeTar(root, pw, prefix, uid, gid, extra)) }()
 	return pr
 }
 
-func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int) error {
+func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int, extra map[string]string) error {
 	tw := tar.NewWriter(w)
+	if err := writeExtra(tw, prefix, uid, gid, extra); err != nil {
+		return err
+	}
 	fsys := root.FS()
 	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -29,6 +35,9 @@ func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int) error {
 		}
 		if name == ".git" && d.IsDir() {
 			return fs.SkipDir
+		}
+		if _, ok := extra[name]; ok {
+			return nil
 		}
 		info, err := d.Info()
 		if err != nil {
@@ -63,6 +72,19 @@ func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int) error {
 		return fmt.Errorf("tar checkout: %w", err)
 	}
 	return tw.Close()
+}
+
+func writeExtra(tw *tar.Writer, prefix string, uid, gid int, extra map[string]string) error {
+	for _, name := range slices.Sorted(maps.Keys(extra)) {
+		h := &tar.Header{Name: path.Join(prefix, name), Typeflag: tar.TypeReg, Mode: 0o644, Uid: uid, Gid: gid, Size: int64(len(extra[name]))}
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(tw, extra[name]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func copyFile(fsys fs.FS, name string, w io.Writer) error {

@@ -24,20 +24,15 @@ const (
 // overhead, not the customer's.
 var egressLimits = sandbox.Limits{CPUs: 0.5, MemoryBytes: 128 << 20, PIDs: 64}
 
-// startProxy starts an egress proxy allowing hosts, on a second network that
-// has a route out, joined to the sandbox network under name. Only proxies
-// are on that network, and they dial only allowlisted, public destinations.
+// startProxy starts an egress proxy allowing hosts, on the sandbox's second
+// network, which has a route out, joined to the sandbox network under name.
+// Only proxies are on that network, and they dial only allowlisted, public
+// destinations.
 func (s *box) startProxy(ctx context.Context, name string, hosts []string) (string, error) {
 	if s.p.egressImage == "" {
 		return "", fmt.Errorf("%w: egress needs Options.EgressImage", sandbox.ErrUnavailable)
 	}
 	out := s.network + "-out"
-	if !s.outNetwork {
-		if _, err := s.p.api.NetworkCreate(ctx, out, client.NetworkCreateOptions{Driver: "bridge", Labels: s.labels}); err != nil {
-			return "", fmt.Errorf("sandbox %s: create egress network: %w", s.spec.RunID, err)
-		}
-		s.outNetwork = true
-	}
 	c := sandbox.ContainerSpec{
 		Name: name, Role: sandbox.RoleService, Image: s.p.egressImage, User: "65532:65532",
 		Cmd: []string{"egress", "-listen", ":" + egressPort, "-allow", strings.Join(hosts, ",")},

@@ -26,6 +26,10 @@ var (
 	// ErrUnavailable means the provider cannot run sandboxes here (for
 	// example, no Docker daemon).
 	ErrUnavailable = errors.New("sandbox: provider unavailable")
+	// ErrCapacity means the host has no room for another sandbox right
+	// now (for example, Docker ran out of network address pools). Nothing
+	// ran; retry later.
+	ErrCapacity = errors.New("sandbox: host at capacity")
 )
 
 // Provider creates isolated environments, one per run.

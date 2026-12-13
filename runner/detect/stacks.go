@@ -34,13 +34,7 @@ func (d *detector) node() {
 		d.stack("node", 0, "", "package.json (unreadable, so nothing more was detected)")
 		return
 	}
-	pm, lock := "npm", "no lockfile"
-	for _, m := range packageManagers {
-		if d.exists(m.lockfile) {
-			pm, lock = m.pm, m.lockfile
-			break
-		}
-	}
+	pm, lock := d.packageManager()
 	port, framework := 0, ""
 	for _, f := range nodeFrameworks {
 		if pkg.has(f.dep) {
@@ -61,6 +55,17 @@ func (d *detector) node() {
 	}
 	d.stack("node", port, start, evidence)
 	d.nodeServices(pkg, pm)
+}
+
+// packageManager is the Node package manager the lockfile names, and the
+// lockfile; npm without one.
+func (d *detector) packageManager() (pm, lockfile string) {
+	for _, m := range packageManagers {
+		if d.exists(m.lockfile) {
+			return m.pm, m.lockfile
+		}
+	}
+	return "npm", "no lockfile"
 }
 
 var prismaProviderRe = regexp.MustCompile(`provider\s*=\s*"(postgresql|mysql)"`)

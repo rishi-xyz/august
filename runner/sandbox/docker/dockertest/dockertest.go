@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/moby/moby/client"
@@ -35,7 +36,19 @@ func RunnerImage(t *testing.T) string {
 	return runner.ref
 }
 
+// buildRunnerImage builds the image under a lock shared by every test
+// process: test packages run in parallel, and two builds of one tag at once
+// can fail.
 func buildRunnerImage(ctx context.Context, dir string) (string, error) {
+	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "august-runner-image.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = lock.Close() }()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil { //nolint:gosec // a file descriptor fits an int
+		return "", err
+	}
+	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }() //nolint:gosec // as above
 	_, self, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(self), "..", "..", "..")                                          // the runner module
 	build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(dir, "august"), "./cmd/august") //nolint:gosec // a test helper: fixed command, paths from this file

@@ -1,7 +1,9 @@
 package detect
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -136,5 +138,47 @@ func TestDetectedConfigValidates(t *testing.T) {
 	c, _ := Resolve(Detect(files(map[string]string{"manage.py": "", "requirements.txt": "django\nredis\n"})), nil)
 	if ps := c.Validate(); len(ps) > 0 {
 		t.Errorf("detected config is invalid: %v", ps)
+	}
+}
+
+func TestPresetDockerfile(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		files map[string]string
+		want  []string
+	}{
+		{
+			map[string]string{"package.json": `{"scripts":{"build":"next build","start":"next start"},"dependencies":{"next":"15"}}`, "pnpm-lock.yaml": ""},
+			[]string{"FROM node:24-slim", "RUN corepack enable && pnpm install --frozen-lockfile", "RUN pnpm run build", "ENV PORT=3000", `CMD ["sh","-c","pnpm run start"]`},
+		},
+		{
+			map[string]string{"package.json": `{"scripts":{"start":"node server.js"}}`, "package-lock.json": "{}"},
+			[]string{"FROM node:24-slim", "RUN npm ci\n", `CMD ["sh","-c","npm run start"]`},
+		},
+		{
+			map[string]string{"package.json": `{"scripts":{"start":"bun run index.ts"}}`, "bun.lock": ""},
+			[]string{"FROM oven/bun:1.3-slim", "RUN bun install --frozen-lockfile"},
+		},
+		{
+			map[string]string{"manage.py": "", "requirements.txt": "django\n"},
+			[]string{"FROM python:3.13-slim", "RUN pip install --no-cache-dir -r requirements.txt", "EXPOSE 8000"},
+		},
+	}
+	for _, tt := range tests {
+		fsys := files(tt.files)
+		c, _ := Resolve(Detect(fsys), nil)
+		got, err := Dockerfile(fsys, c)
+		if err != nil {
+			t.Fatalf("%v: %v", tt.files, err)
+		}
+		for _, w := range tt.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("Dockerfile lacks %q:\n%s", w, got)
+			}
+		}
+	}
+	noStart, _ := Resolve(Detect(files(map[string]string{"package.json": `{}`})), nil)
+	if _, err := Dockerfile(files(map[string]string{"package.json": `{}`}), noStart); !errors.Is(err, ErrNoStart) {
+		t.Errorf("no start command: %v", err)
 	}
 }

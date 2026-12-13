@@ -44,7 +44,6 @@ type box struct {
 	bmu        sync.Mutex
 	builders   int
 	buildProxy string // container ID while builders run
-	outNetwork bool   // whether the routed network for proxies exists
 }
 
 // member is a container of the sandbox.

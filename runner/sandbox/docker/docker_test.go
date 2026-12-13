@@ -232,3 +232,11 @@ func imageID(t *testing.T, p *Provider, ref string) string {
 	}
 	return img.ID
 }
+
+func TestPoolsExhaustedIsCapacity(t *testing.T) {
+	t.Parallel()
+	err := errors.New("Error response from daemon: all predefined address pools have been fully subnetted")
+	if !poolsExhausted(err) || poolsExhausted(errors.New("network with name x already exists")) {
+		t.Error("poolsExhausted misreads Docker's errors")
+	}
+}

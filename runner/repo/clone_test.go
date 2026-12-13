@@ -115,21 +115,11 @@ func TestTar(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	rc := Tar(root, "ctx", 1000, 1000)
-	defer func() { _ = rc.Close() }()
-	tr := tar.NewReader(rc)
-	got := map[string]*tar.Header{}
-	for {
-		h, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		got[h.Name] = h
+	got := headers(t, Tar(root, "ctx", 1000, 1000, map[string]string{"app.txt": "replaced", ".august.Dockerfile": "FROM x"}))
+	if h := got["ctx/.august.Dockerfile"]; h == nil || h.Uid != 1000 {
+		t.Errorf("extra file = %+v", h)
 	}
-	if h := got["ctx/app.txt"]; h == nil || h.Uid != 1000 || h.Size != int64(len("first")) {
+	if h := got["ctx/app.txt"]; h == nil || h.Uid != 1000 || h.Size != int64(len("replaced")) {
 		t.Errorf("app.txt = %+v", h)
 	}
 	if h := got["ctx/link"]; h == nil || h.Typeflag != tar.TypeSymlink || h.Linkname != "/etc/passwd" {
@@ -139,5 +129,23 @@ func TestTar(t *testing.T) {
 		if strings.HasPrefix(name, "ctx/.git") {
 			t.Errorf("%s is in the archive", name)
 		}
+	}
+}
+
+// headers reads a tar stream into its headers by name, and closes it.
+func headers(t *testing.T, rc io.ReadCloser) map[string]*tar.Header {
+	t.Helper()
+	defer func() { _ = rc.Close() }()
+	tr := tar.NewReader(rc)
+	got := map[string]*tar.Header{}
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return got
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[h.Name] = h
 	}
 }

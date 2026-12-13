@@ -25,7 +25,7 @@ Built in 3.1. Callers use only these two interfaces ([`sandbox.go`](../../runner
 ## Docker provider (`runner/sandbox/docker`)
 Built in 3.2. Every resource carries the labels `dev.august.sandbox=<run id>` and `dev.august.expires=<unix time>`; `Destroy` and `Sweep` select by them, so a crashed runner's leftovers are found.
 - **Runtime:** gVisor (`runsc`) when the daemon has it, else `runc` with a logged warning. A spec that requires `runsc` fails with `ErrUnavailable` where it is missing.
-- **Network:** one `internal` bridge network per run (`august-run-<id>`); containers find each other by name.
+- **Network:** one `internal` bridge network per run (`august-run-<id>`); containers find each other by name. With an `EgressImage`, `Create` also makes the routed network for the proxies, so a run never fails for capacity halfway through. When Docker is out of address pools, `Create` fails with `ErrCapacity`: nothing ran, so the runner requeues the job.
 - **Egress** (`runner/egress`, `august egress`): with an allowlist, the provider starts the proxy from `Options.EgressImage` ([`deploy/images/runner`](../../deploy/images/runner/Dockerfile)). It is the only container that is also on a network with a route out (`august-run-<id>-out`); it runs read-only as a non-root user, with limits of its own outside the run's budget.
   - Every other container gets `HTTP(S)_PROXY=http://egress:3128`, and `NO_PROXY` set to the containers already started, so **start dependencies first**.
   - The proxy handles CONNECT and plain HTTP, on ports 80 and 443 only, to allowlisted host names only. It resolves names itself and dials only public addresses, so an allowed name that resolves to the metadata service, the host or a private network is refused too.
@@ -35,6 +35,13 @@ Built in 3.2. Every resource carries the labels `dev.august.sandbox=<run id>` an
 - **`LoadImage`** treats the tarball as hostile: it rewrites every name inside it (`manifest.json` RepoTags, `index.json` name annotations, the legacy `repositories` file) to `august-run-<id>:<n>` before the daemon sees it, so a compromised build cannot retag images other sandboxes use. The tarball is capped at the disk limit. `Destroy` and `Sweep` remove **tags**, never image IDs, since a build can produce an image identical to a shared one.
 - **Not yet enforced:** the disk limit (Docker's size option needs overlay2 on xfs with project quotas), and killing an exec past its timeout (Docker has no API for it; the process ends with the sandbox).
 - **Tests:** `TestEgress` builds the runner image and checks that example.com is reachable through the proxy, while example.org, 1.1.1.1 and the metadata address are not, and nothing is reachable without the proxy. `runner/sandbox/sandboxtest` is the conformance suite every provider must pass: exec, timeouts, name-based networking, **no egress** (1.1.1.1, the metadata address, example.com), copy in/out, logs, budget, destroy, sweep, and refusing another sandbox's container.
+
+## Host setup
+A runner host needs two networks per concurrent run. Docker's default address pools allow about 30 networks in all, so a runner host sets larger pools in `/etc/docker/daemon.json`:
+```json
+{ "default-address-pools": [{ "base": "10.200.0.0/16", "size": 28 }] }
+```
+That is 4096 networks of 16 addresses each, more than any run needs. Pick a base that does not overlap the host's own networks. Install gVisor (`runsc`) as a Docker runtime too; without it the provider falls back to `runc` with a warning.
 
 ## Layout of one run
 ```
@@ -60,7 +67,7 @@ network: august-run-<id>   (internal, no default route)
    - **The repository's own Dockerfile** (port from `EXPOSE`) **or compose file** (the built service that publishes a port) wins over a preset, and the image's command replaces the preset's start command.
    - `Resolve` lays the file over the detected values: a value the file sets wins, a section it sets replaces the detected one, then defaults fill the rest (health `/` within 2 min, run timeout 30 min). Every detected or default value carries its evidence for the dashboard.
    - The checkout is read through `os.Root`, so a symlink in the repository cannot point detection outside it. **devcontainer.json** is not read yet.
-3. **Build:** the repo's Dockerfile or compose, else a stack preset image (Node, Python, Ruby, Go), with a dependency cache volume keyed by lockfile hash. Builds run in a rootless BuildKit **builder** container inside the sandbox, never on the host daemon ([ADR-0009](../decisions/0009-rootless-buildkit-builds.md)). Built for Dockerfiles in `runner/build`: the checkout goes in as a tarball (`repo.Tar`: no `.git`, links kept as links, owned by BuildKit's user), `buildctl` builds it with the build proxy passed to `RUN` steps, and the image comes out through `LoadImage`. The build has 15 minutes; a failure becomes a `build` Blocker with BuildKit's error and the last 200 log lines. Compose builds and presets come next.
+3. **Build:** the repo's Dockerfile or compose, else a stack preset image (Node, Python, Ruby, Go), with a dependency cache volume keyed by lockfile hash. Builds run in a rootless BuildKit **builder** container inside the sandbox, never on the host daemon ([ADR-0009](../decisions/0009-rootless-buildkit-builds.md)). Built for Dockerfiles in `runner/build`: the checkout goes in as a tarball (`repo.Tar`: no `.git`, links kept as links, owned by BuildKit's user), `buildctl` builds it with the build proxy passed to `RUN` steps, and the image comes out through `LoadImage`. The build has 15 minutes; a failure becomes a `build` Blocker with BuildKit's error and the last 200 log lines. **Presets build the same way:** `build.Prepare` adds a generated `.august.Dockerfile` to the context (`detect.Dockerfile`: pinned base image per preset, install from the lockfile's package manager, the `build` script if any, `PORT` and the start command), so there is one build path to secure. Compose builds come next.
 4. **Services:** start DB and stubs; wait until healthy.
 5. **Setup:** migrate, seed, then create test users (`users:` in config).
 6. **Start the app** and wait for the health check (HTTP 2xx on `health.path`, timeout `health.timeout`).

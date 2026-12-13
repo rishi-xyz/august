@@ -492,6 +492,7 @@
 | `load` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) (string, error)` | load copies the image tarball out of the builder and into the provider. | `runner/build/build.go:165` | build.Dockerfile |
 | `capped.Write` | `(p []byte) (int, error)` | _(no doc comment)_ | `runner/build/build.go:190` | exported API / interface |
 | `capped.String` | `() string` | _(no doc comment)_ | `runner/build/build.go:198` | build.run |
+| `Prepare` | `(root *os.Root, c github.com/august-dev/august/runner/config.Config) (Request, error)` | Prepare makes the build request for the checkout in root: its own Dockerfile, or one generated for its preset, so both build the same way. | `runner/build/prepare.go:15` | exported API / interface |
 
 ### `github.com/august-dev/august/runner/cmd/august`
 | Name | Signature | Description | Defined in | Used by |
@@ -534,8 +535,8 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `detector.set` | `(field string, value string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:56` | detect.detector.compose, detect.detector.containers, detect.detector.service, detect.detector.setup, +1 more |
-| `detector.exists` | `(name string) bool` | _(no doc comment)_ | `runner/detect/detect.go:60` | detect.Detect, detect.detector.node, detect.detector.python |
-| `detector.read` | `(name string) []byte` | read returns a file's content, or nil if it is missing or too large. | `runner/detect/detect.go:66` | detect.detector.containers, detect.detector.golang, detect.detector.node, detect.detector.nodeServices, +2 more |
+| `detector.exists` | `(name string) bool` | _(no doc comment)_ | `runner/detect/detect.go:60` | detect.Detect, detect.detector.packageManager, detect.detector.python, detect.detector.pythonSteps |
+| `detector.read` | `(name string) []byte` | read returns a file's content, or nil if it is missing or too large. | `runner/detect/detect.go:66` | detect.detector.containers, detect.detector.golang, detect.detector.node, detect.detector.nodeServices, +3 more |
 | `Detect` | `(fsys io/fs.FS) Result` | Detect inspects the repository in fsys. | `runner/detect/detect.go:79` | exported API / interface |
 | `detector.stack` | `(preset string, port int, start string, evidence string)` | stack records a preset with its port, start command and evidence. | `runner/detect/detect.go:97` | detect.detector.golang, detect.detector.node, detect.detector.python, detect.detector.ruby |
 | `detector.service` | `(name string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:111` | detect.detector.depServices, detect.detector.nodeServices |
@@ -545,17 +546,21 @@
 | `exposed` | `(dockerfile []byte) int` | exposed is the first port a Dockerfile exposes. | `runner/detect/detect.go:189` | detect.detector.containers |
 | `containerPort` | `(mapping string) int` | containerPort reads the container side of a compose port mapping such as "8080:3000" or "127.0.0.1:8080:3000/tcp". | `runner/detect/detect.go:202` | detect.detector.compose |
 | `packageJSON.has` | `(dep string) bool` | _(no doc comment)_ | `runner/detect/detect.go:219` | detect.detector.node, detect.detector.nodeServices |
-| `parseJSON` | `(b []byte, v any) bool` | _(no doc comment)_ | `runner/detect/detect.go:225` | detect.detector.node |
+| `parseJSON` | `(b []byte, v any) bool` | _(no doc comment)_ | `runner/detect/detect.go:225` | detect.detector.node, detect.detector.nodeSteps |
+| `Dockerfile` | `(fsys io/fs.FS, c github.com/august-dev/august/runner/config.Config) (string, error)` | Dockerfile writes the Dockerfile that builds a preset app, so presets build in the sandbox exactly like repositories with their own Dockerfile: the repository copied in, dependencies installed, the app built, and c.App.Start as the command. | `runner/detect/dockerfile.go:30` | build.Prepare |
+| `detector.nodeSteps` | `() (string, []string)` | nodeSteps installs with the lockfile's package manager and runs the build script; bun needs its own image. | `runner/detect/dockerfile.go:65` | detect.Dockerfile |
+| `detector.pythonSteps` | `() []string` | _(no doc comment)_ | `runner/detect/dockerfile.go:91` | detect.Dockerfile |
 | `Resolve` | `(detected Result, file *github.com/august-dev/august/runner/config.Config) (github.com/august-dev/august/runner/config.Config, []Reason)` | Resolve merges what was detected with the repository's august.yml (file, nil when there is none) and the defaults, and returns the config the run uses with the reasons for each detected or default value. | `runner/detect/resolve.go:13` | exported API / interface |
 | `overlay` | `(c github.com/august-dev/august/runner/config.Config, f github.com/august-dev/august/runner/config.Config) github.com/august-dev/august/runner/config.Config` | overlay applies the file's values over the detected ones. | `runner/detect/resolve.go:55` | detect.Resolve |
 | `keep` | `(reasons []Reason, f github.com/august-dev/august/runner/config.Config) []Reason` | keep drops the reasons for values the file overrode. | `runner/detect/resolve.go:94` | detect.Resolve |
 | `detector.node` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:31` | detect.Detect |
-| `detector.nodeServices` | `(pkg packageJSON, pm string)` | _(no doc comment)_ | `runner/detect/stacks.go:68` | detect.detector.node |
-| `dbService` | `(provider string) string` | _(no doc comment)_ | `runner/detect/stacks.go:99` | detect.detector.nodeServices |
-| `detector.python` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:106` | detect.Detect |
-| `detector.ruby` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:124` | detect.Detect |
-| `detector.golang` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:135` | detect.Detect |
-| `detector.depServices` | `(deps string, where string, markers map[string]string)` | depServices adds a service for each marker found in deps. | `runner/detect/stacks.go:142` | detect.detector.golang, detect.detector.python, detect.detector.ruby |
+| `detector.packageManager` | `() (pm string, lockfile string)` | packageManager is the Node package manager the lockfile names, and the lockfile; npm without one. | `runner/detect/stacks.go:62` | detect.detector.node, detect.detector.nodeSteps |
+| `detector.nodeServices` | `(pkg packageJSON, pm string)` | _(no doc comment)_ | `runner/detect/stacks.go:73` | detect.detector.node |
+| `dbService` | `(provider string) string` | _(no doc comment)_ | `runner/detect/stacks.go:104` | detect.detector.nodeServices |
+| `detector.python` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:111` | detect.Detect |
+| `detector.ruby` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:129` | detect.Detect |
+| `detector.golang` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:140` | detect.Detect |
+| `detector.depServices` | `(deps string, where string, markers map[string]string)` | depServices adds a service for each marker found in deps. | `runner/detect/stacks.go:147` | detect.detector.golang, detect.detector.python, detect.detector.ruby |
 
 ### `github.com/august-dev/august/runner/egress`
 | Name | Signature | Description | Defined in | Used by |
@@ -578,9 +583,10 @@
 | `Clone` | `(ctx context.Context, src Source, dir string) error` | Clone checks out src.SHA into dir, which must not exist or be empty. | `runner/repo/clone.go:44` | exported API / interface |
 | `git` | `(ctx context.Context, src Source, step string, args []string) error` | git runs one git command with the hardened environment. | `runner/repo/clone.go:72` | repo.Clone |
 | `env` | `(src Source) []string` | env is a minimal environment: no user or system git config, no prompts, no hooks, no LFS, and only the allowed transport. | `runner/repo/clone.go:94` | repo.git |
-| `Tar` | `(root *os.Root, prefix string, uid int, gid int) io.ReadCloser` | Tar streams the checkout in root as a tar archive under prefix, for copying into a sandbox: every file except .git, symlinks kept as links, all owned by uid:gid. | `runner/repo/tar.go:17` | exported API / interface |
-| `writeTar` | `(root *os.Root, w io.Writer, prefix string, uid int, gid int) error` | _(no doc comment)_ | `runner/repo/tar.go:23` | repo.Tar |
-| `copyFile` | `(fsys io/fs.FS, name string, w io.Writer) error` | _(no doc comment)_ | `runner/repo/tar.go:68` | repo.writeTar |
+| `Tar` | `(root *os.Root, prefix string, uid int, gid int, extra map[string]string) io.ReadCloser` | Tar streams the checkout in root as a tar archive under prefix, for copying into a sandbox: every file except .git, symlinks kept as links, all owned by uid:gid, plus the extra files (name → content), which replace checkout files of the same name. | `runner/repo/tar.go:20` | build.Prepare |
+| `writeTar` | `(root *os.Root, w io.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:26` | repo.Tar |
+| `writeExtra` | `(tw *archive/tar.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:77` | repo.writeTar |
+| `copyFile` | `(fsys io/fs.FS, name string, w io.Writer) error` | _(no doc comment)_ | `runner/repo/tar.go:90` | repo.writeTar |
 
 ### `github.com/august-dev/august/runner/result`
 | Name | Signature | Description | Defined in | Used by |
@@ -608,36 +614,38 @@
 ### `github.com/august-dev/august/runner/sandbox/docker`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `box.ID` | `() string` | _(no doc comment)_ | `runner/sandbox/docker/box.go:58` | exported API / interface |
-| `box.Runtime` | `() github.com/august-dev/august/runner/sandbox.Runtime` | _(no doc comment)_ | `runner/sandbox/docker/box.go:59` | exported API / interface |
-| `box.use` | `(c *github.com/august-dev/august/runner/sandbox.Container) (unlock func(), err error)` | use read-locks the sandbox for one operation on c, which must be one of its containers; the caller must call the returned unlock. | `runner/sandbox/docker/box.go:63` | docker.box.CopyIn, docker.box.CopyOut, docker.box.Exec, docker.box.LoadImage, +3 more |
-| `box.has` | `(id string) bool` | _(no doc comment)_ | `runner/sandbox/docker/box.go:76` | docker.box.use |
-| `box.Start` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec) (github.com/august-dev/august/runner/sandbox.Container, error)` | Start creates and starts a container within the sandbox's budget. | `runner/sandbox/docker/box.go:84` | exported API / interface |
-| `box.startMember` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits) (string, error)` | startMember points c at its proxy, if it has one, and starts it. | `runner/sandbox/docker/box.go:110` | docker.box.Start |
-| `box.Remove` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) error` | Remove deletes one container and returns its budget. | `runner/sandbox/docker/box.go:132` | exported API / interface |
-| `box.create` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits, at placement) (string, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:159` | docker.box.startMember, docker.box.startProxy |
-| `box.start` | `(ctx context.Context, id string, name string, more []string) error` | start joins the container to more networks, then starts it. | `runner/sandbox/docker/box.go:201` | docker.box.create |
-| `Provider.ensureImage` | `(ctx context.Context, ref string) error` | ensureImage pulls ref unless the daemon has it. | `runner/sandbox/docker/box.go:214` | docker.box.create |
-| `box.Exec` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, e github.com/august-dev/august/runner/sandbox.ExecSpec) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | Exec runs a command and waits for it. | `runner/sandbox/docker/box.go:236` | exported API / interface |
-| `Provider.exitCode` | `(ctx context.Context, execID string) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | exitCode waits briefly for an exec whose output has ended to be reaped. | `runner/sandbox/docker/box.go:287` | docker.box.Exec |
-| `box.CopyIn` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, dir string, tar io.Reader) error` | CopyIn extracts the tar stream into dir. | `runner/sandbox/docker/box.go:306` | exported API / interface |
-| `box.CopyOut` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, path string) (io.ReadCloser, error)` | CopyOut returns path as a tar stream. | `runner/sandbox/docker/box.go:319` | exported API / interface |
-| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:333` | exported API / interface |
-| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:353` | exported API / interface |
-| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:371` | docker.box.Exec, docker.box.create |
-| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:380` | docker.box.Exec |
-| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:54` | exported API / interface |
-| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:78` | exported API / interface |
-| `Provider.Name` | `() string` | Name is "docker". | `runner/sandbox/docker/docker.go:81` | exported API / interface |
-| `Provider.Create` | `(ctx context.Context, spec github.com/august-dev/august/runner/sandbox.Spec) (github.com/august-dev/august/runner/sandbox.Sandbox, error)` | Create makes the sandbox's internal network and, if the spec has an egress allowlist, starts the egress proxy: the one container that is also on a network with a route out. | `runner/sandbox/docker/docker.go:86` | exported API / interface |
-| `Provider.runtime` | `(want github.com/august-dev/august/runner/sandbox.Runtime) (github.com/august-dev/august/runner/sandbox.Runtime, error)` | runtime picks the requested runtime, or the strongest the daemon has. | `runner/sandbox/docker/docker.go:118` | docker.Provider.Create |
-| `labels` | `(spec github.com/august-dev/august/runner/sandbox.Spec, now time.Time) map[string]string` | labels are the spec's labels plus the provider's own. | `runner/sandbox/docker/docker.go:133` | docker.Provider.Create |
-| `Provider.Sweep` | `(ctx context.Context) (int, error)` | Sweep destroys every sandbox whose TTL has passed. | `runner/sandbox/docker/docker.go:144` | exported API / interface |
-| `Provider.destroy` | `(ctx context.Context, runID string) error` | destroy removes every container and the network labeled with runID. | `runner/sandbox/docker/docker.go:166` | docker.Provider.Create, docker.Provider.Sweep, docker.box.Destroy |
-| `box.startProxy` | `(ctx context.Context, name string, hosts []string) (string, error)` | startProxy starts an egress proxy allowing hosts, on a second network that has a route out, joined to the sandbox network under name. | `runner/sandbox/docker/egress.go:30` | docker.Provider.Create, docker.box.acquireBuildProxy |
-| `box.acquireBuildProxy` | `(ctx context.Context) error` | acquireBuildProxy starts the build proxy for the first builder. | `runner/sandbox/docker/egress.go:49` | docker.box.startMember |
-| `box.releaseBuildProxy` | `(ctx context.Context)` | releaseBuildProxy removes the build proxy with the last builder, so containers started after the build cannot reach registries. | `runner/sandbox/docker/egress.go:65` | docker.box.Remove, docker.box.startMember |
-| `box.proxyEnv` | `(c github.com/august-dev/august/runner/sandbox.ContainerSpec, proxyName string) map[string]string` | proxyEnv points c's HTTP clients at the proxy, and lets them reach the containers already in the sandbox (and c itself) directly. | `runner/sandbox/docker/egress.go:83` | docker.box.startMember |
+| `box.ID` | `() string` | _(no doc comment)_ | `runner/sandbox/docker/box.go:57` | exported API / interface |
+| `box.Runtime` | `() github.com/august-dev/august/runner/sandbox.Runtime` | _(no doc comment)_ | `runner/sandbox/docker/box.go:58` | exported API / interface |
+| `box.use` | `(c *github.com/august-dev/august/runner/sandbox.Container) (unlock func(), err error)` | use read-locks the sandbox for one operation on c, which must be one of its containers; the caller must call the returned unlock. | `runner/sandbox/docker/box.go:62` | docker.box.CopyIn, docker.box.CopyOut, docker.box.Exec, docker.box.LoadImage, +3 more |
+| `box.has` | `(id string) bool` | _(no doc comment)_ | `runner/sandbox/docker/box.go:75` | docker.box.use |
+| `box.Start` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec) (github.com/august-dev/august/runner/sandbox.Container, error)` | Start creates and starts a container within the sandbox's budget. | `runner/sandbox/docker/box.go:83` | exported API / interface |
+| `box.startMember` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits) (string, error)` | startMember points c at its proxy, if it has one, and starts it. | `runner/sandbox/docker/box.go:109` | docker.box.Start |
+| `box.Remove` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) error` | Remove deletes one container and returns its budget. | `runner/sandbox/docker/box.go:131` | exported API / interface |
+| `box.create` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits, at placement) (string, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:158` | docker.box.startMember, docker.box.startProxy |
+| `box.start` | `(ctx context.Context, id string, name string, more []string) error` | start joins the container to more networks, then starts it. | `runner/sandbox/docker/box.go:200` | docker.box.create |
+| `Provider.ensureImage` | `(ctx context.Context, ref string) error` | ensureImage pulls ref unless the daemon has it. | `runner/sandbox/docker/box.go:213` | docker.box.create |
+| `box.Exec` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, e github.com/august-dev/august/runner/sandbox.ExecSpec) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | Exec runs a command and waits for it. | `runner/sandbox/docker/box.go:235` | exported API / interface |
+| `Provider.exitCode` | `(ctx context.Context, execID string) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | exitCode waits briefly for an exec whose output has ended to be reaped. | `runner/sandbox/docker/box.go:286` | docker.box.Exec |
+| `box.CopyIn` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, dir string, tar io.Reader) error` | CopyIn extracts the tar stream into dir. | `runner/sandbox/docker/box.go:305` | exported API / interface |
+| `box.CopyOut` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, path string) (io.ReadCloser, error)` | CopyOut returns path as a tar stream. | `runner/sandbox/docker/box.go:318` | exported API / interface |
+| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:332` | exported API / interface |
+| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:352` | exported API / interface |
+| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:370` | docker.box.Exec, docker.box.create |
+| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:379` | docker.box.Exec |
+| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:55` | exported API / interface |
+| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:79` | exported API / interface |
+| `Provider.Name` | `() string` | Name is "docker". | `runner/sandbox/docker/docker.go:82` | exported API / interface |
+| `Provider.Create` | `(ctx context.Context, spec github.com/august-dev/august/runner/sandbox.Spec) (github.com/august-dev/august/runner/sandbox.Sandbox, error)` | Create makes the sandbox's internal network and, if the spec has an egress allowlist, starts the egress proxy: the one container that is also on a network with a route out. | `runner/sandbox/docker/docker.go:87` | exported API / interface |
+| `Provider.createNetwork` | `(ctx context.Context, name string, internal bool, labels map[string]string) error` | createNetwork makes a bridge network; internal ones have no route out. | `runner/sandbox/docker/docker.go:126` | docker.Provider.Create |
+| `poolsExhausted` | `(err error) bool` | poolsExhausted reports Docker's out-of-address-pools error, which has no error type of its own. | `runner/sandbox/docker/docker.go:140` | docker.Provider.createNetwork |
+| `Provider.runtime` | `(want github.com/august-dev/august/runner/sandbox.Runtime) (github.com/august-dev/august/runner/sandbox.Runtime, error)` | runtime picks the requested runtime, or the strongest the daemon has. | `runner/sandbox/docker/docker.go:145` | docker.Provider.Create |
+| `labels` | `(spec github.com/august-dev/august/runner/sandbox.Spec, now time.Time) map[string]string` | labels are the spec's labels plus the provider's own. | `runner/sandbox/docker/docker.go:160` | docker.Provider.Create |
+| `Provider.Sweep` | `(ctx context.Context) (int, error)` | Sweep destroys every sandbox whose TTL has passed. | `runner/sandbox/docker/docker.go:171` | exported API / interface |
+| `Provider.destroy` | `(ctx context.Context, runID string) error` | destroy removes every container and the network labeled with runID. | `runner/sandbox/docker/docker.go:193` | docker.Provider.Create, docker.Provider.Sweep, docker.box.Destroy |
+| `box.startProxy` | `(ctx context.Context, name string, hosts []string) (string, error)` | startProxy starts an egress proxy allowing hosts, on the sandbox's second network, which has a route out, joined to the sandbox network under name. | `runner/sandbox/docker/egress.go:31` | docker.Provider.Create, docker.box.acquireBuildProxy |
+| `box.acquireBuildProxy` | `(ctx context.Context) error` | acquireBuildProxy starts the build proxy for the first builder. | `runner/sandbox/docker/egress.go:44` | docker.box.startMember |
+| `box.releaseBuildProxy` | `(ctx context.Context)` | releaseBuildProxy removes the build proxy with the last builder, so containers started after the build cannot reach registries. | `runner/sandbox/docker/egress.go:60` | docker.box.Remove, docker.box.startMember |
+| `box.proxyEnv` | `(c github.com/august-dev/august/runner/sandbox.ContainerSpec, proxyName string) map[string]string` | proxyEnv points c's HTTP clients at the proxy, and lets them reach the containers already in the sandbox (and c itself) directly. | `runner/sandbox/docker/egress.go:78` | docker.box.startMember |
 | `imageRepo` | `(runID string) string` | imageRepo is the repository loaded images are named in, one per sandbox. | `runner/sandbox/docker/image.go:24` | docker.Provider.removeImages, docker.box.LoadImage |
 | `box.LoadImage` | `(ctx context.Context, tarball io.Reader) (string, error)` | LoadImage loads an image built in the sandbox under a sandbox-scoped name. | `runner/sandbox/docker/image.go:30` | exported API / interface |
 | `Provider.tagLoaded` | `(ctx context.Context, report string, ref string) (string, error)` | tagLoaded checks the daemon's load report and makes sure ref names the image: the renamed tarball names it already, an unnamed OCI layout gets tagged by ID. | `runner/sandbox/docker/image.go:68` | docker.box.LoadImage |
@@ -653,28 +661,28 @@
 ### `github.com/august-dev/august/runner/sandbox/docker/dockertest`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `RunnerImage` | `(t *testing.T) string` | RunnerImage builds deploy/images/runner from a fresh static binary, once per test binary, and returns its reference. | `runner/sandbox/docker/dockertest/dockertest.go:29` | exported API / interface |
-| `buildRunnerImage` | `(ctx context.Context, dir string) (string, error)` | _(no doc comment)_ | `runner/sandbox/docker/dockertest/dockertest.go:38` | dockertest.RunnerImage |
+| `RunnerImage` | `(t *testing.T) string` | RunnerImage builds deploy/images/runner from a fresh static binary, once per test binary, and returns its reference. | `runner/sandbox/docker/dockertest/dockertest.go:30` | exported API / interface |
+| `buildRunnerImage` | `(ctx context.Context, dir string) (string, error)` | buildRunnerImage builds the image under a lock shared by every test process: test packages run in parallel, and two builds of one tag at once can fail. | `runner/sandbox/docker/dockertest/dockertest.go:42` | dockertest.RunnerImage |
 
 ### `github.com/august-dev/august/runner/sandbox/sandboxtest`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Run` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | Run runs the suite against p. | `runner/sandbox/sandboxtest/sandboxtest.go:24` | exported API / interface |
 | `NewSandbox` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | NewSandbox creates a sandbox with a fresh run ID, destroyed after the test. | `runner/sandbox/sandboxtest/sandboxtest.go:49` | sandboxtest.testBudget, sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, +8 more |
-| `Sleeper` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, name string) github.com/august-dev/august/runner/sandbox.Container` | Sleeper starts a container from Image that runs until the sandbox ends. | `runner/sandbox/sandboxtest/sandboxtest.go:65` | sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, sandboxtest.testExecTimeout, +4 more |
-| `Sh` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, script string) (int, string, string)` | Sh runs script with sh -c and returns its exit code, stdout and stderr. | `runner/sandbox/sandboxtest/sandboxtest.go:75` | sandboxtest.testCopy, sandboxtest.testExec, sandboxtest.testNetwork, sandboxtest.testNoEgress, +1 more |
-| `testExec` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:85` | sandboxtest.Run |
-| `testExecTimeout` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:101` | sandboxtest.Run |
-| `testNetwork` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNetwork checks that containers reach each other by name. | `runner/sandbox/sandboxtest/sandboxtest.go:112` | sandboxtest.Run |
-| `testNoEgress` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNoEgress checks that a sandbox with no allowlist reaches nothing outside. | `runner/sandbox/sandboxtest/sandboxtest.go:136` | sandboxtest.Run |
-| `testCopy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:146` | sandboxtest.Run |
-| `testLogs` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:179` | sandboxtest.Run |
-| `testBudget` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:203` | sandboxtest.Run |
-| `testDestroy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:216` | sandboxtest.Run |
-| `testRemove` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testRemove checks that a removed container is gone and its budget back. | `runner/sandbox/sandboxtest/sandboxtest.go:234` | sandboxtest.Run |
-| `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:254` | sandboxtest.Run |
-| `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:272` | sandboxtest.Run |
-| `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:283` | sandboxtest.Run |
+| `Sleeper` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, name string) github.com/august-dev/august/runner/sandbox.Container` | Sleeper starts a container from Image that runs until the sandbox ends. | `runner/sandbox/sandboxtest/sandboxtest.go:71` | sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, sandboxtest.testExecTimeout, +4 more |
+| `Sh` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, script string) (int, string, string)` | Sh runs script with sh -c and returns its exit code, stdout and stderr. | `runner/sandbox/sandboxtest/sandboxtest.go:81` | sandboxtest.testCopy, sandboxtest.testExec, sandboxtest.testNetwork, sandboxtest.testNoEgress, +1 more |
+| `testExec` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:91` | sandboxtest.Run |
+| `testExecTimeout` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:107` | sandboxtest.Run |
+| `testNetwork` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNetwork checks that containers reach each other by name. | `runner/sandbox/sandboxtest/sandboxtest.go:118` | sandboxtest.Run |
+| `testNoEgress` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNoEgress checks that a sandbox with no allowlist reaches nothing outside. | `runner/sandbox/sandboxtest/sandboxtest.go:142` | sandboxtest.Run |
+| `testCopy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:152` | sandboxtest.Run |
+| `testLogs` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:185` | sandboxtest.Run |
+| `testBudget` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:209` | sandboxtest.Run |
+| `testDestroy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:222` | sandboxtest.Run |
+| `testRemove` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testRemove checks that a removed container is gone and its budget back. | `runner/sandbox/sandboxtest/sandboxtest.go:240` | sandboxtest.Run |
+| `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:260` | sandboxtest.Run |
+| `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:278` | sandboxtest.Run |
+| `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:289` | sandboxtest.Run |
 
 ## TypeScript
 

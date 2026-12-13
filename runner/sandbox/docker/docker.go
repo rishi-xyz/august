@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -100,10 +101,17 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 		network: "august-run-" + spec.RunID,
 		labels:  labels(spec, p.now()), containers: map[string]member{},
 	}
-	if _, err := p.api.NetworkCreate(ctx, s.network, client.NetworkCreateOptions{
-		Driver: "bridge", Internal: true, Labels: s.labels,
-	}); err != nil {
-		return nil, fmt.Errorf("sandbox %s: create network: %w", spec.RunID, err)
+	// Every network is made here, so a run never fails for capacity halfway
+	// through: the routed one, for egress proxies, whenever the provider can
+	// start them (a build needs one even when the run allows no hosts).
+	if err := p.createNetwork(ctx, s.network, true, s.labels); err != nil {
+		return nil, err
+	}
+	if p.egressImage != "" {
+		if err := p.createNetwork(ctx, s.network+"-out", false, s.labels); err != nil {
+			_ = p.destroy(context.WithoutCancel(ctx), spec.RunID)
+			return nil, err
+		}
 	}
 	if len(spec.Egress) > 0 {
 		if _, err := s.startProxy(ctx, egressName, spec.Egress); err != nil {
@@ -112,6 +120,25 @@ func (p *Provider) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandb
 		}
 	}
 	return s, nil
+}
+
+// createNetwork makes a bridge network; internal ones have no route out.
+func (p *Provider) createNetwork(ctx context.Context, name string, internal bool, labels map[string]string) error {
+	_, err := p.api.NetworkCreate(ctx, name, client.NetworkCreateOptions{Driver: "bridge", Internal: internal, Labels: labels})
+	if err != nil && poolsExhausted(err) {
+		return fmt.Errorf("%w: create network %s: %w", sandbox.ErrCapacity, name, err)
+	}
+	if err != nil {
+		return fmt.Errorf("create network %s: %w", name, err)
+	}
+	return nil
+}
+
+// poolsExhausted reports Docker's out-of-address-pools error, which has no
+// error type of its own. A runner host should configure large
+// default-address-pools (sandbox.md#host-setup).
+func poolsExhausted(err error) bool {
+	return strings.Contains(err.Error(), "all predefined address pools have been fully subnetted")
 }
 
 // runtime picks the requested runtime, or the strongest the daemon has.
