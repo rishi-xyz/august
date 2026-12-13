@@ -5,7 +5,7 @@
 | Milestone | Checklist | Estimate | Exit check (demo) |
 |---|---|---|---|
 | **M0 Foundation** | Phase 0 | 1 wk | All docs written; architecture reviewed by the owner |
-| **M1 Skeleton** | Phase 1 | 1–2 wk | `make check` green on a clean clone; CI green; `docker compose up` brings up Postgres, MinIO and Mailpit |
+| **M1 Skeleton** | Phase 1 | 1–2 wk | `make check` green on a clean clone; CI green; `docker compose up` brings up Postgres, SeaweedFS (local S3) and Mailpit |
 | **M2 First run** | Phases 2–3 | 3–4 wk | A push to a sample Next.js + Postgres repo creates a run, the app boots in a sandbox, existing tests run, and a Check appears on the PR |
 | **M3 AI flows** | Phase 4 | 3–4 wk | The sample app's flows are explored and screenshotted, approved flows replay with no LLM calls, impact mode picks the right flows, and security scans report |
 | **M4 Dashboard** | Phase 5 | 2–3 wk | Landing page live; sign up → org → connect repo → watch a run → open the flow viewer, all in the browser |

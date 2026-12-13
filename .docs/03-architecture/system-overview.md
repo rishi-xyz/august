@@ -16,7 +16,7 @@ flowchart TB
     WRK[Go worker: River jobs, orchestrator]
     LLMP[LLM proxy: budgets + cost log]
     PG[(Postgres: state + River queue)]
-    S3[(S3 / MinIO: artifacts)]
+    S3[(S3 / GCS; SeaweedFS locally: artifacts)]
   end
   subgraph Sandbox[Sandbox, one per run: our cloud OR customer runner]
     RUN[Runner: Go, OSS]

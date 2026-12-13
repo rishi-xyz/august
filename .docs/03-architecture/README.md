@@ -3,7 +3,7 @@
 > **TL;DR:**
 > - A Go control plane (API + worker) orchestrates runs.
 > - An open-source Go runner boots the customer's app in a sandbox, and a TypeScript + Playwright agent tests it from a **separate** container.
-> - Postgres holds state and River queues jobs ([ADR-0004](../decisions/0004-postgres-river-queue.md)). S3/MinIO holds artifacts. Next.js is the dashboard.
+> - Postgres holds state and River queues jobs ([ADR-0004](../decisions/0004-postgres-river-queue.md)). S3 (SeaweedFS locally) holds artifacts. Next.js is the dashboard.
 > - The same runner works in our cloud and on customer CI.
 
 | Doc | What it answers |

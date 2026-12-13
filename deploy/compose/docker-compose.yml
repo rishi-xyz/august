@@ -1,0 +1,81 @@
+# Local development services (checklist 1.9, .docs/07-ops/local-dev.md).
+# Run through `make services-up`, which passes the repo-root `.env` as the env file.
+# Every value comes from `.env` (copied from `.env.example`): `:?` fails fast if one is missing.
+# Ports bind to 127.0.0.1 only, so nothing here is reachable from the network.
+name: august
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${AUGUST_DB_USER:?}
+      POSTGRES_PASSWORD: ${AUGUST_DB_PASSWORD:?}
+      POSTGRES_DB: ${AUGUST_DB_NAME:?}
+    ports:
+      - 127.0.0.1:${AUGUST_DB_PORT:?}:5432
+    volumes:
+      # Postgres 18 images keep data in a versioned subdirectory of /var/lib/postgresql.
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Local S3. MinIO's community edition no longer ships images, so SeaweedFS stands in.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57
+    environment:
+      S3_ACCESS_KEY: ${AUGUST_S3_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${AUGUST_S3_SECRET_KEY:?}
+    # The S3 identity file is written from the environment, so `.env` stays the only source.
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        printf '{"identities":[{"name":"august","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' \
+          "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0 -volume.max=0 \
+          -master.volumeSizeLimitMB=1024 -s3 -s3.config=/tmp/s3.json
+    ports:
+      - 127.0.0.1:${AUGUST_S3_PORT:?}:8333
+    volumes:
+      - seaweedfs:/data
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8333/healthz]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: create the artifacts bucket if it does not exist yet.
+  # In the `init` profile so `up --wait` skips it; `make services-up` runs it after.
+  seaweedfs-init:
+    image: chrislusf/seaweedfs:4.57
+    profiles: [init]
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    environment:
+      BUCKET: ${AUGUST_S3_BUCKET:?}
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        if echo 's3.bucket.list' | weed shell -master=seaweedfs:9333 | grep -qw "$$BUCKET"; then
+          echo "bucket $$BUCKET exists"
+        else
+          echo "s3.bucket.create -name $$BUCKET" | weed shell -master=seaweedfs:9333
+        fi
+
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    ports:
+      - 127.0.0.1:${AUGUST_SMTP_PORT:?}:1025
+      - 127.0.0.1:${AUGUST_MAILPIT_UI_PORT:?}:8025
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
+  seaweedfs:

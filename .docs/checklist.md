@@ -30,7 +30,7 @@
 - [x] 1.6 `.githooks/pre-commit` runs `make check test` (lefthook dropped: our own hooks are simpler and keep `commit-msg`)
 - [x] 1.7 Code-index generator (Go `go/packages`, TS compiler API) + `make index-check`
 - [x] 1.8 CI workflow: lint, typecheck, tests, jscpd, gitleaks, govulncheck, osv-scanner, actionlint (SHA-pinned actions)
-- [ ] 1.9 Local `docker-compose`: Postgres, MinIO, Mailpit
+- [x] 1.9 Local `docker-compose`: Postgres, SeaweedFS (local S3), Mailpit
 
 **Exit check:** `make check` passes on a clean clone, and CI is green.
 
@@ -41,7 +41,7 @@
 - [ ] 2.4 RBAC: Owner / Admin / Member / Viewer, enforced in middleware
 - [ ] 2.5 GitHub App: install flow, webhook signature verification, push/PR events
 - [ ] 2.6 Runs API + River job queue + orchestrator state machine
-- [ ] 2.7 Artifact storage (S3/MinIO) with signed URLs
+- [ ] 2.7 Artifact storage (S3; SeaweedFS locally) with signed URLs
 - [ ] 2.8 GitHub Check Runs + PR summary comment
 
 ## Phase 3: Sandbox and runner

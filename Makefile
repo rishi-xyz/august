@@ -139,6 +139,30 @@ test-go: ## Go tests with the race detector
 test-ts: node_modules ## TS tests (Vitest)
 	pnpm -r --if-present test
 
+## ---- local services (deploy/compose) --------------------------------------
+
+COMPOSE := docker compose --env-file .env -f deploy/compose/docker-compose.yml
+
+.env:
+	cp .env.example .env
+	@echo "env: created .env from .env.example"
+
+.PHONY: env
+env: .env ## Create .env from .env.example if it is missing (never overwrites)
+
+.PHONY: services-up
+services-up: .env ## Start Postgres, SeaweedFS (S3) and Mailpit; wait until healthy
+	$(COMPOSE) up -d --wait
+	$(COMPOSE) run --rm seaweedfs-init
+
+.PHONY: services-down
+services-down: ## Stop local services, keep their data
+	$(COMPOSE) down
+
+.PHONY: services-reset
+services-reset: ## Stop local services and delete their data volumes
+	$(COMPOSE) down --volumes
+
 ## ---- build --------------------------------------------------------------
 
 .PHONY: build
