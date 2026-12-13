@@ -8,9 +8,20 @@
 ## Signals
 | Signal | How |
 |---|---|
-| Logs | `slog` (Go) and `pino` (Node), JSON; fields `ts, level, msg, trace_id, run_id, org_id`; never secrets ([security](../rules/coding/security.md)) |
-| Traces | OTel SDK in api, worker, runner and agent; the run's trace spans webhook → job → sandbox → phases → report |
+| Logs | `slog` (Go) and `pino` (Node), JSON; fields `time, level, msg, service, trace_id, span_id, request_id, run_id, org_id`; never secrets ([security](../rules/coding/security.md)). Access logs record the route pattern, never the raw path or query. |
+| Traces | OTel SDK in api, worker, runner and agent; the run's trace spans webhook → job → sandbox → phases → report. Go: exported over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; incoming W3C `traceparent` is continued. |
 | Metrics | Prometheus `/metrics` on api and worker; the runner pushes per-run metrics with the results |
+
+## Ops endpoints (api and worker)
+Served on a separate internal listener, `AUGUST_OPS_ADDR` (default `127.0.0.1:9091`), never on the public API. In a cluster, set it to `:9091` and restrict it with network policy. The code is in `backend/internal/ops`, wired in `backend/internal/app`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /livez` | Liveness: the process is up |
+| `GET /readyz` | Readiness: every dependency check passes (200), otherwise 503 with the failing checks. Checks (DB, S3, …) are added as each dependency lands. |
+| `GET /metrics` | Prometheus scrape: OTel metrics (including `http_server_*` from the request middleware), Go runtime and process metrics |
+
+The public API keeps `GET /healthz` (in `api/openapi.yaml`) for load balancers and runners.
 
 ## Key metrics
 | Metric | Type | Why |

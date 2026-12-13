@@ -12,7 +12,62 @@ import (
 	"net/http"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for FindingKind.
+const (
+	FindingKindBlocker  FindingKind = "blocker"
+	FindingKindBug      FindingKind = "bug"
+	FindingKindFlaky    FindingKind = "flaky"
+	FindingKindInfo     FindingKind = "info"
+	FindingKindQuality  FindingKind = "quality"
+	FindingKindSecurity FindingKind = "security"
+)
+
+// Valid indicates whether the value is a known member of the FindingKind enum.
+func (e FindingKind) Valid() bool {
+	switch e {
+	case FindingKindBlocker:
+		return true
+	case FindingKindBug:
+		return true
+	case FindingKindFlaky:
+		return true
+	case FindingKindInfo:
+		return true
+	case FindingKindQuality:
+		return true
+	case FindingKindSecurity:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FindingStatus.
+const (
+	Acknowledged FindingStatus = "acknowledged"
+	Fixed        FindingStatus = "fixed"
+	NotABug      FindingStatus = "not_a_bug"
+	Open         FindingStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the FindingStatus enum.
+func (e FindingStatus) Valid() bool {
+	switch e {
+	case Acknowledged:
+		return true
+	case Fixed:
+		return true
+	case NotABug:
+		return true
+	case Open:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for HealthStatus.
 const (
@@ -29,6 +84,146 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for Phase.
+const (
+	PhaseBoot            Phase = "boot"
+	PhaseFlows           Phase = "flows"
+	PhaseQuality         Phase = "quality"
+	PhaseSecurityDynamic Phase = "security_dynamic"
+	PhaseSecurityStatic  Phase = "security_static"
+	PhaseTests           Phase = "tests"
+)
+
+// Valid indicates whether the value is a known member of the Phase enum.
+func (e Phase) Valid() bool {
+	switch e {
+	case PhaseBoot:
+		return true
+	case PhaseFlows:
+		return true
+	case PhaseQuality:
+		return true
+	case PhaseSecurityDynamic:
+		return true
+	case PhaseSecurityStatic:
+		return true
+	case PhaseTests:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunStatus.
+const (
+	Blocked   RunStatus = "blocked"
+	Booting   RunStatus = "booting"
+	Canceled  RunStatus = "canceled"
+	Failed    RunStatus = "failed"
+	Passed    RunStatus = "passed"
+	Queued    RunStatus = "queued"
+	Reporting RunStatus = "reporting"
+	Testing   RunStatus = "testing"
+	TimedOut  RunStatus = "timed_out"
+	Triaging  RunStatus = "triaging"
+)
+
+// Valid indicates whether the value is a known member of the RunStatus enum.
+func (e RunStatus) Valid() bool {
+	switch e {
+	case Blocked:
+		return true
+	case Booting:
+		return true
+	case Canceled:
+		return true
+	case Failed:
+		return true
+	case Passed:
+		return true
+	case Queued:
+		return true
+	case Reporting:
+		return true
+	case Testing:
+		return true
+	case TimedOut:
+		return true
+	case Triaging:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Severity.
+const (
+	SeverityCritical Severity = "critical"
+	SeverityHigh     Severity = "high"
+	SeverityInfo     Severity = "info"
+	SeverityLow      Severity = "low"
+	SeverityMedium   Severity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the Severity enum.
+func (e Severity) Valid() bool {
+	switch e {
+	case SeverityCritical:
+		return true
+	case SeverityHigh:
+		return true
+	case SeverityInfo:
+		return true
+	case SeverityLow:
+		return true
+	case SeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Finding Normalized result shared by every phase (.docs/03-architecture/test-phases.md).
+type Finding struct {
+	Confidence float32 `json:"confidence"`
+
+	// Detail Markdown.
+	Detail   *string               `json:"detail,omitempty"`
+	Evidence *[]openapi_types.UUID `json:"evidence,omitempty"`
+
+	// Fingerprint Stable hash used to dedupe across runs.
+	Fingerprint string             `json:"fingerprint"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        FindingKind        `json:"kind"`
+	Location    *FindingLocation   `json:"location,omitempty"`
+	Phase       Phase              `json:"phase"`
+	ReproSteps  *[]string          `json:"repro_steps,omitempty"`
+	RunId       openapi_types.UUID `json:"run_id"`
+	Severity    Severity           `json:"severity"`
+	Status      FindingStatus      `json:"status"`
+
+	// SuggestedFix Markdown, text only. Never applied automatically (ADR-0007).
+	SuggestedFix *string `json:"suggested_fix,omitempty"`
+
+	// Title One line.
+	Title string `json:"title"`
+}
+
+// FindingKind defines model for FindingKind.
+type FindingKind string
+
+// FindingLocation defines model for FindingLocation.
+type FindingLocation struct {
+	File      *string             `json:"file,omitempty"`
+	FlowId    *openapi_types.UUID `json:"flow_id,omitempty"`
+	Line      *int                `json:"line,omitempty"`
+	StepIndex *int                `json:"step_index,omitempty"`
+	Url       *string             `json:"url,omitempty"`
+}
+
+// FindingStatus defines model for FindingStatus.
+type FindingStatus string
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -36,6 +231,27 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// Phase defines model for Phase.
+type Phase string
+
+// Problem RFC 9457 problem details, used for every error response.
+type Problem struct {
+	Detail    *string `json:"detail,omitempty"`
+	Instance  *string `json:"instance,omitempty"`
+	RequestId *string `json:"request_id,omitempty"`
+	Status    int     `json:"status"`
+	Title     string  `json:"title"`
+
+	// Type URI identifying the problem type
+	Type string `json:"type"`
+}
+
+// RunStatus Run lifecycle state (.docs/03-architecture/control-plane.md).
+type RunStatus string
+
+// Severity defines model for Severity.
+type Severity string
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {

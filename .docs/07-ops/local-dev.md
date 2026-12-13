@@ -38,13 +38,14 @@ make services-up        # creates .env if missing, starts Postgres, SeaweedFS (S
 | SeaweedFS (`chrislusf/seaweedfs:4.57`) | 8333 (S3 API) | S3-compatible artifact storage; bucket `august-artifacts` |
 | Mailpit (`axllent/mailpit:v1.35.0`) | 1025 (SMTP) / 8025 (UI) | Magic-link and invite emails |
 | API / worker / web | 8080 / – / 3000 | Started by `make dev` (phase 2), not by compose |
+| API / worker ops | 9091 / 9092 | Internal `/livez`, `/readyz`, `/metrics` ([observability](observability.md#ops-endpoints-api-and-worker)); the worker needs `AUGUST_OPS_ADDR=127.0.0.1:9092` beside the api |
 
 Every port binds to `127.0.0.1` only. Data lives in the named volumes `august_postgres` and `august_seaweedfs`; `make services-reset` deletes them.
 
 **Why SeaweedFS, not MinIO:** MinIO's community edition is archived upstream and no longer publishes official images, so it would stop getting fixes. SeaweedFS speaks the S3 API, which is all the app uses. Production uses real S3 or GCS, so nothing outside local dev depends on this choice.
 
 ## Configuration
-`.env.example` (committed) is the single source for local values: every variable, each with a throwaway local default. `make env` (also run by `make services-up`) copies it to `.env` (gitignored) only if `.env` is missing, so local edits are never overwritten. When `.env.example` gains a variable, copy it into `.env` by hand or delete `.env` and rerun `make env`.
+`.env.example` (committed) is the single source for local service values: every variable, each with a throwaway local default. Backend process settings (`AUGUST_ENV`, `AUGUST_OPS_ADDR`, …) have their defaults in `backend/internal/config` and are listed there only by name. `make env` (also run by `make services-up`) copies it to `.env` (gitignored) only if `.env` is missing, so local edits are never overwritten. When `.env.example` gains a variable, copy it into `.env` by hand or delete `.env` and rerun `make env`.
 
 - Compose reads `.env` through `--env-file`; a missing variable fails fast (`${VAR:?}`).
 - Shells load it with `set -a; . ./.env; set +a`. Derived values such as `AUGUST_DATABASE_URL` are built from the parts with `${…}`, which both compose and the shell expand.

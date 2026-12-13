@@ -9,37 +9,80 @@
 ### `github.com/august-dev/august/backend/cmd/api`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:19` | entrypoint |
-| `run` | `() error` | run wires configuration, logging and routes, then serves until SIGINT/SIGTERM. | `backend/cmd/api/main.go:27` | api.main |
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:15` | entrypoint |
+| `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:20` | api.main |
 
 ### `github.com/august-dev/august/backend/cmd/worker`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `backend/cmd/worker/main.go:17` | entrypoint |
-| `run` | `() error` | run loads configuration and blocks until SIGINT/SIGTERM. | `backend/cmd/worker/main.go:25` | worker.main |
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/worker/main.go:13` | entrypoint |
+| `work` | `(ctx context.Context, _ github.com/august-dev/august/backend/internal/app.Deps) error` | work blocks until ctx is canceled. | `backend/cmd/worker/main.go:18` | worker.main |
 
 ### `github.com/august-dev/august/backend/internal/api`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `NewHandler` | `(s *Server) net/http.Handler` | NewHandler returns the http.Handler that serves the whole API through the generated router. | `backend/internal/api/server.go:17` | api.run |
-| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:22` | exported API / interface |
+| `NewHandler` | `(s *Server, log *log/slog.Logger) net/http.Handler` | NewHandler returns the http.Handler that serves the whole API through the generated router. | `backend/internal/api/server.go:22` | api.serve |
+| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:38` | api.serve |
+| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:44` | api.InternalError, api.NewHandler |
+| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:59` | exported API / interface |
+
+### `github.com/august-dev/august/backend/internal/app`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Main` | `(service string, body Body) int` | Main runs body as service with the real process environment, stopping on SIGINT or SIGTERM, and returns the process exit code. | `backend/internal/app/app.go:54` | api.main, worker.main |
+| `Run` | `(ctx context.Context, opts Options, body Body) (err error)` | Run loads configuration, sets up logging and telemetry, serves the ops endpoints and runs body. | `backend/internal/app/app.go:67` | app.Main |
 
 ### `github.com/august-dev/august/backend/internal/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:38` | api.run, worker.run |
-| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:58` | config.Load |
+| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:47` | app.Run |
+| `validateHTTPURL` | `(s string) error` | validateHTTPURL reports whether s is an absolute http(s) URL with a host. | `backend/internal/config/config.go:75` | config.Load |
+| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:87` | config.Load |
 
 ### `github.com/august-dev/august/backend/internal/httpx`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `NewServer` | `(addr string, h net/http.Handler) *net/http.Server` | NewServer returns an http.Server with conservative timeouts so slow or malicious clients cannot hold connections open indefinitely. | `backend/internal/httpx/server.go:20` | api.run |
-| `Serve` | `(ctx context.Context, srv *net/http.Server, ln net.Listener, log *log/slog.Logger) error` | Serve runs srv on ln until ctx is canceled, then shuts it down gracefully. | `backend/internal/httpx/server.go:33` | api.run |
+| `Wrap` | `(h net/http.Handler, o Options) net/http.Handler` | Wrap applies the standard middleware chain to h, outermost first: request ID → OpenTelemetry trace → access log → recover (.docs/03-architecture/control-plane.md). | `backend/internal/httpx/middleware.go:39` | api.serve |
+| `requestID` | `(next net/http.Handler) net/http.Handler` | requestID reuses a well-formed incoming X-Request-ID or generates one, stores it in the request context and echoes it on the response. | `backend/internal/httpx/middleware.go:52` | httpx.Wrap |
+| `validRequestID` | `(id string) bool` | validRequestID accepts 1–128 characters from [A-Za-z0-9._:-], so a client cannot inject newlines or control characters into logs. | `backend/internal/httpx/middleware.go:65` | httpx.requestID |
+| `recoverPanics` | `(next net/http.Handler, log *log/slog.Logger, onPanic net/http.HandlerFunc) net/http.Handler` | recoverPanics turns a handler panic into a logged error and the onPanic response, so one bad request cannot crash the server. http.ErrAbortHandler is re-panicked, as net/http expects. | `backend/internal/httpx/middleware.go:82` | httpx.Wrap |
+| `handlePanic` | `(w net/http.ResponseWriter, r *net/http.Request, log *log/slog.Logger, onPanic net/http.HandlerFunc)` | handlePanic is deferred by recoverPanics; recover only works when called directly by the deferred function. | `backend/internal/httpx/middleware.go:91` | httpx.recoverPanics |
+| `accessLog` | `(next net/http.Handler, log *log/slog.Logger) net/http.Handler` | accessLog writes one structured line per request. | `backend/internal/httpx/middleware.go:106` | httpx.Wrap |
+| `statusRecorder.WriteHeader` | `(code int)` | WriteHeader records the first status code and forwards it. | `backend/internal/httpx/middleware.go:135` | exported API / interface |
+| `statusRecorder.Write` | `(b []byte) (int, error)` | Write counts body bytes and forwards them. | `backend/internal/httpx/middleware.go:143` | exported API / interface |
+| `statusRecorder.Unwrap` | `() net/http.ResponseWriter` | Unwrap exposes the underlying writer to http.ResponseController. | `backend/internal/httpx/middleware.go:151` | exported API / interface |
+| `NewServer` | `(addr string, h net/http.Handler) *net/http.Server` | NewServer returns an http.Server with conservative timeouts so slow or malicious clients cannot hold connections open indefinitely. | `backend/internal/httpx/server.go:20` | api.serve, app.Run |
+| `Serve` | `(ctx context.Context, srv *net/http.Server, ln net.Listener, log *log/slog.Logger) error` | Serve runs srv on ln until ctx is canceled, then shuts it down gracefully. | `backend/internal/httpx/server.go:33` | api.serve, app.Run |
+
+### `github.com/august-dev/august/backend/internal/ops`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Ready` | `(ctx context.Context, checks []Check) Readiness` | Ready runs every check concurrently, each under checkTimeout, and reports the results in the order the checks were given. | `backend/internal/ops/ops.go:47` | ops.NewHandler |
+| `NewHandler` | `(checks []Check, metrics net/http.Handler) net/http.Handler` | NewHandler serves GET /livez, GET /readyz (200 or 503) and GET /metrics. | `backend/internal/ops/ops.go:72` | app.Run |
 
 ### `github.com/august-dev/august/backend/internal/telemetry`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `NewLogger` | `(w io.Writer, level log/slog.Level, service string) *log/slog.Logger` | NewLogger returns a JSON slog.Logger writing to w at the given level, tagged with the service name so logs from api and worker can be told apart. | `backend/internal/telemetry/log.go:12` | api.run, worker.run |
+| `NewLogger` | `(w io.Writer, level log/slog.Level, service string) *log/slog.Logger` | NewLogger returns a JSON slog.Logger writing to w at the given level, tagged with the service name so logs from api and worker can be told apart. | `backend/internal/telemetry/log.go:17` | app.Run, testutil.NewLogger |
+| `WithRequestID` | `(ctx context.Context, id string) context.Context` | WithRequestID returns a copy of ctx carrying the request ID id. | `backend/internal/telemetry/log.go:26` | httpx.requestID |
+| `RequestID` | `(ctx context.Context) string` | RequestID returns the request ID stored in ctx, or "" if there is none. | `backend/internal/telemetry/log.go:31` | api.WriteProblem, telemetry.contextHandler.Handle |
+| `contextHandler.Handle` | `(ctx context.Context, r log/slog.Record) error` | Handle adds trace_id, span_id and request_id when ctx has them, then delegates. | `backend/internal/telemetry/log.go:40` | exported API / interface |
+| `contextHandler.WithAttrs` | `(attrs []log/slog.Attr) log/slog.Handler` | WithAttrs keeps the decorator when attributes are bound with Logger.With. | `backend/internal/telemetry/log.go:51` | exported API / interface |
+| `contextHandler.WithGroup` | `(name string) log/slog.Handler` | WithGroup keeps the decorator when a group is opened with Logger.WithGroup. | `backend/internal/telemetry/log.go:56` | exported API / interface |
+| `Setup` | `(ctx context.Context, opts Options) (*Telemetry, error)` | Setup builds the tracer and meter providers for one process. | `backend/internal/telemetry/otel.go:52` | app.Run, testutil.NewTelemetry |
+| `Telemetry.Shutdown` | `(ctx context.Context) error` | Shutdown flushes and stops the providers. | `backend/internal/telemetry/otel.go:95` | app.Run, testutil.NewTelemetry |
+| `Version` | `() string` | Version returns the VCS revision the binary was built from (with a "-dirty" suffix for uncommitted changes), or "dev" when build info has none. | `backend/internal/telemetry/otel.go:110` | app.Run, telemetry.Setup |
+
+### `github.com/august-dev/august/backend/internal/testutil`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `ServeAndCheck` | `(t testing.TB, h net/http.Handler, method string, path string, wantCode int, wantBody string)` | ServeAndCheck sends method path to h and fails the test unless the response has wantCode and, when wantBody is not empty, exactly wantBody. | `backend/internal/testutil/http.go:11` | exported API / interface |
+| `LogBuffer.Write` | `(p []byte) (int, error)` | Write appends p; it is safe to call from several goroutines. | `backend/internal/testutil/log.go:22` | exported API / interface |
+| `LogBuffer.String` | `() string` | String returns everything written so far. | `backend/internal/testutil/log.go:29` | testutil.LogBuffer.Find, testutil.LogBuffer.Lines |
+| `LogBuffer.Lines` | `(t testing.TB) []map[string]any` | Lines decodes every JSON log line written so far, failing the test on bad JSON. | `backend/internal/testutil/log.go:36` | testutil.LogBuffer.Find |
+| `LogBuffer.Find` | `(t testing.TB, msg string) map[string]any` | Find returns the first log line whose msg is msg, failing the test if none is found. | `backend/internal/testutil/log.go:50` | exported API / interface |
+| `NewLogger` | `() (*log/slog.Logger, *LogBuffer)` | NewLogger returns a production-shaped logger (telemetry.NewLogger, debug level, service "test") writing to a fresh LogBuffer. | `backend/internal/testutil/log.go:63` | exported API / interface |
+| `NewTelemetry` | `(t testing.TB) *github.com/august-dev/august/backend/internal/telemetry.Telemetry` | NewTelemetry returns providers with no exporter (spans are created, not sent), shut down when the test ends. | `backend/internal/testutil/telemetry.go:11` | exported API / interface |
 
 ### `github.com/august-dev/august/runner/cmd/august`
 | Name | Signature | Description | Defined in | Used by |

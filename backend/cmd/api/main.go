@@ -4,40 +4,26 @@ package main
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net"
 	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/august-dev/august/backend/internal/api"
-	"github.com/august-dev/august/backend/internal/config"
+	"github.com/august-dev/august/backend/internal/app"
 	"github.com/august-dev/august/backend/internal/httpx"
-	"github.com/august-dev/august/backend/internal/telemetry"
 )
 
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "api:", err)
-		os.Exit(1)
-	}
+	os.Exit(app.Main("api", serve))
 }
 
-// run wires configuration, logging and routes, then serves until SIGINT/SIGTERM.
-func run() error {
-	cfg, err := config.Load(os.Getenv)
+// serve runs the public API on the configured address until ctx is canceled.
+func serve(ctx context.Context, d app.Deps) error {
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", d.Config.HTTPAddr)
 	if err != nil {
-		return err
+		return fmt.Errorf("listen %s: %w", d.Config.HTTPAddr, err)
 	}
-	log := telemetry.NewLogger(os.Stdout, cfg.LogLevel, "api")
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.HTTPAddr)
-	if err != nil {
-		return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)
-	}
-	log.Info("api starting", slog.String("env", string(cfg.Env)))
-	return httpx.Serve(ctx, httpx.NewServer(cfg.HTTPAddr, api.NewHandler(&api.Server{})), ln, log)
+	h := httpx.Wrap(api.NewHandler(&api.Server{}, d.Log), httpx.Options{
+		Log: d.Log, Telemetry: d.Telemetry, Operation: "api", OnPanic: api.InternalError,
+	})
+	return httpx.Serve(ctx, httpx.NewServer(d.Config.HTTPAddr, h), ln, d.Log)
 }

@@ -4,7 +4,7 @@
 
 ## API (`backend/cmd/api`)
 - Router: the standard library `net/http` mux (Go 1.22+ patterns), generated from OpenAPI by `oapi-codegen` (`std-http-server` + `strict-server`). Errors use `application/problem+json`.
-- Middleware order: request ID → OTel trace → recover → structured log → auth (session cookie or bearer) → RBAC → handler.
+- Middleware order: request ID → OTel trace → access log → recover → auth (session cookie or bearer) → RBAC → handler. The access log sits outside recover so a request that panics is still logged with its 500 (`backend/internal/httpx.Wrap`).
 - Endpoints: [api.md](api.md). Webhooks: [github-integration.md](github-integration.md).
 
 ## Worker (`backend/cmd/worker`)
