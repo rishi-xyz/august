@@ -8,6 +8,7 @@ import (
 	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/store"
 )
 
@@ -40,4 +41,15 @@ func WorkJobs[T river.JobArgs](t testing.TB, s *store.Store, w river.Worker[T]) 
 		}
 	}
 	return len(res.Jobs)
+}
+
+// NewInserter returns a job client that only inserts, on s.
+func NewInserter(t testing.TB, s *store.Store) *jobs.Client {
+	t.Helper()
+	log, _ := NewLogger()
+	q, err := jobs.NewInserter(s, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return q
 }

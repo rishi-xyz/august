@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/august-dev/august/backend/internal/auth"
-	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
@@ -33,11 +32,7 @@ func newEnv(t *testing.T, gh *testutil.FakeGitHub) env {
 	e := env{dbURL: testutil.NewDatabase(t), mail: &testutil.Mailbox{}}
 	e.store = testutil.OpenStore(t, e.dbURL)
 	log, _ := testutil.NewLogger()
-	q, err := jobs.NewInserter(e.store, log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	o := auth.Options{Store: e.store, Jobs: q, Mailer: e.mail, Log: log, PublicURL: mustURL(t, "https://app.example.com")}
+	o := auth.Options{Store: e.store, Jobs: testutil.NewInserter(t, e.store), Mailer: e.mail, Log: log, PublicURL: mustURL(t, "https://app.example.com")}
 	if gh != nil {
 		o.GitHub = gh.Config(t)
 	}
