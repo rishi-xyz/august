@@ -60,6 +60,10 @@ type Sandbox interface {
 	CopyIn(ctx context.Context, c Container, dir string, tar io.Reader) error
 	// CopyOut returns a tar stream of path inside the container.
 	CopyOut(ctx context.Context, c Container, path string) (io.ReadCloser, error)
+	// Wait blocks until the container's main process exits and returns
+	// its exit code. It does not block Destroy, which ends it with an
+	// error.
+	Wait(ctx context.Context, c Container) (int, error)
 	// Logs streams the container's combined output so far.
 	Logs(ctx context.Context, c Container) (io.ReadCloser, error)
 	// Remove stops and deletes a container and returns its share of the

@@ -25,11 +25,11 @@ services:                         # presets, started on the run network
   redis: {}                       # exposes REDIS_URL
   mailpit: {}                     # SMTP_URL; agent reads mail via API
 
-setup:                            # run in order inside the app container, after services are healthy
+setup:                            # run in order, each in a fresh container from the app image, after services are ready
   - pnpm prisma migrate deploy
   - pnpm db:seed
 
-users:                            # test users per role, created by setup or listed here
+users:                            # test users per role; setup creates them (it gets them as AUGUST_TEST_USERS)
   - role: admin
     email: admin@example.test
     password_secret: TEST_ADMIN_PASSWORD
@@ -75,5 +75,11 @@ limits:
 - Values are checked against fixed lists: build presets `node python ruby go`; services `postgres mysql redis mailpit`; report format `junit`; `security.dynamic` `off passive`; `fail_on` uses the API's severities.
 - Durations use Go syntax (`90s`, `15m`).
 - A secret that's referenced but missing → a **Blocker** naming it.
+
+## What the app is given (`runner/boot`)
+- **Services:** postgres `18-alpine`, mysql `8.4`, redis `7.4-alpine`, mailpit `v1.35.0` unless `version` says otherwise (a bare `16` becomes `16-alpine` where the default is alpine). Throwaway credentials `august`/`august`, database `app`, on the run's private network.
+- **Environment,** later entries winning: `POSTGRES_URL`, `MYSQL_URL`, `REDIS_URL`, `SMTP_URL` / `SMTP_HOST` / `SMTP_PORT` for the services, and `DATABASE_URL` when there is exactly one database; then `app.env`; then `PORT`; then `app.secrets`.
+- **Setup** commands run through `sh -c` with that environment plus `AUGUST_TEST_USERS`, a JSON list of `{role, email, password}`, so a seed script can create the users. Each has 10 minutes. The app itself never gets the users' passwords.
+- **Start:** `app.start` through `sh -c`, else the image's command. **Health:** `GET http://app:<port><health.path>` from inside the network must answer 2xx (redirects are not followed) within `health.timeout`. If the app exits first, the run stops at once with its log.
 - When the file is absent, the resolved config (from detection) is shown in the dashboard and can be copied into a new file.
 - Schema versions: `version: 1` now; breaking changes bump the version, and the runner supports N and N-1.

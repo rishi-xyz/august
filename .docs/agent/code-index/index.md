@@ -480,32 +480,55 @@
 |---|---|---|---|---|
 | `Enum` | `(t testing.TB, schema string) []string` | Enum returns the enum values of components.schemas[schema] in api/openapi.yaml, in order. | `runner/apitest/apitest.go:16` | exported API / interface |
 
+### `github.com/august-dev/august/runner/boot`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Error.Error` | `() string` | _(no doc comment)_ | `runner/boot/boot.go:61` | exported API / interface |
+| `Boot` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Result, error)` | Boot builds and starts the app in sb and waits until it is healthy. | `runner/boot/boot.go:65` | exported API / interface |
+| `buildImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Config) (string, error)` | buildImage builds the app image and turns a build failure into a blocker. | `runner/boot/boot.go:103` | boot.Boot |
+| `appEnv` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) (map[string]string, error)` | appEnv is the app's environment: what the services tell it, then app.env, then the secrets, each overriding the one before. | `runner/boot/boot.go:124` | boot.Boot |
+| `testUsers` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) ([]User, error)` | testUsers pairs the config's users with their passwords. | `runner/boot/boot.go:139` | boot.Boot |
+| `withEnv` | `(env map[string]string, k string, v string) map[string]string` | _(no doc comment)_ | `runner/boot/boot.go:151` | boot.Boot |
+| `missingSecret` | `(name string, field string) *Error` | _(no doc comment)_ | `runner/boot/boot.go:157` | boot.appEnv, boot.testUsers |
+| `noPort` | `() *Error` | _(no doc comment)_ | `runner/boot/boot.go:166` | boot.Boot |
+| `preset.image` | `(version string) string` | image is the service's image for the version august.yml names. | `runner/boot/services.go:76` | boot.startServices |
+| `serviceEnv` | `(services map[string]github.com/august-dev/august/runner/config.Service) map[string]string` | serviceEnv is what the app is told about its services. | `runner/boot/services.go:90` | boot.appEnv |
+| `startServices` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, services map[string]github.com/august-dev/august/runner/config.Service) error` | startServices starts every service, then waits until all are ready. | `runner/boot/services.go:107` | boot.Boot |
+| `waitReady` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, ready []string) error` | waitReady runs the readiness command until it succeeds. | `runner/boot/services.go:132` | boot.startServices |
+| `serviceFailed` | `(name string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/services.go:148` | boot.startServices, boot.waitReady |
+| `runSetup` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string, commands []string, env map[string]string) error` | runSetup runs each setup command in a fresh container from the app image, in order, after the services are ready. | `runner/boot/steps.go:16` | boot.Boot |
+| `runOne` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, spec github.com/august-dev/august/runner/sandbox.ContainerSpec) error` | runOne runs a setup command to its end and removes its container. | `runner/boot/steps.go:29` | boot.runSetup |
+| `setupFailed` | `(cmd string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/steps.go:50` | boot.runOne |
+| `startApp` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string, start string, env map[string]string) (github.com/august-dev/august/runner/sandbox.Container, error)` | startApp starts the app: the image's own command, or start through sh. | `runner/boot/steps.go:62` | boot.Boot |
+| `waitHealthy` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, app github.com/august-dev/august/runner/sandbox.Container, toolImage string, url string, timeout time.Duration) error` | waitHealthy runs the probe until the app answers, the app exits, or timeout passes. | `runner/boot/steps.go:83` | boot.Boot |
+| `appFailed` | `(step github.com/august-dev/august/runner/result.Step, title string, why string, log string) *Error` | _(no doc comment)_ | `runner/boot/steps.go:111` | boot.startApp, boot.waitHealthy |
+| `logs` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container) string` | logs is the container's output so far, for a blocker. | `runner/boot/steps.go:122` | boot.runOne, boot.waitHealthy, boot.waitReady |
+
 ### `github.com/august-dev/august/runner/build`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Error.Error` | `() string` | _(no doc comment)_ | `runner/build/build.go:60` | exported API / interface |
-| `Error.Blocker` | `(dockerfile string) github.com/august-dev/august/runner/result.Blocker` | Blocker explains the failure as the finding that stops the run. | `runner/build/build.go:63` | exported API / interface |
-| `Dockerfile` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (string, error)` | Dockerfile builds req in sb and returns the image to start the app from. | `runner/build/build.go:76` | exported API / interface |
-| `ready` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) error` | ready waits until BuildKit answers. | `runner/build/build.go:104` | build.Dockerfile |
-| `run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container, file string) error` | run builds the Dockerfile into an image tarball in the builder. | `runner/build/build.go:128` | build.Dockerfile |
-| `failure` | `(log string) string` | failure picks BuildKit's error line out of the log. | `runner/build/build.go:154` | build.run |
-| `load` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) (string, error)` | load copies the image tarball out of the builder and into the provider. | `runner/build/build.go:165` | build.Dockerfile |
-| `capped.Write` | `(p []byte) (int, error)` | _(no doc comment)_ | `runner/build/build.go:190` | exported API / interface |
-| `capped.String` | `() string` | _(no doc comment)_ | `runner/build/build.go:198` | build.run |
-| `Prepare` | `(root *os.Root, c github.com/august-dev/august/runner/config.Config) (Request, error)` | Prepare makes the build request for the checkout in root: its own Dockerfile, or one generated for its preset, so both build the same way. | `runner/build/prepare.go:15` | exported API / interface |
+| `Error.Error` | `() string` | _(no doc comment)_ | `runner/build/build.go:58` | exported API / interface |
+| `Error.Blocker` | `(dockerfile string) github.com/august-dev/august/runner/result.Blocker` | Blocker explains the failure as the finding that stops the run. | `runner/build/build.go:61` | boot.buildImage |
+| `Dockerfile` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (string, error)` | Dockerfile builds req in sb and returns the image to start the app from. | `runner/build/build.go:74` | boot.buildImage |
+| `ready` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) error` | ready waits until BuildKit answers. | `runner/build/build.go:102` | build.Dockerfile |
+| `run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container, file string) error` | run builds the Dockerfile into an image tarball in the builder. | `runner/build/build.go:126` | build.Dockerfile |
+| `failure` | `(log string) string` | failure picks BuildKit's error line out of the log. | `runner/build/build.go:152` | build.run |
+| `load` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) (string, error)` | load copies the image tarball out of the builder and into the provider. | `runner/build/build.go:163` | build.Dockerfile |
+| `Prepare` | `(root *os.Root, c github.com/august-dev/august/runner/config.Config) (Request, error)` | Prepare makes the build request for the checkout in root: its own Dockerfile, or one generated for its preset, so both build the same way. | `runner/build/prepare.go:15` | boot.buildImage |
 
 ### `github.com/august-dev/august/runner/cmd/august`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `runEgress` | `(args []string, stderr io.Writer) int` | runEgress serves the sandbox's egress proxy until SIGTERM. | `runner/cmd/august/egress.go:20` | august.run |
-| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:25` | entrypoint |
-| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:30` | august.main |
+| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:26` | entrypoint |
+| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:31` | august.main |
+| `runProbe` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runProbe waits for a URL to answer 2xx; exit 0 when it does, 1 on timeout. | `runner/cmd/august/probe.go:14` | august.run |
 
 ### `github.com/august-dev/august/runner/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:132` | exported API / interface |
-| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:142` | exported API / interface |
+| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:133` | exported API / interface |
+| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:143` | exported API / interface |
 | `Problem.String` | `() string` | _(no doc comment)_ | `runner/config/parse.go:31` | config.Error.Blocker, config.Error.Error |
 | `Error.Error` | `() string` | _(no doc comment)_ | `runner/config/parse.go:49` | exported API / interface |
 | `Error.Blocker` | `() github.com/august-dev/august/runner/result.Blocker` | Blocker turns the problems into the finding that stops the run. | `runner/config/parse.go:61` | exported API / interface |
@@ -577,6 +600,12 @@
 | `Proxy.deny` | `(w net/http.ResponseWriter, r *net/http.Request, dest string, err error)` | _(no doc comment)_ | `runner/egress/egress.go:231` | egress.Proxy.connect, egress.Proxy.forward |
 | `closeWrite` | `(c net.Conn)` | _(no doc comment)_ | `runner/egress/egress.go:242` | egress.Proxy.connect |
 
+### `github.com/august-dev/august/runner/health`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Check` | `(ctx context.Context, url string, interval time.Duration) error` | Check polls url every interval until it answers 2xx, and returns nil then. | `runner/health/health.go:19` | august.runProbe |
+| `probe` | `(ctx context.Context, c *net/http.Client, url string, prev error) error` | probe makes one request; prev is kept when ctx ended the request, so the error names what the app did, not the deadline. | `runner/health/health.go:43` | health.Check |
+
 ### `github.com/august-dev/august/runner/repo`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
@@ -592,9 +621,13 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Blocker.Fingerprint` | `() string` | Fingerprint identifies the blocker across runs, so the same failure on the next push is recognized as pre-existing. | `runner/result/blocker.go:41` | exported API / interface |
-| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:47` | build.Error.Blocker |
-| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | build.Error.Blocker, config.Error.Blocker, githubapp.summary.writeFindings |
-| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | githubapp.summary.annotations, result.CodeSpan |
+| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:47` | boot.appFailed, boot.serviceFailed, boot.setupFailed, build.Error.Blocker |
+| `LogTail.limit` | `() int` | _(no doc comment)_ | `runner/result/logtail.go:15` | result.LogTail.String, result.LogTail.Write |
+| `LogTail.Write` | `(p []byte) (int, error)` | Write implements io.Writer; it never fails. | `runner/result/logtail.go:23` | exported API / interface |
+| `LogTail.String` | `() string` | String is the kept log. | `runner/result/logtail.go:32` | build.run, result.ReadTail |
+| `ReadTail` | `(r io.Reader) string` | ReadTail reads r to its end and returns its last MaxLogBytes; a read error ends it early with what was read. | `runner/result/logtail.go:41` | boot.logs |
+| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.missingSecret, boot.setupFailed, build.Error.Blocker, config.Error.Blocker, +1 more |
+| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, githubapp.summary.annotations, result.CodeSpan |
 
 ### `github.com/august-dev/august/runner/sandbox`
 | Name | Signature | Description | Defined in | Used by |
@@ -616,7 +649,7 @@
 |---|---|---|---|---|
 | `box.ID` | `() string` | _(no doc comment)_ | `runner/sandbox/docker/box.go:57` | exported API / interface |
 | `box.Runtime` | `() github.com/august-dev/august/runner/sandbox.Runtime` | _(no doc comment)_ | `runner/sandbox/docker/box.go:58` | exported API / interface |
-| `box.use` | `(c *github.com/august-dev/august/runner/sandbox.Container) (unlock func(), err error)` | use read-locks the sandbox for one operation on c, which must be one of its containers; the caller must call the returned unlock. | `runner/sandbox/docker/box.go:62` | docker.box.CopyIn, docker.box.CopyOut, docker.box.Exec, docker.box.LoadImage, +3 more |
+| `box.use` | `(c *github.com/august-dev/august/runner/sandbox.Container) (unlock func(), err error)` | use read-locks the sandbox for one operation on c, which must be one of its containers; the caller must call the returned unlock. | `runner/sandbox/docker/box.go:62` | docker.box.CopyIn, docker.box.CopyOut, docker.box.Exec, docker.box.LoadImage, +4 more |
 | `box.has` | `(id string) bool` | _(no doc comment)_ | `runner/sandbox/docker/box.go:75` | docker.box.use |
 | `box.Start` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec) (github.com/august-dev/august/runner/sandbox.Container, error)` | Start creates and starts a container within the sandbox's budget. | `runner/sandbox/docker/box.go:83` | exported API / interface |
 | `box.startMember` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits) (string, error)` | startMember points c at its proxy, if it has one, and starts it. | `runner/sandbox/docker/box.go:109` | docker.box.Start |
@@ -628,12 +661,13 @@
 | `Provider.exitCode` | `(ctx context.Context, execID string) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | exitCode waits briefly for an exec whose output has ended to be reaped. | `runner/sandbox/docker/box.go:286` | docker.box.Exec |
 | `box.CopyIn` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, dir string, tar io.Reader) error` | CopyIn extracts the tar stream into dir. | `runner/sandbox/docker/box.go:305` | exported API / interface |
 | `box.CopyOut` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, path string) (io.ReadCloser, error)` | CopyOut returns path as a tar stream. | `runner/sandbox/docker/box.go:318` | exported API / interface |
-| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:332` | exported API / interface |
-| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:352` | exported API / interface |
-| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:370` | docker.box.Exec, docker.box.create |
-| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:379` | docker.box.Exec |
-| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:55` | exported API / interface |
-| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:79` | exported API / interface |
+| `box.Wait` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (int, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:334` | exported API / interface |
+| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:352` | exported API / interface |
+| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:372` | exported API / interface |
+| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:390` | docker.box.Exec, docker.box.create |
+| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:399` | docker.box.Exec |
+| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:55` | testbox.New |
+| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:79` | testbox.New |
 | `Provider.Name` | `() string` | Name is "docker". | `runner/sandbox/docker/docker.go:82` | exported API / interface |
 | `Provider.Create` | `(ctx context.Context, spec github.com/august-dev/august/runner/sandbox.Spec) (github.com/august-dev/august/runner/sandbox.Sandbox, error)` | Create makes the sandbox's internal network and, if the spec has an egress allowlist, starts the egress proxy: the one container that is also on a network with a route out. | `runner/sandbox/docker/docker.go:87` | exported API / interface |
 | `Provider.createNetwork` | `(ctx context.Context, name string, internal bool, labels map[string]string) error` | createNetwork makes a bridge network; internal ones have no route out. | `runner/sandbox/docker/docker.go:126` | docker.Provider.Create |
@@ -661,28 +695,34 @@
 ### `github.com/august-dev/august/runner/sandbox/docker/dockertest`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `RunnerImage` | `(t *testing.T) string` | RunnerImage builds deploy/images/runner from a fresh static binary, once per test binary, and returns its reference. | `runner/sandbox/docker/dockertest/dockertest.go:30` | exported API / interface |
+| `RunnerImage` | `(t *testing.T) string` | RunnerImage builds deploy/images/runner from a fresh static binary, once per test binary, and returns its reference. | `runner/sandbox/docker/dockertest/dockertest.go:30` | testbox.New |
 | `buildRunnerImage` | `(ctx context.Context, dir string) (string, error)` | buildRunnerImage builds the image under a lock shared by every test process: test packages run in parallel, and two builds of one tag at once can fail. | `runner/sandbox/docker/dockertest/dockertest.go:42` | dockertest.RunnerImage |
 
 ### `github.com/august-dev/august/runner/sandbox/sandboxtest`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Run` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | Run runs the suite against p. | `runner/sandbox/sandboxtest/sandboxtest.go:24` | exported API / interface |
-| `NewSandbox` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | NewSandbox creates a sandbox with a fresh run ID, destroyed after the test. | `runner/sandbox/sandboxtest/sandboxtest.go:49` | sandboxtest.testBudget, sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, +8 more |
-| `Sleeper` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, name string) github.com/august-dev/august/runner/sandbox.Container` | Sleeper starts a container from Image that runs until the sandbox ends. | `runner/sandbox/sandboxtest/sandboxtest.go:71` | sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, sandboxtest.testExecTimeout, +4 more |
-| `Sh` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, script string) (int, string, string)` | Sh runs script with sh -c and returns its exit code, stdout and stderr. | `runner/sandbox/sandboxtest/sandboxtest.go:81` | sandboxtest.testCopy, sandboxtest.testExec, sandboxtest.testNetwork, sandboxtest.testNoEgress, +1 more |
-| `testExec` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:91` | sandboxtest.Run |
-| `testExecTimeout` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:107` | sandboxtest.Run |
-| `testNetwork` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNetwork checks that containers reach each other by name. | `runner/sandbox/sandboxtest/sandboxtest.go:118` | sandboxtest.Run |
-| `testNoEgress` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNoEgress checks that a sandbox with no allowlist reaches nothing outside. | `runner/sandbox/sandboxtest/sandboxtest.go:142` | sandboxtest.Run |
-| `testCopy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:152` | sandboxtest.Run |
-| `testLogs` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:185` | sandboxtest.Run |
-| `testBudget` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:209` | sandboxtest.Run |
-| `testDestroy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:222` | sandboxtest.Run |
-| `testRemove` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testRemove checks that a removed container is gone and its budget back. | `runner/sandbox/sandboxtest/sandboxtest.go:240` | sandboxtest.Run |
-| `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:260` | sandboxtest.Run |
-| `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:278` | sandboxtest.Run |
-| `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:289` | sandboxtest.Run |
+| `NewSandbox` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | NewSandbox creates a sandbox with a fresh run ID, destroyed after the test. | `runner/sandbox/sandboxtest/sandboxtest.go:50` | sandboxtest.testBudget, sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, +10 more |
+| `Sleeper` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, name string) github.com/august-dev/august/runner/sandbox.Container` | Sleeper starts a container from Image that runs until the sandbox ends. | `runner/sandbox/sandboxtest/sandboxtest.go:72` | sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, sandboxtest.testExecTimeout, +5 more |
+| `Sh` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, script string) (int, string, string)` | Sh runs script with sh -c and returns its exit code, stdout and stderr. | `runner/sandbox/sandboxtest/sandboxtest.go:82` | sandboxtest.testCopy, sandboxtest.testExec, sandboxtest.testNetwork, sandboxtest.testNoEgress, +1 more |
+| `testWait` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testWait checks that Wait returns the exit code, also of a container that already exited, and that Destroy ends a wait. | `runner/sandbox/sandboxtest/sandboxtest.go:94` | sandboxtest.Run |
+| `testExec` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:121` | sandboxtest.Run |
+| `testExecTimeout` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:137` | sandboxtest.Run |
+| `testNetwork` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNetwork checks that containers reach each other by name. | `runner/sandbox/sandboxtest/sandboxtest.go:148` | sandboxtest.Run |
+| `testNoEgress` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNoEgress checks that a sandbox with no allowlist reaches nothing outside. | `runner/sandbox/sandboxtest/sandboxtest.go:172` | sandboxtest.Run |
+| `testCopy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:182` | sandboxtest.Run |
+| `testLogs` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:215` | sandboxtest.Run |
+| `testBudget` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:239` | sandboxtest.Run |
+| `testDestroy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:252` | sandboxtest.Run |
+| `testRemove` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testRemove checks that a removed container is gone and its budget back. | `runner/sandbox/sandboxtest/sandboxtest.go:270` | sandboxtest.Run |
+| `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:290` | sandboxtest.Run |
+| `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:308` | sandboxtest.Run |
+| `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:319` | sandboxtest.Run |
+
+### `github.com/august-dev/august/runner/testbox`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(t *testing.T, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | New creates a sandbox on Docker, with the runner image for its proxies. | `runner/testbox/testbox.go:15` | exported API / interface |
 
 ## TypeScript
 

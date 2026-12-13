@@ -1,0 +1,158 @@
+package boot
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/august-dev/august/runner/config"
+	"github.com/august-dev/august/runner/result"
+	"github.com/august-dev/august/runner/sandbox"
+	"github.com/august-dev/august/runner/sandbox/docker/dockertest"
+	"github.com/august-dev/august/runner/testbox"
+)
+
+// app is a repository whose Dockerfile serves /health with busybox httpd;
+// cmd replaces its command.
+func app(t *testing.T, cmd string) *os.Root {
+	t.Helper()
+	dir := t.TempDir()
+	if cmd == "" {
+		cmd = "httpd -f -p $PORT -h /www"
+	}
+	dockerfile := "FROM busybox:1.37.0\nRUN mkdir /www && echo ok > /www/health\nCMD [\"sh\", \"-c\", \"" + cmd + "\"]\n"
+	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(dockerfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
+}
+
+func baseConfig() config.Config {
+	return config.Config{Version: config.Version, App: config.App{
+		Build: config.Build{Dockerfile: "Dockerfile"}, Port: 8080,
+		Health: config.Health{Path: "/health", Timeout: config.Duration(time.Minute)},
+	}}
+}
+
+// TestBoot boots an app with services, setup, a secret and a test user.
+// The setup command checks what it is given; the probe checks the app.
+func TestBoot(t *testing.T) {
+	t.Parallel()
+	c := baseConfig()
+	c.App.Secrets = []string{"API_KEY"}
+	c.Services = map[string]config.Service{"postgres": {}, "redis": {}, "mailpit": {}}
+	c.Users = []config.User{{Role: "admin", Email: "admin@example.test", PasswordSecret: "ADMIN_PW"}}
+	c.Setup = []string{
+		`test "$DATABASE_URL" = "postgres://august:august@postgres:5432/app?sslmode=disable"`,
+		`nc -z postgres 5432 && nc -z redis 6379 && nc -z mailpit 1025`,
+		`test "$API_KEY" = s3cret && echo "$AUGUST_TEST_USERS" | grep -q '"password":"pw"'`,
+	}
+	res, err := Boot(t.Context(), testbox.New(t, sandbox.Spec{}), Request{
+		Root: app(t, ""), Config: c, ToolImage: dockertest.RunnerImage(t),
+		Secrets: map[string]string{"API_KEY": "s3cret", "ADMIN_PW": "pw"},
+	})
+	if err != nil {
+		var be *Error
+		if errors.As(err, &be) {
+			t.Fatalf("%v: %s\n%s", err, be.Blocker.Detail, be.Blocker.Logs)
+		}
+		t.Fatal(err)
+	}
+	if res.URL != "http://app:8080" || len(res.Users) != 1 || res.Users[0].Password != "pw" {
+		t.Errorf("result = %+v", res)
+	}
+}
+
+// TestBootBlockers checks each step's failure becomes its blocker, with
+// the log that explains it.
+func TestBootBlockers(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name               string
+		cmd, health, setup string
+		step               result.Step
+		detail, log        string
+	}{
+		{name: "setup fails", setup: "echo migrating; exit 4", step: result.StepSetup, detail: "exited with code 4", log: "migrating"},
+		{name: "app exits", cmd: "echo crashing; exit 1", step: result.StepStart, detail: "exited with code 1", log: "crashing"},
+		{name: "unhealthy", health: "/missing", step: result.StepHealth, detail: "status 404"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := baseConfig()
+			c.App.Health.Timeout = config.Duration(3 * time.Second)
+			if tt.health != "" {
+				c.App.Health.Path = tt.health
+			}
+			if tt.setup != "" {
+				c.Setup = []string{tt.setup}
+			}
+			_, err := Boot(t.Context(), testbox.New(t, sandbox.Spec{}), Request{Root: app(t, tt.cmd), Config: c, ToolImage: dockertest.RunnerImage(t)})
+			var be *Error
+			if !errors.As(err, &be) {
+				t.Fatalf("err = %v, want a blocker", err)
+			}
+			b := be.Blocker
+			if b.Step != tt.step || !strings.Contains(b.Detail, tt.detail) || !strings.Contains(b.Logs, tt.log) {
+				t.Errorf("blocker = %+v", b)
+			}
+		})
+	}
+}
+
+// TestBootChecksConfigFirst: config problems stop the boot before any
+// container starts (the sandbox is nil).
+func TestBootChecksConfigFirst(t *testing.T) {
+	t.Parallel()
+	missing := baseConfig()
+	missing.App.Secrets = []string{"STRIPE_KEY"}
+	noPort := baseConfig()
+	noPort.App.Port = 0
+	for _, c := range []config.Config{missing, noPort} {
+		_, err := Boot(t.Context(), nil, Request{Config: c})
+		var be *Error
+		if !errors.As(err, &be) {
+			t.Fatalf("err = %v, want a blocker", err)
+		}
+	}
+}
+
+func TestServiceEnvAndImages(t *testing.T) {
+	t.Parallel()
+	both := serviceEnv(map[string]config.Service{"postgres": {}, "mysql": {}})
+	if _, ok := both["DATABASE_URL"]; ok || both["MYSQL_URL"] == "" || both["POSTGRES_URL"] == "" {
+		t.Errorf("two databases: %v; want no DATABASE_URL", both)
+	}
+	if got := serviceEnv(map[string]config.Service{"mysql": {}})["DATABASE_URL"]; !strings.HasPrefix(got, "mysql://") {
+		t.Errorf("DATABASE_URL = %q", got)
+	}
+	for _, tt := range []struct{ name, version, want string }{
+		{"postgres", "", "postgres:18-alpine"},
+		{"postgres", "16", "postgres:16-alpine"},
+		{"postgres", "16-bookworm", "postgres:16-bookworm"},
+		{"mysql", "8.0", "mysql:8.0"},
+		{"mailpit", "1.20.0", "axllent/mailpit:v1.20.0"},
+	} {
+		if got := presets[tt.name].image(tt.version); got != tt.want {
+			t.Errorf("image(%s, %q) = %s, want %s", tt.name, tt.version, got, tt.want)
+		}
+	}
+}
+
+// TestMySQL checks the MySQL preset's readiness command against the image.
+func TestMySQL(t *testing.T) {
+	t.Parallel()
+	sb := testbox.New(t, sandbox.Spec{})
+	if err := startServices(t.Context(), sb, map[string]config.Service{"mysql": {}}); err != nil {
+		t.Fatal(err)
+	}
+}

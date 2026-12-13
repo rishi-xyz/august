@@ -329,6 +329,26 @@ func (s *box) CopyOut(ctx context.Context, c sandbox.Container, path string) (io
 }
 
 // Logs returns the container's stdout and stderr so far, interleaved.
+// Wait implements sandbox.Sandbox. The sandbox lock is released before
+// waiting, so Destroy can end the wait.
+func (s *box) Wait(ctx context.Context, c sandbox.Container) (int, error) {
+	unlock, err := s.use(&c)
+	if err != nil {
+		return 0, err
+	}
+	unlock()
+	res := s.p.api.ContainerWait(ctx, c.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+	select {
+	case r := <-res.Result:
+		if r.Error != nil && r.Error.Message != "" {
+			return 0, fmt.Errorf("wait for %s: %s", c.Name, r.Error.Message)
+		}
+		return int(r.StatusCode), nil
+	case err := <-res.Error:
+		return 0, fmt.Errorf("wait for %s: %w", c.Name, err)
+	}
+}
+
 func (s *box) Logs(ctx context.Context, c sandbox.Container) (io.ReadCloser, error) {
 	unlock, err := s.use(&c)
 	if err != nil {

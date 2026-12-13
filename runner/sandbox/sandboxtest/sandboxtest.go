@@ -25,6 +25,7 @@ func Run(t *testing.T, p sandbox.Provider) {
 	t.Helper()
 	tests := map[string]func(*testing.T, sandbox.Provider){
 		"exec":           testExec,
+		"wait":           testWait,
 		"exec timeout":   testExecTimeout,
 		"network":        testNetwork,
 		"no egress":      testNoEgress,
@@ -86,6 +87,35 @@ func Sh(t *testing.T, s sandbox.Sandbox, c sandbox.Container, script string) (in
 		t.Fatalf("exec %q: %v", script, err)
 	}
 	return res.ExitCode, out.String(), errOut.String()
+}
+
+// testWait checks that Wait returns the exit code, also of a container that
+// already exited, and that Destroy ends a wait.
+func testWait(t *testing.T, p sandbox.Provider) {
+	s := NewSandbox(t, p, sandbox.Spec{})
+	c, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "job", Role: sandbox.RoleApp, Image: Image, Cmd: []string{"sh", "-c", "exit 7"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if code, err := s.Wait(t.Context(), c); err != nil || code != 7 {
+			t.Errorf("Wait = %d, %v; want 7", code, err)
+		}
+	}
+	long := Sleeper(t, s, "long")
+	// Destroy kills the container, so the wait may end with an exit code
+	// or an error: either way, it must end.
+	done := make(chan struct{})
+	go func() { _, _ = s.Wait(t.Context(), long); close(done) }()
+	time.Sleep(200 * time.Millisecond)
+	if err := s.Destroy(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Error("Destroy did not end a Wait")
+	}
 }
 
 func testExec(t *testing.T, p sandbox.Provider) {

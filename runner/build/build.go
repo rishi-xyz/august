@@ -26,8 +26,6 @@ const (
 	Timeout = 15 * time.Minute
 	// readyTimeout bounds BuildKit's start.
 	readyTimeout = time.Minute
-	// maxLog bounds the build output kept in memory.
-	maxLog = 4 << 20
 )
 
 // Paths inside the builder; BuildKit runs as this uid.
@@ -137,7 +135,7 @@ func run(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container, file stri
 		args = append(args, "--opt", "build-arg:"+k+"="+proxy)
 	}
 	args = append(args, "--opt", "build-arg:NO_PROXY=localhost,127.0.0.1", "--opt", "build-arg:no_proxy=localhost,127.0.0.1")
-	log := &capped{max: maxLog}
+	log := &result.LogTail{}
 	res, err := sb.Exec(ctx, b, sandbox.ExecSpec{Cmd: args, Stdout: log, Stderr: log})
 	switch {
 	case err != nil && errors.Is(err, context.DeadlineExceeded):
@@ -178,26 +176,4 @@ func load(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container) (string,
 		return "", fmt.Errorf("load the built image: %w", err)
 	}
 	return ref, nil
-}
-
-// capped keeps about the last max bytes written to it: a failure is at the
-// end of the log.
-type capped struct {
-	buf []byte
-	max int
-}
-
-func (c *capped) Write(p []byte) (int, error) {
-	c.buf = append(c.buf, p...)
-	if len(c.buf) > 2*c.max {
-		c.buf = append(c.buf[:0], c.buf[len(c.buf)-c.max:]...)
-	}
-	return len(p), nil
-}
-
-func (c *capped) String() string {
-	if len(c.buf) > c.max {
-		return string(c.buf[len(c.buf)-c.max:])
-	}
-	return string(c.buf)
 }

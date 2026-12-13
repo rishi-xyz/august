@@ -17,7 +17,8 @@ type Config struct {
 	Version  int                `yaml:"version"`
 	App      App                `yaml:"app"`
 	Services map[string]Service `yaml:"services"`
-	// Setup commands run in order in the app container once services are healthy.
+	// Setup commands run in order, each in a fresh container from the app
+	// image, once services are healthy.
 	Setup    []string `yaml:"setup"`
 	Users    []User   `yaml:"users"`
 	Auth     Auth     `yaml:"auth"`

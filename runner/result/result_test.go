@@ -50,3 +50,18 @@ func TestFingerprint(t *testing.T) {
 		t.Errorf("fingerprints %s %s %s", a.Fingerprint(), b.Fingerprint(), c.Fingerprint())
 	}
 }
+
+func TestLogTailKeepsTheEnd(t *testing.T) {
+	t.Parallel()
+	l := &LogTail{Max: 10}
+	for range 100 {
+		_, _ = l.Write([]byte("abcdefghij"))
+	}
+	_, _ = l.Write([]byte("END"))
+	if got := l.String(); len(got) != 10 || !strings.HasSuffix(got, "END") {
+		t.Errorf("LogTail = %q", got)
+	}
+	if got := ReadTail(strings.NewReader("short")); got != "short" {
+		t.Errorf("ReadTail = %q", got)
+	}
+}
