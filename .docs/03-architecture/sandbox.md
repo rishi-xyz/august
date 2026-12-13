@@ -52,7 +52,12 @@ network: august-run-<id>   (internal, no default route)
 
 ## Boot process (`runner/boot`)
 1. **Clone** at the SHA (shallow; installation token, read-only, TTL ≤ 10 min). Built in `runner/repo`: `git init` + `fetch --depth=1 <url> <sha>` + detached checkout, https only, 10-minute timeout. Git runs with no system or user config, hooks off, submodules and LFS off, no prompts. The token goes in an `Authorization` header set through git's environment (`GIT_CONFIG_*`), so it is in neither argv nor `.git/config`, and it is masked in error text. Symlinks are checked out as links, never followed.
-2. **Resolve config:** `august.yml` if present, else **detection** (framework, package manager, Dockerfile, compose, devcontainer). The resolved config is recorded with the run.
+2. **Resolve config:** `august.yml` if present, else **detection** (framework, package manager, Dockerfile, compose, devcontainer). The resolved config is recorded with the run. Built in `runner/detect`:
+   - **Stacks:** Node (package manager from the lockfile; port from the framework: Next/Nuxt/Remix/Express/Nest 3000, Vite/SvelteKit 5173, Astro 4321; start from the `start`, else `dev`, script), Python (Django, FastAPI, Flask), Ruby (Rails), Go.
+   - **Services and setup** from dependencies: Prisma's datasource provider, `pg`/`mysql2`/`redis`/`nodemailer` and their Python, Ruby and Go equivalents; migrations for Prisma, Django and Rails.
+   - **The repository's own Dockerfile** (port from `EXPOSE`) **or compose file** (the built service that publishes a port) wins over a preset, and the image's command replaces the preset's start command.
+   - `Resolve` lays the file over the detected values: a value the file sets wins, a section it sets replaces the detected one, then defaults fill the rest (health `/` within 2 min, run timeout 30 min). Every detected or default value carries its evidence for the dashboard.
+   - The checkout is read through `os.Root`, so a symlink in the repository cannot point detection outside it. **devcontainer.json** is not read yet.
 3. **Build:** the repo's Dockerfile or compose, else a stack preset image (Node, Python, Ruby, Go), with a dependency cache volume keyed by lockfile hash.
 4. **Services:** start DB and stubs; wait until healthy.
 5. **Setup:** migrate, seed, then create test users (`users:` in config).

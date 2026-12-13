@@ -503,18 +503,46 @@
 | `syntaxProblem` | `(err error) Problem` | _(no doc comment)_ | `runner/config/parse.go:188` | config.Parse, config.decodeProblems |
 | `decodeProblems` | `(err error) []Problem` | decodeProblems splits a decode error into one problem per field. | `runner/config/parse.go:198` | config.Parse |
 | `checker.add` | `(field string, format string, a ...any)` | _(no doc comment)_ | `runner/config/validate.go:46` | config.Config.validate, config.checker.app, config.checker.build, config.checker.flows, +7 more |
-| `Config.validate` | `(lines map[string]int) []Problem` | validate returns every problem with c; lines maps fields to lines. | `runner/config/validate.go:51` | config.Parse |
-| `checker.app` | `(a App)` | _(no doc comment)_ | `runner/config/validate.go:82` | config.Config.validate |
-| `checker.build` | `(b Build)` | _(no doc comment)_ | `runner/config/validate.go:108` | config.checker.app |
-| `checker.services` | `(svcs map[string]Service)` | _(no doc comment)_ | `runner/config/validate.go:128` | config.Config.validate |
-| `checker.users` | `(users []User)` | _(no doc comment)_ | `runner/config/validate.go:139` | config.Config.validate |
-| `checker.auth` | `(a Auth)` | _(no doc comment)_ | `runner/config/validate.go:161` | config.Config.validate |
-| `checker.suites` | `(suites []Suite)` | _(no doc comment)_ | `runner/config/validate.go:168` | config.Config.validate |
-| `checker.flows` | `(f Flows)` | _(no doc comment)_ | `runner/config/validate.go:191` | config.Config.validate |
-| `checker.security` | `(s Security)` | _(no doc comment)_ | `runner/config/validate.go:205` | config.Config.validate |
-| `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:214` | config.checker.app, config.checker.auth, config.checker.users |
-| `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:221` | config.checker.build, config.checker.suites |
-| `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:231` | config.checker.app, config.checker.auth, config.checker.flows |
+| `Config.Validate` | `() []Problem` | Validate returns every problem with c, for a config that did not come from a file (such as a resolved one); the problems have no line numbers. | `runner/config/validate.go:52` | exported API / interface |
+| `Config.validate` | `(lines map[string]int) []Problem` | validate returns every problem with c; lines maps fields to lines. | `runner/config/validate.go:55` | config.Config.Validate, config.Parse |
+| `checker.app` | `(a App)` | _(no doc comment)_ | `runner/config/validate.go:86` | config.Config.validate |
+| `checker.build` | `(b Build)` | _(no doc comment)_ | `runner/config/validate.go:112` | config.checker.app |
+| `checker.services` | `(svcs map[string]Service)` | _(no doc comment)_ | `runner/config/validate.go:132` | config.Config.validate |
+| `checker.users` | `(users []User)` | _(no doc comment)_ | `runner/config/validate.go:143` | config.Config.validate |
+| `checker.auth` | `(a Auth)` | _(no doc comment)_ | `runner/config/validate.go:165` | config.Config.validate |
+| `checker.suites` | `(suites []Suite)` | _(no doc comment)_ | `runner/config/validate.go:172` | config.Config.validate |
+| `checker.flows` | `(f Flows)` | _(no doc comment)_ | `runner/config/validate.go:195` | config.Config.validate |
+| `checker.security` | `(s Security)` | _(no doc comment)_ | `runner/config/validate.go:209` | config.Config.validate |
+| `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:218` | config.checker.app, config.checker.auth, config.checker.users |
+| `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:225` | config.checker.build, config.checker.suites |
+| `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:235` | config.checker.app, config.checker.auth, config.checker.flows |
+
+### `github.com/august-dev/august/runner/detect`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `detector.set` | `(field string, value string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:56` | detect.detector.compose, detect.detector.containers, detect.detector.service, detect.detector.setup, +1 more |
+| `detector.exists` | `(name string) bool` | _(no doc comment)_ | `runner/detect/detect.go:60` | detect.Detect, detect.detector.node, detect.detector.python |
+| `detector.read` | `(name string) []byte` | read returns a file's content, or nil if it is missing or too large. | `runner/detect/detect.go:66` | detect.detector.containers, detect.detector.golang, detect.detector.node, detect.detector.nodeServices, +2 more |
+| `Detect` | `(fsys io/fs.FS) Result` | Detect inspects the repository in fsys. | `runner/detect/detect.go:79` | exported API / interface |
+| `detector.stack` | `(preset string, port int, start string, evidence string)` | stack records a preset with its port, start command and evidence. | `runner/detect/detect.go:97` | detect.detector.golang, detect.detector.node, detect.detector.python, detect.detector.ruby |
+| `detector.service` | `(name string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:111` | detect.detector.depServices, detect.detector.nodeServices |
+| `detector.setup` | `(cmd string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:121` | detect.detector.nodeServices, detect.detector.python, detect.detector.ruby |
+| `detector.containers` | `()` | containers prefers the repository's own Dockerfile or compose file over a preset, keeping the detected port unless the file names one. | `runner/detect/detect.go:129` | detect.Detect |
+| `detector.compose` | `(file string, b []byte)` | compose picks the service that is built from the repository and publishes a port. | `runner/detect/detect.go:155` | detect.detector.containers |
+| `exposed` | `(dockerfile []byte) int` | exposed is the first port a Dockerfile exposes. | `runner/detect/detect.go:189` | detect.detector.containers |
+| `containerPort` | `(mapping string) int` | containerPort reads the container side of a compose port mapping such as "8080:3000" or "127.0.0.1:8080:3000/tcp". | `runner/detect/detect.go:202` | detect.detector.compose |
+| `packageJSON.has` | `(dep string) bool` | _(no doc comment)_ | `runner/detect/detect.go:219` | detect.detector.node, detect.detector.nodeServices |
+| `parseJSON` | `(b []byte, v any) bool` | _(no doc comment)_ | `runner/detect/detect.go:225` | detect.detector.node |
+| `Resolve` | `(detected Result, file *github.com/august-dev/august/runner/config.Config) (github.com/august-dev/august/runner/config.Config, []Reason)` | Resolve merges what was detected with the repository's august.yml (file, nil when there is none) and the defaults, and returns the config the run uses with the reasons for each detected or default value. | `runner/detect/resolve.go:13` | exported API / interface |
+| `overlay` | `(c github.com/august-dev/august/runner/config.Config, f github.com/august-dev/august/runner/config.Config) github.com/august-dev/august/runner/config.Config` | overlay applies the file's values over the detected ones. | `runner/detect/resolve.go:55` | detect.Resolve |
+| `keep` | `(reasons []Reason, f github.com/august-dev/august/runner/config.Config) []Reason` | keep drops the reasons for values the file overrode. | `runner/detect/resolve.go:94` | detect.Resolve |
+| `detector.node` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:31` | detect.Detect |
+| `detector.nodeServices` | `(pkg packageJSON, pm string)` | _(no doc comment)_ | `runner/detect/stacks.go:68` | detect.detector.node |
+| `dbService` | `(provider string) string` | _(no doc comment)_ | `runner/detect/stacks.go:99` | detect.detector.nodeServices |
+| `detector.python` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:106` | detect.Detect |
+| `detector.ruby` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:124` | detect.Detect |
+| `detector.golang` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:135` | detect.Detect |
+| `detector.depServices` | `(deps string, where string, markers map[string]string)` | depServices adds a service for each marker found in deps. | `runner/detect/stacks.go:142` | detect.detector.golang, detect.detector.python, detect.detector.ruby |
 
 ### `github.com/august-dev/august/runner/egress`
 | Name | Signature | Description | Defined in | Used by |

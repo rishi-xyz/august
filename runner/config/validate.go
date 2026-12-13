@@ -47,6 +47,10 @@ func (k *checker) add(field, format string, a ...any) {
 	k.problems = append(k.problems, Problem{Path: field, Line: k.lines[field], Message: fmt.Sprintf(format, a...)})
 }
 
+// Validate returns every problem with c, for a config that did not come
+// from a file (such as a resolved one); the problems have no line numbers.
+func (c *Config) Validate() []Problem { return c.validate(nil) }
+
 // validate returns every problem with c; lines maps fields to lines.
 func (c *Config) validate(lines map[string]int) []Problem {
 	k := &checker{lines: lines}
