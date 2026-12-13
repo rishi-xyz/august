@@ -51,7 +51,7 @@ network: august-run-<id>   (internal, no default route)
 - The agent's LLM traffic goes from the agent through the proxy to the control plane's LLM proxy (cloud), or to the BYO provider endpoint (self-hosted). It is **never** routable from `app`.
 
 ## Boot process (`runner/boot`)
-1. **Clone** at the SHA (shallow; installation token, read-only, TTL ≤ 10 min).
+1. **Clone** at the SHA (shallow; installation token, read-only, TTL ≤ 10 min). Built in `runner/repo`: `git init` + `fetch --depth=1 <url> <sha>` + detached checkout, https only, 10-minute timeout. Git runs with no system or user config, hooks off, submodules and LFS off, no prompts. The token goes in an `Authorization` header set through git's environment (`GIT_CONFIG_*`), so it is in neither argv nor `.git/config`, and it is masked in error text. Symlinks are checked out as links, never followed.
 2. **Resolve config:** `august.yml` if present, else **detection** (framework, package manager, Dockerfile, compose, devcontainer). The resolved config is recorded with the run.
 3. **Build:** the repo's Dockerfile or compose, else a stack preset image (Node, Python, Ruby, Go), with a dependency cache volume keyed by lockfile hash.
 4. **Services:** start DB and stubs; wait until healthy.

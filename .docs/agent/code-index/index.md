@@ -531,6 +531,13 @@
 | `Proxy.deny` | `(w net/http.ResponseWriter, r *net/http.Request, dest string, err error)` | _(no doc comment)_ | `runner/egress/egress.go:231` | egress.Proxy.connect, egress.Proxy.forward |
 | `closeWrite` | `(c net.Conn)` | _(no doc comment)_ | `runner/egress/egress.go:242` | egress.Proxy.connect |
 
+### `github.com/august-dev/august/runner/repo`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Clone` | `(ctx context.Context, src Source, dir string) error` | Clone checks out src.SHA into dir, which must not exist or be empty. | `runner/repo/clone.go:44` | exported API / interface |
+| `git` | `(ctx context.Context, src Source, step string, args []string) error` | git runs one git command with the hardened environment. | `runner/repo/clone.go:72` | repo.Clone |
+| `env` | `(src Source) []string` | env is a minimal environment: no user or system git config, no prompts, no hooks, no LFS, and only the allowed transport. | `runner/repo/clone.go:94` | repo.git |
+
 ### `github.com/august-dev/august/runner/result`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
