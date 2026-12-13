@@ -84,6 +84,9 @@ func (s *box) Start(ctx context.Context, c sandbox.ContainerSpec) (sandbox.Conta
 	if err := c.Validate(); err != nil {
 		return sandbox.Container{}, err
 	}
+	if err := checkImageRef(c.Image, imageRepo(s.spec.RunID)); err != nil {
+		return sandbox.Container{}, err
+	}
 	unlock, err := s.use(nil)
 	if err != nil {
 		return sandbox.Container{}, err

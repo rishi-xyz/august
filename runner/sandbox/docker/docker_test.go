@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -185,6 +186,14 @@ func TestLoadImage(t *testing.T) {
 		t.Fatalf("start the loaded image: %v", err)
 	}
 
+	other := sandboxtest.NewSandbox(t, p, sandbox.Spec{})
+	for i, steal := range []string{ref, "docker.io/library/" + ref, imageID(t, p, ref), strings.TrimPrefix(imageID(t, p, ref), "sha256:")[:12]} {
+		spec := sandbox.ContainerSpec{Name: fmt.Sprintf("thief-%d", i), Role: sandbox.RoleApp, Image: steal}
+		if _, err := other.Start(ctx, spec); !errors.Is(err, sandbox.ErrInvalid) {
+			t.Errorf("another sandbox started %q: %v", steal, err)
+		}
+	}
+
 	small := sandboxtest.NewSandbox(t, p, sandbox.Spec{Limits: sandbox.Limits{CPUs: 1, MemoryBytes: sandbox.GiB, DiskBytes: 1 << 20, PIDs: 64}})
 	if _, err := small.LoadImage(ctx, bytes.NewReader(hostile.Bytes())); !errors.Is(err, sandbox.ErrOverBudget) {
 		t.Errorf("an image over the disk limit: %v, want ErrOverBudget", err)
@@ -238,5 +247,19 @@ func TestPoolsExhaustedIsCapacity(t *testing.T) {
 	err := errors.New("Error response from daemon: all predefined address pools have been fully subnetted")
 	if !poolsExhausted(err) || poolsExhausted(errors.New("network with name x already exists")) {
 		t.Error("poolsExhausted misreads Docker's errors")
+	}
+}
+
+func TestCheckImageRef(t *testing.T) {
+	t.Parallel()
+	own := "august-run-a"
+	for ref, ok := range map[string]bool{
+		"busybox:1.37.0": true, "august-run-a:1": true, "docker.io/library/august-run-a:2": true, "registry:5000/app:1": true,
+		"august-run-b:1": false, "august-run-b": false, "docker.io/library/august-run-b:1": false, "library/august-run-b:1": false,
+		"august-run-b@sha256:" + strings.Repeat("a", 64): false, "sha256:" + strings.Repeat("a", 64): false, "a7dbc319b143": false,
+	} {
+		if err := checkImageRef(ref, own); (err == nil) != ok {
+			t.Errorf("checkImageRef(%q) = %v, want ok=%v", ref, err, ok)
+		}
 	}
 }

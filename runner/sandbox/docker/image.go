@@ -23,6 +23,30 @@ const maxMetadata = 1 << 20
 // imageRepo is the repository loaded images are named in, one per sandbox.
 func imageRepo(runID string) string { return "august-run-" + runID }
 
+// imageIDRe matches an image ID or ID prefix, which the daemon resolves to
+// any local image.
+var imageIDRe = regexp.MustCompile(`^(sha256:)?[0-9a-f]+$`)
+
+// checkImageRef refuses an image another sandbox loaded. The daemon uses a
+// local image before pulling, so without this a container could start from
+// another run's build, under any spelling of its name or by its ID.
+func checkImageRef(ref, own string) error {
+	if imageIDRe.MatchString(ref) {
+		return fmt.Errorf("%w: image %q: start images by name, not by ID", sandbox.ErrInvalid, ref)
+	}
+	name, _, _ := strings.Cut(ref, "@")
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		name = name[:i]
+	}
+	for _, prefix := range []string{"docker.io/library/", "index.docker.io/library/", "docker.io/", "index.docker.io/", "library/"} {
+		name = strings.TrimPrefix(name, prefix)
+	}
+	if strings.HasPrefix(name, "august-run-") && name != own {
+		return fmt.Errorf("%w: image %q belongs to another sandbox", sandbox.ErrInvalid, ref)
+	}
+	return nil
+}
+
 // LoadImage loads an image built in the sandbox under a sandbox-scoped name.
 // The tarball came out of the sandbox, so it is untrusted: before the
 // daemon sees it, its own names are replaced, or it could overwrite images
