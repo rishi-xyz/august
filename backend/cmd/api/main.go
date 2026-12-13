@@ -12,6 +12,7 @@ import (
 	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/httpx"
 	"github.com/august-dev/august/backend/internal/mail"
+	"github.com/august-dev/august/backend/internal/org"
 )
 
 func main() {
@@ -27,7 +28,7 @@ func serve(ctx context.Context, d app.Deps) error {
 	authSvc := auth.New(auth.Options{
 		Store: d.Store, Mailer: mailer, Log: d.Log, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHubOAuth,
 	})
-	h, err := api.NewHandler(&api.Server{Auth: authSvc, Store: d.Store, Log: d.Log}, d.Config.PublicURL)
+	h, err := api.NewHandler(&api.Server{Auth: authSvc, Orgs: org.New(d.Store), Store: d.Store, Log: d.Log}, d.Config.PublicURL)
 	if err != nil {
 		return err
 	}

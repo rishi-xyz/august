@@ -10,6 +10,8 @@ import (
 
 	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/config"
+	"github.com/august-dev/august/backend/internal/org"
+	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 )
 
@@ -21,6 +23,7 @@ const (
 type testAPI struct {
 	h    http.Handler
 	mail *testutil.Mailbox
+	db   *store.Store
 }
 
 // newTestAPI serves the API on a fresh database; gh may be nil (GitHub off).
@@ -35,11 +38,11 @@ func newTestAPI(t *testing.T, gh *testutil.FakeGitHub) testAPI {
 		ghURL, _ := url.Parse(gh.URL)
 		o.GitHub = &config.GitHubOAuth{ClientID: gh.ClientID, ClientSecret: gh.ClientSecret, WebURL: ghURL, APIURL: ghURL}
 	}
-	h, err := NewHandler(&Server{Auth: auth.New(o), Store: db, Log: log}, pub)
+	h, err := NewHandler(&Server{Auth: auth.New(o), Orgs: org.New(db), Store: db, Log: log}, pub)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testAPI{h: h, mail: mb}
+	return testAPI{h: h, mail: mb, db: db}
 }
 
 // req describes one request; zero fields are left out.

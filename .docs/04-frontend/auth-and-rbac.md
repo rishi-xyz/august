@@ -33,5 +33,10 @@ Which operations need a session is declared once, in `api/openapi.yaml` (`securi
 | Runner API tokens | ✅ | ✅ | ❌ | ❌ |
 | Billing, plan, delete org, transfer ownership | ✅ | ❌ | ❌ | ❌ |
 
-- One **Owner** minimum per org. Only an Owner can create another Owner.
-- Enforcement: the API middleware loads the membership and checks the role against a single permission table in `backend/internal/rbac` (the source of truth). The web app reads the same capabilities from `GET /v1/me` to show or hide UI, never to enforce ([R2](../rules/workflow/dry.md)).
+- One **Owner** minimum per org. Only an Owner can create another Owner, or demote or remove one.
+- Enforcement (built in checklist 2.4):
+  - **The table:** `backend/internal/rbac` holds the one permission table (source of truth). Its test mirrors the table above row by row.
+  - **Each operation:** every operation under `/v1/orgs/{org}` declares the capability it needs in `api/openapi.yaml` (`x-august-capability`). The API refuses to start if an `{org}` operation has none, or names one `rbac` doesn't know.
+  - **The guard:** API middleware loads the caller's membership for the slug in the path and checks the capability. Non-members get **404**, so the API never confirms an org exists. Members without the capability get **403**.
+  - **Members and owners:** role changes and removals run in one transaction. It locks the actor, the target and every owner in a fixed order, re-checks the actor's role, and keeps at least one owner. Two owners demoting each other at the same moment can't leave the org ownerless; a test runs that race.
+- The dashboard reads each org's `role` and `capabilities` from `GET /v1/me` and `GET /v1/orgs/{org}` to show or hide UI, never to enforce ([R2](../rules/workflow/dry.md)). A test keeps the OpenAPI `Capability` enum equal to `rbac.All()`.

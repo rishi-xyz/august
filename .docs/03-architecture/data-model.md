@@ -55,6 +55,6 @@ erDiagram
 | `llm_calls` | id, org_id, run_id, purpose (explore / heal / judge / triage), model, input_tokens, output_tokens, cached_tokens, cost_usd, latency_ms | Cost and budget accounting |
 | `api_tokens` | id, org_id, name, token_hash, scopes, last_used_at, revoked_at? | Self-hosted runner tokens |
 
-**Built so far** (`00001_core.sql`, checklist 2.2): orgs, users, memberships, github_installations, repos, runs, run_phases, artifacts, flows, flow_versions, flow_runs, steps, findings, finding_evidence. Each remaining table arrives with the task that first needs it: sessions and invites (2.3), secrets and repo_configs (2.5), suppressions and llm_calls (phase 3), api_tokens (phase 4).
+**Built so far** (`00001_core.sql`, checklist 2.2): orgs, users, memberships, github_installations, repos, runs, run_phases, artifacts, flows, flow_versions, flow_runs, steps, findings, finding_evidence. `00002_auth.sql` (2.3): sessions, login_tokens. Each remaining table arrives with the task that first needs it: invites (2.10), secrets and repo_configs (2.5), suppressions and llm_calls (phase 3), api_tokens (phase 4).
 
 **Retention:** artifacts and runs are pruned by plan (Free 7 days, Team 90 days) with a daily job; findings keep their fingerprints for dedupe.

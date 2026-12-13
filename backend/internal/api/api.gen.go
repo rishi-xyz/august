@@ -23,6 +23,39 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for Capability.
+const (
+	ManageMembers Capability = "manage_members"
+	ManageOrg     Capability = "manage_org"
+	ManageRepos   Capability = "manage_repos"
+	ManageTokens  Capability = "manage_tokens"
+	OperateRuns   Capability = "operate_runs"
+	Triage        Capability = "triage"
+	View          Capability = "view"
+)
+
+// Valid indicates whether the value is a known member of the Capability enum.
+func (e Capability) Valid() bool {
+	switch e {
+	case ManageMembers:
+		return true
+	case ManageOrg:
+		return true
+	case ManageRepos:
+		return true
+	case ManageTokens:
+		return true
+	case OperateRuns:
+		return true
+	case Triage:
+		return true
+	case View:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FindingKind.
 const (
 	FindingKindBlocker  FindingKind = "blocker"
@@ -94,22 +127,43 @@ func (e HealthStatus) Valid() bool {
 
 // Defines values for MemberRole.
 const (
-	Admin  MemberRole = "admin"
-	Member MemberRole = "member"
-	Owner  MemberRole = "owner"
-	Viewer MemberRole = "viewer"
+	MemberRoleAdmin  MemberRole = "admin"
+	MemberRoleMember MemberRole = "member"
+	MemberRoleOwner  MemberRole = "owner"
+	MemberRoleViewer MemberRole = "viewer"
 )
 
 // Valid indicates whether the value is a known member of the MemberRole enum.
 func (e MemberRole) Valid() bool {
 	switch e {
-	case Admin:
+	case MemberRoleAdmin:
 		return true
-	case Member:
+	case MemberRoleMember:
 		return true
-	case Owner:
+	case MemberRoleOwner:
 		return true
-	case Viewer:
+	case MemberRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgPlan.
+const (
+	Enterprise OrgPlan = "enterprise"
+	Free       OrgPlan = "free"
+	Team       OrgPlan = "team"
+)
+
+// Valid indicates whether the value is a known member of the OrgPlan enum.
+func (e OrgPlan) Valid() bool {
+	switch e {
+	case Enterprise:
+		return true
+	case Free:
+		return true
+	case Team:
 		return true
 	default:
 		return false
@@ -215,6 +269,17 @@ func (e Severity) Valid() bool {
 	}
 }
 
+// Capability Something a role may do in an org (backend/internal/rbac).
+type Capability string
+
+// CreateOrg defines model for CreateOrg.
+type CreateOrg struct {
+	Name string `json:"name"`
+
+	// Slug URL name: a–z, 0–9 and '-'.
+	Slug string `json:"slug"`
+}
+
 // Finding Normalized result shared by every phase (.docs/03-architecture/test-phases.md).
 type Finding struct {
 	Confidence float32 `json:"confidence"`
@@ -277,21 +342,33 @@ type MagicLinkVerify struct {
 // Me defines model for Me.
 type Me struct {
 	// CsrfToken Send as X-CSRF-Token on every mutating request.
-	CsrfToken string          `json:"csrf_token"`
-	Orgs      []OrgMembership `json:"orgs"`
-	User      User            `json:"user"`
+	CsrfToken string `json:"csrf_token"`
+	Orgs      []Org  `json:"orgs"`
+	User      User   `json:"user"`
+}
+
+// Member defines model for Member.
+type Member struct {
+	JoinedAt time.Time  `json:"joined_at"`
+	Role     MemberRole `json:"role"`
+	User     User       `json:"user"`
 }
 
 // MemberRole defines model for MemberRole.
 type MemberRole string
 
-// OrgMembership defines model for OrgMembership.
-type OrgMembership struct {
-	Id   openapi_types.UUID `json:"id"`
-	Name string             `json:"name"`
-	Role MemberRole         `json:"role"`
-	Slug string             `json:"slug"`
+// Org defines model for Org.
+type Org struct {
+	Capabilities []Capability       `json:"capabilities"`
+	Id           openapi_types.UUID `json:"id"`
+	Name         string             `json:"name"`
+	Plan         OrgPlan            `json:"plan"`
+	Role         MemberRole         `json:"role"`
+	Slug         string             `json:"slug"`
 }
+
+// OrgPlan defines model for OrgPlan.
+type OrgPlan string
 
 // Phase defines model for Phase.
 type Phase string
@@ -327,6 +404,16 @@ type Session struct {
 // Severity defines model for Severity.
 type Severity string
 
+// UpdateMember defines model for UpdateMember.
+type UpdateMember struct {
+	Role MemberRole `json:"role"`
+}
+
+// UpdateOrg defines model for UpdateOrg.
+type UpdateOrg struct {
+	Name string `json:"name"`
+}
+
 // User defines model for User.
 type User struct {
 	AvatarUrl *string             `json:"avatar_url,omitempty"`
@@ -334,6 +421,9 @@ type User struct {
 	Id        openapi_types.UUID  `json:"id"`
 	Name      string              `json:"name"`
 }
+
+// OrgSlug defines model for OrgSlug.
+type OrgSlug = string
 
 // GithubLoginCallbackParams defines parameters for GithubLoginCallback.
 type GithubLoginCallbackParams struct {
@@ -354,6 +444,15 @@ type RequestMagicLinkJSONRequestBody = MagicLinkRequest
 
 // VerifyMagicLinkJSONRequestBody defines body for VerifyMagicLink for application/json ContentType.
 type VerifyMagicLinkJSONRequestBody = MagicLinkVerify
+
+// CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
+type CreateOrgJSONRequestBody = CreateOrg
+
+// UpdateOrgJSONRequestBody defines body for UpdateOrg for application/json ContentType.
+type UpdateOrgJSONRequestBody = UpdateOrg
+
+// UpdateMemberJSONRequestBody defines body for UpdateMember for application/json ContentType.
+type UpdateMemberJSONRequestBody = UpdateMember
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -384,6 +483,24 @@ type ServerInterface interface {
 	// RevokeMySession Revoke one of the signed-in user's sessions
 	// (DELETE /v1/me/sessions/{session_id})
 	RevokeMySession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
+	// CreateOrg Create an org; the caller becomes its owner
+	// (POST /v1/orgs)
+	CreateOrg(w http.ResponseWriter, r *http.Request)
+	// GetOrg An org with the caller's role and capabilities
+	// (GET /v1/orgs/{org})
+	GetOrg(w http.ResponseWriter, r *http.Request, org OrgSlug)
+	// UpdateOrg Rename an org
+	// (PATCH /v1/orgs/{org})
+	UpdateOrg(w http.ResponseWriter, r *http.Request, org OrgSlug)
+	// ListMembers The org's members, longest-standing first
+	// (GET /v1/orgs/{org}/members)
+	ListMembers(w http.ResponseWriter, r *http.Request, org OrgSlug)
+	// RemoveMember Remove a member from the org
+	// (DELETE /v1/orgs/{org}/members/{user_id})
+	RemoveMember(w http.ResponseWriter, r *http.Request, org OrgSlug, userId openapi_types.UUID)
+	// UpdateMember Change a member's role
+	// (PATCH /v1/orgs/{org}/members/{user_id})
+	UpdateMember(w http.ResponseWriter, r *http.Request, org OrgSlug, userId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -612,6 +729,168 @@ func (siw *ServerInterfaceWrapper) RevokeMySession(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// CreateOrg operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrg(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrg(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrg operation middleware
+func (siw *ServerInterfaceWrapper) GetOrg(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrg(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrg operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrg(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrg(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMembers operation middleware
+func (siw *ServerInterfaceWrapper) ListMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMembers(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMember(w, r, org, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMember operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMember(w, r, org, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -741,6 +1020,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session_id}", wrapper.RevokeMySession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs", wrapper.CreateOrg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}", wrapper.GetOrg)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}", wrapper.UpdateOrg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members", wrapper.ListMembers)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{user_id}", wrapper.RemoveMember)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/members/{user_id}", wrapper.UpdateMember)
 
 	return m
 }
@@ -1073,6 +1358,338 @@ func (response RevokeMySession403ApplicationProblemPlusJSONResponse) VisitRevoke
 	return err
 }
 
+type CreateOrgRequestObject struct {
+	Body *CreateOrgJSONRequestBody
+}
+
+type CreateOrgResponseObject interface {
+	VisitCreateOrgResponse(w http.ResponseWriter) error
+}
+
+type CreateOrg201JSONResponse Org
+
+func (response CreateOrg201JSONResponse) VisitCreateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrg400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateOrg400ApplicationProblemPlusJSONResponse) VisitCreateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrg401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateOrg401ApplicationProblemPlusJSONResponse) VisitCreateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrg409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateOrg409ApplicationProblemPlusJSONResponse) VisitCreateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgRequestObject struct {
+	Org OrgSlug `json:"org"`
+}
+
+type GetOrgResponseObject interface {
+	VisitGetOrgResponse(w http.ResponseWriter) error
+}
+
+type GetOrg200JSONResponse Org
+
+func (response GetOrg200JSONResponse) VisitGetOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrg404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetOrg404ApplicationProblemPlusJSONResponse) VisitGetOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrgRequestObject struct {
+	Org  OrgSlug `json:"org"`
+	Body *UpdateOrgJSONRequestBody
+}
+
+type UpdateOrgResponseObject interface {
+	VisitUpdateOrgResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrg200JSONResponse Org
+
+func (response UpdateOrg200JSONResponse) VisitUpdateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrg400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateOrg400ApplicationProblemPlusJSONResponse) VisitUpdateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrg403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateOrg403ApplicationProblemPlusJSONResponse) VisitUpdateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrg404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateOrg404ApplicationProblemPlusJSONResponse) VisitUpdateOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembersRequestObject struct {
+	Org OrgSlug `json:"org"`
+}
+
+type ListMembersResponseObject interface {
+	VisitListMembersResponse(w http.ResponseWriter) error
+}
+
+type ListMembers200JSONResponse []Member
+
+func (response ListMembers200JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListMembers404ApplicationProblemPlusJSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMemberRequestObject struct {
+	Org    OrgSlug            `json:"org"`
+	UserId openapi_types.UUID `json:"user_id"`
+}
+
+type RemoveMemberResponseObject interface {
+	VisitRemoveMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveMember204Response struct {
+}
+
+func (response RemoveMember204Response) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveMember403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveMember403ApplicationProblemPlusJSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveMember404ApplicationProblemPlusJSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveMember409ApplicationProblemPlusJSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMemberRequestObject struct {
+	Org    OrgSlug            `json:"org"`
+	UserId openapi_types.UUID `json:"user_id"`
+	Body   *UpdateMemberJSONRequestBody
+}
+
+type UpdateMemberResponseObject interface {
+	VisitUpdateMemberResponse(w http.ResponseWriter) error
+}
+
+type UpdateMember204Response struct {
+}
+
+func (response UpdateMember204Response) VisitUpdateMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UpdateMember403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMember403ApplicationProblemPlusJSONResponse) VisitUpdateMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMember404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMember404ApplicationProblemPlusJSONResponse) VisitUpdateMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMember409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMember409ApplicationProblemPlusJSONResponse) VisitUpdateMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealthz Liveness probe
@@ -1102,6 +1719,24 @@ type StrictServerInterface interface {
 	// RevokeMySession Revoke one of the signed-in user's sessions
 	// (DELETE /v1/me/sessions/{session_id})
 	RevokeMySession(ctx context.Context, request RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)
+	// CreateOrg Create an org; the caller becomes its owner
+	// (POST /v1/orgs)
+	CreateOrg(ctx context.Context, request CreateOrgRequestObject) (CreateOrgResponseObject, error)
+	// GetOrg An org with the caller's role and capabilities
+	// (GET /v1/orgs/{org})
+	GetOrg(ctx context.Context, request GetOrgRequestObject) (GetOrgResponseObject, error)
+	// UpdateOrg Rename an org
+	// (PATCH /v1/orgs/{org})
+	UpdateOrg(ctx context.Context, request UpdateOrgRequestObject) (UpdateOrgResponseObject, error)
+	// ListMembers The org's members, longest-standing first
+	// (GET /v1/orgs/{org}/members)
+	ListMembers(ctx context.Context, request ListMembersRequestObject) (ListMembersResponseObject, error)
+	// RemoveMember Remove a member from the org
+	// (DELETE /v1/orgs/{org}/members/{user_id})
+	RemoveMember(ctx context.Context, request RemoveMemberRequestObject) (RemoveMemberResponseObject, error)
+	// UpdateMember Change a member's role
+	// (PATCH /v1/orgs/{org}/members/{user_id})
+	UpdateMember(ctx context.Context, request UpdateMemberRequestObject) (UpdateMemberResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1382,52 +2017,240 @@ func (sh *strictHandler) RevokeMySession(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// CreateOrg operation middleware
+func (sh *strictHandler) CreateOrg(w http.ResponseWriter, r *http.Request) {
+	var request CreateOrgRequestObject
+
+	var body CreateOrgJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateOrg(ctx, request.(CreateOrgRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrg")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrgResponseObject); ok {
+		if err := validResponse.VisitCreateOrgResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrg operation middleware
+func (sh *strictHandler) GetOrg(w http.ResponseWriter, r *http.Request, org OrgSlug) {
+	var request GetOrgRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrg(ctx, request.(GetOrgRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrg")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrgResponseObject); ok {
+		if err := validResponse.VisitGetOrgResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrg operation middleware
+func (sh *strictHandler) UpdateOrg(w http.ResponseWriter, r *http.Request, org OrgSlug) {
+	var request UpdateOrgRequestObject
+
+	request.Org = org
+
+	var body UpdateOrgJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateOrg(ctx, request.(UpdateOrgRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrg")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrgResponseObject); ok {
+		if err := validResponse.VisitUpdateOrgResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMembers operation middleware
+func (sh *strictHandler) ListMembers(w http.ResponseWriter, r *http.Request, org OrgSlug) {
+	var request ListMembersRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMembers(ctx, request.(ListMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMembersResponseObject); ok {
+		if err := validResponse.VisitListMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveMember operation middleware
+func (sh *strictHandler) RemoveMember(w http.ResponseWriter, r *http.Request, org OrgSlug, userId openapi_types.UUID) {
+	var request RemoveMemberRequestObject
+
+	request.Org = org
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveMember(ctx, request.(RemoveMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveMemberResponseObject); ok {
+		if err := validResponse.VisitRemoveMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMember operation middleware
+func (sh *strictHandler) UpdateMember(w http.ResponseWriter, r *http.Request, org OrgSlug, userId openapi_types.UUID) {
+	var request UpdateMemberRequestObject
+
+	request.Org = org
+	request.UserId = userId
+
+	var body UpdateMemberJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMember(ctx, request.(UpdateMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMemberResponseObject); ok {
+		if err := validResponse.VisitUpdateMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"wzPEcjIa0f8g55m2OPl+/P2Yr2/X/xkA",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

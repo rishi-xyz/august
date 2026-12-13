@@ -59,6 +59,51 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const deleteMember = `-- name: DeleteMember :exec
+DELETE FROM memberships WHERE org_id = $1 AND user_id = $2
+`
+
+type DeleteMemberParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeleteMember(ctx context.Context, arg DeleteMemberParams) error {
+	_, err := q.db.Exec(ctx, deleteMember, arg.OrgID, arg.UserID)
+	return err
+}
+
+const getAccessBySlug = `-- name: GetAccessBySlug :one
+SELECT o.id, o.slug, o.name, o.plan, o.created_at, m.role FROM orgs o
+JOIN memberships m ON m.org_id = o.id AND m.user_id = $1
+WHERE o.slug = $2
+`
+
+type GetAccessBySlugParams struct {
+	UserID uuid.UUID
+	Slug   string
+}
+
+type GetAccessBySlugRow struct {
+	Org  Org
+	Role MemberRole
+}
+
+// The org named slug and the user's role in it; no row if they are not a member.
+func (q *Queries) GetAccessBySlug(ctx context.Context, arg GetAccessBySlugParams) (GetAccessBySlugRow, error) {
+	row := q.db.QueryRow(ctx, getAccessBySlug, arg.UserID, arg.Slug)
+	var i GetAccessBySlugRow
+	err := row.Scan(
+		&i.Org.ID,
+		&i.Org.Slug,
+		&i.Org.Name,
+		&i.Org.Plan,
+		&i.Org.CreatedAt,
+		&i.Role,
+	)
+	return i, err
+}
+
 const getMembershipRole = `-- name: GetMembershipRole :one
 SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2
 `
@@ -110,6 +155,49 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	return i, err
 }
 
+const listMembers = `-- name: ListMembers :many
+SELECT u.id, u.email, u.name, u.avatar_url, u.github_user_id, u.created_at, m.role, m.created_at AS joined_at FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1
+ORDER BY m.created_at, u.id
+`
+
+type ListMembersRow struct {
+	User     User
+	Role     MemberRole
+	JoinedAt time.Time
+}
+
+// Members with their profile, longest-standing first.
+func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembersRow, error) {
+	rows, err := q.db.Query(ctx, listMembers, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMembersRow{}
+	for rows.Next() {
+		var i ListMembersRow
+		if err := rows.Scan(
+			&i.User.ID,
+			&i.User.Email,
+			&i.User.Name,
+			&i.User.AvatarUrl,
+			&i.User.GithubUserID,
+			&i.User.CreatedAt,
+			&i.Role,
+			&i.JoinedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserOrgs = `-- name: ListUserOrgs :many
 SELECT o.id, o.slug, o.name, o.plan, o.created_at, m.role FROM orgs o
 JOIN memberships m ON m.org_id = o.id
@@ -154,6 +242,47 @@ func (q *Queries) ListUserOrgs(ctx context.Context, userID uuid.UUID) ([]ListUse
 	return items, nil
 }
 
+const lockMembers = `-- name: LockMembers :many
+SELECT user_id, role FROM memberships
+WHERE org_id = $1 AND (user_id = ANY($2::uuid[]) OR role = 'owner')
+ORDER BY user_id
+FOR UPDATE
+`
+
+type LockMembersParams struct {
+	OrgID   uuid.UUID
+	UserIds []uuid.UUID
+}
+
+type LockMembersRow struct {
+	UserID uuid.UUID
+	Role   MemberRole
+}
+
+// Locks, in one statement and in user_id order, the given members plus every
+// owner of the org, until the transaction ends. One fixed lock order for every
+// membership change means two changes can never deadlock, and the owner count
+// cannot change underneath the caller.
+func (q *Queries) LockMembers(ctx context.Context, arg LockMembersParams) ([]LockMembersRow, error) {
+	rows, err := q.db.Query(ctx, lockMembers, arg.OrgID, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockMembersRow{}
+	for rows.Next() {
+		var i LockMembersRow
+		if err := rows.Scan(&i.UserID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putMembership = `-- name: PutMembership :exec
 INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)
 ON CONFLICT (org_id, user_id) DO UPDATE SET role = EXCLUDED.role
@@ -168,5 +297,43 @@ type PutMembershipParams struct {
 // Adds the user to the org, or changes their role if they are already a member.
 func (q *Queries) PutMembership(ctx context.Context, arg PutMembershipParams) error {
 	_, err := q.db.Exec(ctx, putMembership, arg.OrgID, arg.UserID, arg.Role)
+	return err
+}
+
+const renameOrg = `-- name: RenameOrg :one
+UPDATE orgs SET name = $1 WHERE id = $2
+RETURNING id, slug, name, plan, created_at
+`
+
+type RenameOrgParams struct {
+	Name string
+	ID   uuid.UUID
+}
+
+func (q *Queries) RenameOrg(ctx context.Context, arg RenameOrgParams) (Org, error) {
+	row := q.db.QueryRow(ctx, renameOrg, arg.Name, arg.ID)
+	var i Org
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Plan,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const setMemberRole = `-- name: SetMemberRole :exec
+UPDATE memberships SET role = $1 WHERE org_id = $2 AND user_id = $3
+`
+
+type SetMemberRoleParams struct {
+	Role   MemberRole
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) error {
+	_, err := q.db.Exec(ctx, setMemberRole, arg.Role, arg.OrgID, arg.UserID)
 	return err
 }

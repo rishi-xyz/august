@@ -9,8 +9,8 @@
 ### `github.com/august-dev/august/backend/cmd/api`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:17` | entrypoint |
-| `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:22` | api.main |
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:18` | entrypoint |
+| `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:23` | api.main |
 
 ### `github.com/august-dev/august/backend/cmd/migrate`
 | Name | Signature | Description | Defined in | Used by |
@@ -40,23 +40,35 @@
 | `redirect.VisitGithubLoginCallbackResponse` | `(w net/http.ResponseWriter) error` | VisitGithubLoginCallbackResponse writes the response. | `backend/internal/api/auth.go:121` | exported API / interface |
 | `noStore` | `(w net/http.ResponseWriter)` | noStore keeps auth responses out of every cache. | `backend/internal/api/auth.go:124` | api.cookieNoContent.write, api.redirect.write |
 | `deref` | `(p *string) string` | deref returns *p, or "" when p is nil. | `backend/internal/api/auth.go:127` | api.Server.GithubLoginCallback |
-| `newGuard` | `(a *github.com/august-dev/august/backend/internal/auth.Service, publicURL *net/url.URL) (*guard, error)` | newGuard reads the public operations from the embedded spec, so api/openapi.yaml is the one place that decides what needs a session. | `backend/internal/api/guard.go:26` | api.NewHandler |
-| `guard.middleware` | `(f StrictHandlerFunc, operationID string) StrictHandlerFunc` | middleware is a StrictMiddlewareFunc. operationID arrives in its Go spelling ("GetMe" for getMe), hence the lower-cased lookup. | `backend/internal/api/guard.go:44` | api.NewHandler |
-| `guard.sameOrigin` | `(r *net/http.Request) bool` | sameOrigin rejects browser requests made from another site. | `backend/internal/api/guard.go:77` | api.guard.middleware |
-| `clientOf` | `(r *net/http.Request) github.com/august-dev/august/backend/internal/auth.Client` | clientOf describes the caller for session records. | `backend/internal/api/guard.go:87` | api.guard.middleware |
-| `withClient` | `(ctx context.Context, c github.com/august-dev/august/backend/internal/auth.Client) context.Context` | _(no doc comment)_ | `backend/internal/api/guard.go:98` | api.guard.middleware |
-| `clientFrom` | `(ctx context.Context) github.com/august-dev/august/backend/internal/auth.Client` | clientFrom returns the caller set by the guard. | `backend/internal/api/guard.go:103` | api.Server.GithubLoginCallback, api.Server.VerifyMagicLink |
-| `identity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/auth.Identity, error)` | identity returns the signed-in caller. | `backend/internal/api/guard.go:110` | api.Server.GetMe, api.Server.ListMySessions, api.Server.Logout, api.Server.RevokeMySession |
+| `newGuard` | `(a *github.com/august-dev/august/backend/internal/auth.Service, st *github.com/august-dev/august/backend/internal/store.Store, publicURL *net/url.URL) (*guard, error)` | newGuard reads each operation's security and capability from the embedded spec, so api/openapi.yaml is the one place that declares them. | `backend/internal/api/guard.go:37` | api.NewHandler |
+| `opCapability` | `(path string, ext any) (github.com/august-dev/august/backend/internal/rbac.Capability, error)` | opCapability validates an operation's x-august-capability against its path. | `backend/internal/api/guard.go:65` | api.newGuard |
+| `guard.middleware` | `(f StrictHandlerFunc, operationID string) StrictHandlerFunc` | middleware is a StrictMiddlewareFunc. operationID arrives in its Go spelling ("GetMe" for getMe), hence the lower-cased lookup. | `backend/internal/api/guard.go:81` | api.NewHandler |
+| `guard.authorize` | `(ctx context.Context, id github.com/august-dev/august/backend/internal/auth.Identity, slug string, c github.com/august-dev/august/backend/internal/rbac.Capability) (context.Context, error)` | authorize loads the caller's membership of the org slug and checks c. | `backend/internal/api/guard.go:119` | api.guard.middleware |
+| `guard.sameOrigin` | `(r *net/http.Request) bool` | sameOrigin rejects browser requests made from another site. | `backend/internal/api/guard.go:136` | api.guard.middleware |
+| `clientOf` | `(r *net/http.Request) github.com/august-dev/august/backend/internal/auth.Client` | clientOf describes the caller for session records. | `backend/internal/api/guard.go:146` | api.guard.middleware |
+| `withClient` | `(ctx context.Context, c github.com/august-dev/august/backend/internal/auth.Client) context.Context` | _(no doc comment)_ | `backend/internal/api/guard.go:157` | api.guard.middleware |
+| `clientFrom` | `(ctx context.Context) github.com/august-dev/august/backend/internal/auth.Client` | clientFrom returns the caller set by the guard. | `backend/internal/api/guard.go:162` | api.Server.GithubLoginCallback, api.Server.VerifyMagicLink |
+| `access` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, error)` | access returns the caller's membership of the request's org. | `backend/internal/api/guard.go:169` | api.Server.GetOrg, api.Server.ListMembers, api.Server.UpdateOrg, api.accessAndIdentity |
+| `identity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/auth.Identity, error)` | identity returns the signed-in caller. | `backend/internal/api/guard.go:179` | api.Server.CreateOrg, api.Server.GetMe, api.Server.ListMySessions, api.Server.Logout, +2 more |
 | `Server.GetMe` | `(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error)` | GetMe returns the signed-in user, their orgs with roles, and the CSRF token. | `backend/internal/api/me.go:12` | exported API / interface |
 | `Server.ListMySessions` | `(ctx context.Context, _ ListMySessionsRequestObject) (ListMySessionsResponseObject, error)` | ListMySessions lists the signed-in user's active sessions. | `backend/internal/api/me.go:29` | exported API / interface |
 | `Server.RevokeMySession` | `(ctx context.Context, req RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)` | RevokeMySession signs one of the user's sessions out (204 even if it was already gone). | `backend/internal/api/me.go:49` | exported API / interface |
-| `toUser` | `(u github.com/august-dev/august/backend/internal/store.User) User` | toUser maps a stored user to its API shape. | `backend/internal/api/me.go:61` | api.Server.GetMe |
-| `NewHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | NewHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:37` | api.serve |
-| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:67` | exported API / interface |
-| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:71` | api.Server.RequestMagicLink, api.Server.StartGithubLogin, api.Server.VerifyMagicLink, api.guard.middleware |
-| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:75` | api.serve |
-| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:81` | api.InternalError, api.NewHandler |
-| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:96` | exported API / interface |
+| `toUser` | `(u github.com/august-dev/august/backend/internal/store.User) User` | toUser maps a stored user to its API shape. | `backend/internal/api/me.go:61` | api.Server.GetMe, api.Server.ListMembers |
+| `Server.CreateOrg` | `(ctx context.Context, req CreateOrgRequestObject) (CreateOrgResponseObject, error)` | CreateOrg creates an org owned by the caller. | `backend/internal/api/orgs.go:16` | exported API / interface |
+| `Server.GetOrg` | `(ctx context.Context, _ GetOrgRequestObject) (GetOrgResponseObject, error)` | GetOrg returns the org with the caller's role and capabilities. | `backend/internal/api/orgs.go:29` | exported API / interface |
+| `Server.UpdateOrg` | `(ctx context.Context, req UpdateOrgRequestObject) (UpdateOrgResponseObject, error)` | UpdateOrg renames the org. | `backend/internal/api/orgs.go:38` | exported API / interface |
+| `Server.ListMembers` | `(ctx context.Context, _ ListMembersRequestObject) (ListMembersResponseObject, error)` | ListMembers lists the org's members. | `backend/internal/api/orgs.go:51` | exported API / interface |
+| `Server.UpdateMember` | `(ctx context.Context, req UpdateMemberRequestObject) (UpdateMemberResponseObject, error)` | UpdateMember changes a member's role. | `backend/internal/api/orgs.go:68` | exported API / interface |
+| `Server.RemoveMember` | `(ctx context.Context, req RemoveMemberRequestObject) (RemoveMemberResponseObject, error)` | RemoveMember takes a member out of the org. | `backend/internal/api/orgs.go:84` | exported API / interface |
+| `accessAndIdentity` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/rbac.Access, github.com/google/uuid.UUID, error)` | accessAndIdentity returns the caller's org access and user ID. | `backend/internal/api/orgs.go:96` | api.Server.RemoveMember, api.Server.UpdateMember |
+| `orgProblem` | `(err error) error` | orgProblem maps org errors to problem responses. | `backend/internal/api/orgs.go:106` | api.Server.CreateOrg, api.Server.RemoveMember, api.Server.UpdateMember, api.Server.UpdateOrg |
+| `toOrg` | `(o github.com/august-dev/august/backend/internal/store.Org, role github.com/august-dev/august/backend/internal/store.MemberRole) Org` | toOrg maps an org and the caller's role to the API shape. | `backend/internal/api/orgs.go:121` | api.Server.CreateOrg, api.Server.GetMe, api.Server.GetOrg, api.Server.UpdateOrg |
+| `NewHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | NewHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:39` | api.serve |
+| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:69` | exported API / interface |
+| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:73` | api.Server.RequestMagicLink, api.Server.StartGithubLogin, api.Server.UpdateMember, api.Server.VerifyMagicLink, +3 more |
+| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:77` | api.serve |
+| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:83` | api.InternalError, api.NewHandler |
+| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:98` | exported API / interface |
 
 ### `github.com/august-dev/august/backend/internal/app`
 | Name | Signature | Description | Defined in | Used by |
@@ -135,13 +147,38 @@
 | `Ready` | `(ctx context.Context, checks []Check) Readiness` | Ready runs every check concurrently, each under checkTimeout, and reports the results in the order the checks were given. | `backend/internal/ops/ops.go:47` | ops.NewHandler |
 | `NewHandler` | `(checks []Check, metrics net/http.Handler) net/http.Handler` | NewHandler serves GET /livez, GET /readyz (200 or 503) and GET /metrics. | `backend/internal/ops/ops.go:72` | app.Run |
 
+### `github.com/august-dev/august/backend/internal/org`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(s *github.com/august-dev/august/backend/internal/store.Store) *Service` | New returns a Service. | `backend/internal/org/org.go:39` | api.serve |
+| `Service.Create` | `(ctx context.Context, ownerID github.com/google/uuid.UUID, slug string, name string) (github.com/august-dev/august/backend/internal/store.Org, error)` | Create makes an org with ownerID as its first owner. | `backend/internal/org/org.go:43` | api.Server.CreateOrg |
+| `Service.Rename` | `(ctx context.Context, a github.com/august-dev/august/backend/internal/rbac.Access, name string) (github.com/august-dev/august/backend/internal/store.Org, error)` | Rename changes the org's display name (needs rbac.ManageOrg, checked by the API guard). | `backend/internal/org/org.go:68` | api.Server.UpdateOrg |
+| `Service.ChangeRole` | `(ctx context.Context, a github.com/august-dev/august/backend/internal/rbac.Access, actorID github.com/google/uuid.UUID, target github.com/google/uuid.UUID, role github.com/august-dev/august/backend/internal/store.MemberRole) error` | ChangeRole sets target's role to role on behalf of the caller in a. | `backend/internal/org/org.go:80` | api.Server.UpdateMember |
+| `Service.Remove` | `(ctx context.Context, a github.com/august-dev/august/backend/internal/rbac.Access, actorID github.com/google/uuid.UUID, target github.com/google/uuid.UUID) error` | Remove takes target out of the org on behalf of the caller in a. | `backend/internal/org/org.go:85` | api.Server.RemoveMember |
+| `Service.changeMember` | `(ctx context.Context, orgID github.com/google/uuid.UUID, actorID github.com/google/uuid.UUID, target github.com/google/uuid.UUID, role *github.com/august-dev/august/backend/internal/store.MemberRole) error` | changeMember updates (role != nil) or removes (role == nil) a member. | `backend/internal/org/org.go:92` | org.Service.ChangeRole, org.Service.Remove |
+| `orgCheckError` | `(err error) error` | orgCheckError names which orgs CHECK constraint a create failed. | `backend/internal/org/org.go:131` | org.Service.Create |
+
+### `github.com/august-dev/august/backend/internal/rbac`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `All` | `() []Capability` | All lists every capability in declaration order. | `backend/internal/rbac/rbac.go:36` | api.opCapability |
+| `Can` | `(role github.com/august-dev/august/backend/internal/store.MemberRole, c Capability) bool` | Can reports whether role grants c. | `backend/internal/rbac/rbac.go:49` | api.guard.authorize, rbac.CanAssign |
+| `Capabilities` | `(role github.com/august-dev/august/backend/internal/store.MemberRole) []Capability` | Capabilities returns what role may do, in declaration order. | `backend/internal/rbac/rbac.go:54` | api.toOrg |
+| `CanAssign` | `(actor github.com/august-dev/august/backend/internal/store.MemberRole, from github.com/august-dev/august/backend/internal/store.MemberRole, to github.com/august-dev/august/backend/internal/store.MemberRole) bool` | CanAssign reports whether actor may change a member from role `from` to role `to` (use the same value for both when removing). | `backend/internal/rbac/rbac.go:61` | org.Service.changeMember |
+| `WithAccess` | `(ctx context.Context, a Access) context.Context` | WithAccess returns ctx carrying a. | `backend/internal/rbac/rbac.go:81` | api.guard.authorize |
+| `AccessFrom` | `(ctx context.Context) (Access, bool)` | AccessFrom returns the Access set by WithAccess. | `backend/internal/rbac/rbac.go:86` | api.access |
+
 ### `github.com/august-dev/august/backend/internal/store`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
+| `IsUniqueViolation` | `(err error) bool` | IsUniqueViolation reports whether err is a unique-constraint violation. | `backend/internal/store/errors.go:16` | org.Service.Create |
+| `IsCheckViolation` | `(err error) bool` | IsCheckViolation reports whether err is a CHECK-constraint violation. | `backend/internal/store/errors.go:19` | org.Service.Create, org.Service.Rename |
+| `ViolatedConstraint` | `(err error) string` | ViolatedConstraint returns the name of the constraint err violated, or "". | `backend/internal/store/errors.go:22` | org.orgCheckError |
+| `hasCode` | `(err error, code string) bool` | _(no doc comment)_ | `backend/internal/store/errors.go:29` | store.IsCheckViolation, store.IsUniqueViolation |
 | `Open` | `(ctx context.Context, url string) (*Store, error)` | Open connects to url, checks the connection and refuses to start against a database whose schema is older than this binary's latest migration. | `backend/internal/store/store.go:45` | app.Run, testutil.OpenStore |
 | `Store.Close` | `()` | Close waits for in-flight queries and closes every connection. | `backend/internal/store/store.go:59` | app.Run, testutil.OpenStore |
 | `Store.Ping` | `(ctx context.Context) error` | Ping reports whether the database answers; it backs the readiness check. | `backend/internal/store/store.go:62` | app.Run |
-| `Store.WithTx` | `(ctx context.Context, fn func(q *Queries) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:72` | exported API / interface |
+| `Store.WithTx` | `(ctx context.Context, fn func(q *Queries) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:72` | org.Service.Create, org.Service.changeMember |
 | `Migrate` | `(ctx context.Context, url string, log *log/slog.Logger) error` | Migrate applies every pending migration to the database at url. | `backend/internal/store/store.go:82` | migrate.run, testutil.startPostgres |
 | `Store.checkSchema` | `(ctx context.Context) error` | checkSchema compares the database's migration version with the latest embedded one. | `backend/internal/store/store.go:98` | store.Open |
 | `withProvider` | `(ctx context.Context, url string, fn func(*github.com/pressly/goose/v3.Provider) error) error` | withProvider opens a dedicated connection pool for goose, runs fn and closes it. | `backend/internal/store/store.go:116` | store.Migrate |
@@ -181,6 +218,7 @@
 | `NewMailpit` | `(t testing.TB) *Mailpit` | NewMailpit starts Mailpit for one test; it is removed when the test ends. | `backend/internal/testutil/mailpit.go:23` | exported API / interface |
 | `Mailpit.Latest` | `(t testing.TB) MailpitMessage` | Latest returns the most recently received message, with its text and headers. | `backend/internal/testutil/mailpit.go:58` | exported API / interface |
 | `Mailpit.get` | `(t testing.TB, path string, out any)` | _(no doc comment)_ | `backend/internal/testutil/mailpit.go:66` | testutil.Mailpit.Latest |
+| `OpenAPIEnum` | `(t testing.TB, schema string) []string` | OpenAPIEnum returns the enum values of components.schemas[schema] in api/openapi.yaml, in order. | `backend/internal/testutil/openapi.go:14` | exported API / interface |
 | `NewDatabase` | `(t testing.TB) string` | NewDatabase returns the URL of a fresh, fully migrated database that is dropped when the test ends. | `backend/internal/testutil/postgres.go:40` | testutil.NewStore |
 | `NewStore` | `(t testing.TB) *github.com/august-dev/august/backend/internal/store.Store` | NewStore opens a store on a fresh database (NewDatabase), closed when the test ends. | `backend/internal/testutil/postgres.go:54` | exported API / interface |
 | `OpenStore` | `(t testing.TB, url string) *github.com/august-dev/august/backend/internal/store.Store` | OpenStore opens a store on the database at url, closed when the test ends. | `backend/internal/testutil/postgres.go:60` | testutil.NewStore |

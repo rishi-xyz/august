@@ -135,7 +135,116 @@ paths:
         "204": { description: Revoked (or already gone). }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+  /v1/orgs:
+    post:
+      operationId: createOrg
+      summary: Create an org; the caller becomes its owner
+      tags: [orgs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOrg" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Org" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: getOrg
+      summary: An org with the caller's role and capabilities
+      tags: [orgs]
+      x-august-capability: view
+      responses:
+        "200":
+          description: The org.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Org" }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateOrg
+      summary: Rename an org
+      tags: [orgs]
+      x-august-capability: manage_org
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateOrg" }
+      responses:
+        "200":
+          description: The updated org.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Org" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/members:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listMembers
+      summary: The org's members, longest-standing first
+      tags: [orgs]
+      x-august-capability: view
+      responses:
+        "200":
+          description: Members.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Member" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/members/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: user_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateMember
+      summary: Change a member's role
+      description: Only an owner may make someone an owner or change an owner's role. An org always keeps at least one owner.
+      tags: [orgs]
+      x-august-capability: manage_members
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMember" }
+      responses:
+        "204": { description: Updated. }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeMember
+      summary: Remove a member from the org
+      tags: [orgs]
+      x-august-capability: manage_members
+      responses:
+        "204": { description: Removed. }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
 components:
+  parameters:
+    OrgSlug:
+      name: org
+      in: path
+      required: true
+      description: >
+        The org's slug. Operations under /v1/orgs/{org} declare the capability
+        they need in x-august-capability (see backend/internal/rbac); non-members get 404.
+      schema: { type: string }
   securitySchemes:
     session:
       description: >
@@ -172,13 +281,47 @@ components:
     MemberRole:
       type: string
       enum: [owner, admin, member, viewer]
-    OrgMembership:
+    Capability:
+      description: Something a role may do in an org (backend/internal/rbac).
+      type: string
+      enum: [view, operate_runs, triage, manage_repos, manage_members, manage_tokens, manage_org]
+    OrgPlan:
+      type: string
+      enum: [free, team, enterprise]
+    Org:
       type: object
-      required: [id, slug, name, role]
+      required: [id, slug, name, plan, role, capabilities]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
         name: { type: string }
+        plan: { $ref: "#/components/schemas/OrgPlan" }
+        role: { $ref: "#/components/schemas/MemberRole" }
+        capabilities:
+          type: array
+          items: { $ref: "#/components/schemas/Capability" }
+    CreateOrg:
+      type: object
+      required: [slug, name]
+      properties:
+        slug: { type: string, maxLength: 40, description: "URL name: a–z, 0–9 and '-'." }
+        name: { type: string, maxLength: 100 }
+    UpdateOrg:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100 }
+    Member:
+      type: object
+      required: [user, role, joined_at]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        role: { $ref: "#/components/schemas/MemberRole" }
+        joined_at: { type: string, format: date-time }
+    UpdateMember:
+      type: object
+      required: [role]
+      properties:
         role: { $ref: "#/components/schemas/MemberRole" }
     Me:
       type: object
@@ -187,7 +330,7 @@ components:
         user: { $ref: "#/components/schemas/User" }
         orgs:
           type: array
-          items: { $ref: "#/components/schemas/OrgMembership" }
+          items: { $ref: "#/components/schemas/Org" }
         csrf_token:
           type: string
           description: Send as X-CSRF-Token on every mutating request.

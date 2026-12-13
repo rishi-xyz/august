@@ -7,42 +7,80 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/august-dev/august/backend/internal/auth"
+	"github.com/august-dev/august/backend/internal/rbac"
+	"github.com/august-dev/august/backend/internal/store"
 )
 
-// guard enforces, per operation: same-origin browser requests for every
-// unsafe method, and a valid session plus CSRF token for every operation the
-// spec does not mark `security: []`.
+// capabilityExt names the capability an org-scoped operation needs.
+const capabilityExt = "x-august-capability"
+
+// guard enforces, per operation:
+//   - same-origin browser requests for every unsafe method;
+//   - a valid session plus CSRF token unless the spec says `security: []`;
+//   - for operations under /v1/orgs/{org}, membership of that org with the
+//     operation's x-august-capability (rbac). Non-members get 404.
 type guard struct {
-	auth   *auth.Service
-	public map[string]bool // lower-cased operationId → needs no session
-	origin string          // the dashboard origin, e.g. "https://app.example.com"
+	auth       *auth.Service
+	store      *store.Store
+	public     map[string]bool            // lower-cased operationId → needs no session
+	capability map[string]rbac.Capability // lower-cased operationId → org capability
+	origin     string                     // the dashboard origin, e.g. "https://app.example.com"
 }
 
-// newGuard reads the public operations from the embedded spec, so
-// api/openapi.yaml is the one place that decides what needs a session.
-func newGuard(a *auth.Service, publicURL *url.URL) (*guard, error) {
+// newGuard reads each operation's security and capability from the embedded
+// spec, so api/openapi.yaml is the one place that declares them. It refuses
+// a spec where an {org} operation lacks a capability, or names an unknown one.
+func newGuard(a *auth.Service, st *store.Store, publicURL *url.URL) (*guard, error) {
 	spec, err := GetSwagger()
 	if err != nil {
 		return nil, fmt.Errorf("load embedded openapi spec: %w", err)
 	}
-	g := &guard{auth: a, public: map[string]bool{}, origin: publicURL.Scheme + "://" + publicURL.Host}
-	for _, item := range spec.Paths.Map() {
+	g := &guard{
+		auth: a, store: st, public: map[string]bool{}, capability: map[string]rbac.Capability{},
+		origin: publicURL.Scheme + "://" + publicURL.Host,
+	}
+	for path, item := range spec.Paths.Map() {
 		for _, op := range item.Operations() {
+			id := strings.ToLower(op.OperationID)
 			if op.Security != nil && len(*op.Security) == 0 {
-				g.public[strings.ToLower(op.OperationID)] = true
+				g.public[id] = true
+			}
+			c, err := opCapability(path, op.Extensions[capabilityExt])
+			if err != nil {
+				return nil, fmt.Errorf("openapi %s: %w", op.OperationID, err)
+			}
+			if c != "" {
+				g.capability[id] = c
 			}
 		}
 	}
 	return g, nil
 }
 
+// opCapability validates an operation's x-august-capability against its path.
+func opCapability(path string, ext any) (rbac.Capability, error) {
+	scoped := strings.Contains(path, "{org}")
+	name, _ := ext.(string)
+	switch {
+	case scoped && name == "":
+		return "", fmt.Errorf("%s needs %s", path, capabilityExt)
+	case !scoped && ext != nil:
+		return "", fmt.Errorf("%s is not under {org} but sets %s", path, capabilityExt)
+	case scoped && !slices.Contains(rbac.All(), rbac.Capability(name)):
+		return "", fmt.Errorf("unknown capability %q", name)
+	}
+	return rbac.Capability(name), nil
+}
+
 // middleware is a StrictMiddlewareFunc. operationID arrives in its Go
 // spelling ("GetMe" for getMe), hence the lower-cased lookup.
 func (g *guard) middleware(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	public := g.public[strings.ToLower(operationID)]
+	capability := g.capability[strings.ToLower(operationID)]
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
 		unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 		if unsafe && !g.sameOrigin(r) {
@@ -67,8 +105,29 @@ func (g *guard) middleware(f StrictHandlerFunc, operationID string) StrictHandle
 		if unsafe && !auth.ValidCSRF(id, r.Header.Get(auth.CSRFHeader)) {
 			return nil, problem(http.StatusForbidden, "missing or invalid "+auth.CSRFHeader)
 		}
-		return f(auth.WithIdentity(ctx, id), w, r, req)
+		ctx = auth.WithIdentity(ctx, id)
+		if capability != "" {
+			if ctx, err = g.authorize(ctx, id, r.PathValue("org"), capability); err != nil {
+				return nil, err
+			}
+		}
+		return f(ctx, w, r, req)
 	}
+}
+
+// authorize loads the caller's membership of the org slug and checks c.
+func (g *guard) authorize(ctx context.Context, id auth.Identity, slug string, c rbac.Capability) (context.Context, error) {
+	row, err := g.store.GetAccessBySlug(ctx, store.GetAccessBySlugParams{UserID: id.User.ID, Slug: slug})
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, problem(http.StatusNotFound, "no such org") // the same for non-members, so orgs are not revealed
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load membership: %w", err)
+	}
+	if !rbac.Can(row.Role, c) {
+		return nil, problem(http.StatusForbidden, fmt.Sprintf("your role (%s) lacks %s", row.Role, c))
+	}
+	return rbac.WithAccess(ctx, rbac.Access{Org: row.Org, Role: row.Role}), nil
 }
 
 // sameOrigin rejects browser requests made from another site. Requests
@@ -103,6 +162,16 @@ func withClient(ctx context.Context, c auth.Client) context.Context {
 func clientFrom(ctx context.Context) auth.Client {
 	c, _ := ctx.Value(clientKey{}).(auth.Client)
 	return c
+}
+
+// access returns the caller's membership of the request's org. The guard
+// sets it on every {org} operation, so a missing one is a server bug.
+func access(ctx context.Context) (rbac.Access, error) {
+	a, ok := rbac.AccessFrom(ctx)
+	if !ok {
+		return rbac.Access{}, errors.New("api: no org access on an org-scoped operation")
+	}
+	return a, nil
 }
 
 // identity returns the signed-in caller. The guard sets it on every

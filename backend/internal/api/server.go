@@ -14,6 +14,7 @@ import (
 	"net/url"
 
 	"github.com/august-dev/august/backend/internal/auth"
+	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
 )
@@ -25,6 +26,7 @@ const maxBodyBytes = 1 << 20
 // Server implements every operation of the generated StrictServerInterface.
 type Server struct {
 	Auth  *auth.Service
+	Orgs  *org.Service
 	Store *store.Store
 	Log   *slog.Logger
 }
@@ -35,7 +37,7 @@ var _ StrictServerInterface = (*Server)(nil)
 // generated router. publicURL is the dashboard origin that browser requests
 // must come from. Errors become RFC 9457 problems; unexpected ones go to s.Log.
 func NewHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
-	g, err := newGuard(s.Auth, publicURL)
+	g, err := newGuard(s.Auth, s.Store, publicURL)
 	if err != nil {
 		return nil, err
 	}

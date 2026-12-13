@@ -18,9 +18,9 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if err != nil {
 		return nil, err
 	}
-	orgs := make([]OrgMembership, len(rows))
+	orgs := make([]Org, len(rows))
 	for i, o := range rows {
-		orgs[i] = OrgMembership{Id: o.ID, Slug: o.Slug, Name: o.Name, Role: MemberRole(o.Role)}
+		orgs[i] = toOrg(store.Org{ID: o.ID, Slug: o.Slug, Name: o.Name, Plan: o.Plan}, o.Role)
 	}
 	return GetMe200JSONResponse{User: toUser(id.User), Orgs: orgs, CsrfToken: id.CSRFToken()}, nil
 }

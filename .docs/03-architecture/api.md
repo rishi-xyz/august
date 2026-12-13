@@ -25,8 +25,8 @@ The dashboard reaches the API through its `/api` rewrite, so the GitHub callback
 | Method & path | Purpose | Min role |
 |---|---|---|
 | `GET /v1/me` | Current user + orgs + CSRF token | any |
-| `POST /v1/orgs` · `GET/PATCH /v1/orgs/{org}` | Create / read / update an org | owner for PATCH |
-| `GET/POST /v1/orgs/{org}/members` · `PATCH/DELETE …/members/{user}` | Members and roles | admin |
+| `POST /v1/orgs` · `GET/PATCH /v1/orgs/{org}` | Create (caller becomes owner) / read / rename an org | any / view / owner |
+| `GET /v1/orgs/{org}/members` · `PATCH/DELETE …/members/{user}` | Members and roles (members join through invites) | view / admin |
 | `POST /v1/orgs/{org}/invites` · `POST /v1/invites/{token}/accept` | Invites | admin |
 | `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo}` | List; enable or disable | member / admin |
 | `POST …/repos/{repo}/detect` | Detect stack + AI-proposed `august.yml` | admin |
