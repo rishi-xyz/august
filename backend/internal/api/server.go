@@ -56,10 +56,10 @@ func New(o Options) (http.Handler, error) {
 	})
 	gh := githubapp.New(githubapp.Options{
 		Store: o.Store, Log: o.Log, Jobs: q, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
-		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"),
+		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"), DashboardURL: o.PublicURL,
 	})
 	return newHandler(&Server{
-		Auth: a, Orgs: org.New(o.Store), GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)), Store: o.Store, Log: o.Log,
+		Auth: a, Orgs: org.New(o.Store), GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)), Jobs: q, Store: o.Store, Log: o.Log,
 	}, o.PublicURL)
 }
 
@@ -69,6 +69,7 @@ type Server struct {
 	Orgs      *org.Service
 	GitHub    *githubapp.Service
 	Artifacts *artifact.Service
+	Jobs      jobs.Enqueuer
 	Store     *store.Store
 	Log       *slog.Logger
 }

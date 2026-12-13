@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/store"
 )
 
@@ -45,4 +47,15 @@ func (f Fixture) PushRun() store.CreateRunParams {
 	return store.CreateRunParams{
 		OrgID: f.Org.ID, RepoID: f.Repo.ID, Trigger: store.RunTriggerPush, HeadSha: TestSHA, Branch: "main", Mode: store.RunModeCloud,
 	}
+}
+
+// Move applies one orchestrator.Transition in its own transaction.
+func Move(t testing.TB, s *store.Store, q jobs.Enqueuer, run store.Run, to store.RunStatus) (store.Run, error) {
+	t.Helper()
+	err := s.WithTx(t.Context(), func(tx *store.Tx) error {
+		var err error
+		run, err = orchestrator.Transition(t.Context(), tx, q, run, to)
+		return err
+	})
+	return run, err
 }

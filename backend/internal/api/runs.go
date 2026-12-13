@@ -69,7 +69,7 @@ func (s *Server) CancelRun(ctx context.Context, req CancelRunRequestObject) (Can
 		if view, err = tx.GetRunView(ctx, store.GetRunViewParams{OrgID: a.Org.ID, ID: req.RunId}); err != nil {
 			return err
 		}
-		view.Run, err = orchestrator.Cancel(ctx, tx, view.Run)
+		view.Run, err = orchestrator.Cancel(ctx, tx, s.Jobs, view.Run)
 		return err
 	})
 	switch {

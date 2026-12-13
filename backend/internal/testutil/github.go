@@ -80,6 +80,9 @@ type FakeGitHub struct {
 	appKey        *rsa.PrivateKey   // nil until EnableApp
 	installations map[int64]FakeInstallation
 	instTokens    map[string]int64 // installation token → installation ID
+	checkRuns     map[int64]*FakeCheckRun
+	comments      map[int64]*FakeComment
+	lastID        int64
 }
 
 // NewFakeGitHub starts a fake GitHub that signs in user; it stops with the test.
@@ -89,6 +92,7 @@ func NewFakeGitHub(t testing.TB, user GitHubUser) *FakeGitHub {
 		ClientID: "client-id", ClientSecret: "client-secret", user: user,
 		codes: map[string]string{}, tokens: map[string]bool{},
 		installations: map[int64]FakeInstallation{}, instTokens: map[string]int64{},
+		checkRuns: map[int64]*FakeCheckRun{}, comments: map[int64]*FakeComment{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /login/oauth/access_token", g.token)
@@ -100,7 +104,11 @@ func NewFakeGitHub(t testing.TB, user GitHubUser) *FakeGitHub {
 	mux.HandleFunc("GET /app/installations/{id}", g.appAPI(g.installation))
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", g.appAPI(g.installationToken))
 	mux.HandleFunc("GET /installation/repositories", g.installationAPI(g.installationRepos))
-	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch}", g.installationAPI(g.branch))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch}", g.repoAPI(g.branch))
+	mux.HandleFunc("POST /repos/{owner}/{repo}/check-runs", g.repoAPI(g.createCheckRun))
+	mux.HandleFunc("PATCH /repos/{owner}/{repo}/check-runs/{id}", g.repoAPI(g.updateCheckRun))
+	mux.HandleFunc("POST /repos/{owner}/{repo}/issues/{number}/comments", g.repoAPI(g.createComment))
+	mux.HandleFunc("PATCH /repos/{owner}/{repo}/issues/comments/{id}", g.repoAPI(g.updateComment))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	g.URL = srv.URL
@@ -273,15 +281,28 @@ func (g *FakeGitHub) installationRepos(w http.ResponseWriter, r *http.Request, i
 	writeJSON(w, map[string]any{"total_count": len(repos), "repositories": repos[start:end]})
 }
 
-// branch returns a branch head, if the installation can see the repo.
-func (g *FakeGitHub) branch(w http.ResponseWriter, r *http.Request, inst FakeInstallation) {
-	for _, repo := range inst.Repos {
-		if sha, ok := repo.Branches[r.PathValue("branch")]; ok && repo.FullName == r.PathValue("owner")+"/"+r.PathValue("repo") {
-			writeJSON(w, map[string]any{"name": r.PathValue("branch"), "commit": map[string]string{"sha": sha}})
-			return
+// repoAPI wraps an endpoint on /repos/{owner}/{repo}/… that the token's
+// installation must be able to see; otherwise GitHub answers 404.
+func (g *FakeGitHub) repoAPI(fn func(w http.ResponseWriter, r *http.Request, repo FakeRepo)) http.HandlerFunc {
+	return g.installationAPI(func(w http.ResponseWriter, r *http.Request, inst FakeInstallation) {
+		for _, repo := range inst.Repos {
+			if repo.FullName == r.PathValue("owner")+"/"+r.PathValue("repo") {
+				fn(w, r, repo)
+				return
+			}
 		}
+		http.NotFound(w, r)
+	})
+}
+
+// branch returns a branch head.
+func (g *FakeGitHub) branch(w http.ResponseWriter, r *http.Request, repo FakeRepo) {
+	sha, ok := repo.Branches[r.PathValue("branch")]
+	if !ok {
+		http.NotFound(w, r)
+		return
 	}
-	http.NotFound(w, r)
+	writeJSON(w, map[string]any{"name": r.PathValue("branch"), "commit": map[string]string{"sha": sha}})
 }
 
 // verifyJWT checks an RS256 App JWT like GitHub does: signature, issuer, expiry.

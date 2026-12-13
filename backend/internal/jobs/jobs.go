@@ -48,6 +48,18 @@ type SyncInstallation struct {
 // Syncs are idempotent and cheap.
 func (SyncInstallation) Kind() string { return "github.sync" }
 
+// ReportRun syncs a run's GitHub Check Run, and for a finished pull request
+// run the PR's summary comment, with the run's current state. It is enqueued
+// on every state change; like SyncInstallation it is not unique, and the
+// worker serializes reports of one run.
+type ReportRun struct {
+	OrgID uuid.UUID `json:"org_id"`
+	RunID uuid.UUID `json:"run_id"`
+}
+
+// Kind names the job.
+func (ReportRun) Kind() string { return "github.report" }
+
 // Enqueuer inserts jobs inside a transaction, so a job exists exactly when
 // the rows it acts on were committed.
 type Enqueuer interface {

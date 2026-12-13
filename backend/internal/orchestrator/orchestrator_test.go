@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/august-dev/august/backend/internal/jobs"
@@ -105,12 +106,7 @@ func (e env) create(t *testing.T, pr int32) store.Run {
 // move applies one Transition in its own transaction.
 func (e env) move(t *testing.T, run store.Run, to store.RunStatus) (store.Run, error) {
 	t.Helper()
-	err := e.store.WithTx(t.Context(), func(tx *store.Tx) error {
-		var err error
-		run, err = orchestrator.Transition(t.Context(), tx, run, to)
-		return err
-	})
-	return run, err
+	return testutil.Move(t, e.store, e.jobs, run, to)
 }
 
 func (e env) get(t *testing.T, id uuid.UUID) store.Run {
@@ -136,6 +132,9 @@ func TestTransition(t *testing.T) {
 	if _, err := e.move(t, run, canceled); !errors.Is(err, orchestrator.ErrStale) {
 		t.Errorf("move from a stale copy: %v, want ErrStale", err)
 	}
+	// One report for the new run and one for the move; failed moves report nothing.
+	report := rivertest.ExpectedJob{Args: jobs.ReportRun{}}
+	rivertest.RequireManyInserted(t.Context(), t, e.store.RiverDriver(), []rivertest.ExpectedJob{report, report})
 }
 
 func TestCreateRunSupersedesOlderPRRuns(t *testing.T) {
@@ -165,7 +164,7 @@ func TestCancel(t *testing.T) {
 		var out store.Run
 		err := e.store.WithTx(t.Context(), func(tx *store.Tx) error {
 			var err error
-			out, err = orchestrator.Cancel(t.Context(), tx, r)
+			out, err = orchestrator.Cancel(t.Context(), tx, e.jobs, r)
 			return err
 		})
 		return out, err
@@ -215,7 +214,7 @@ func TestOrchestrateWorker(t *testing.T) {
 	e := newEnv(t)
 	log, _ := testutil.NewLogger()
 	l := &launcher{}
-	w := &orchestrator.OrchestrateWorker{Store: e.store, Launcher: l, Log: log}
+	w := &orchestrator.OrchestrateWorker{Store: e.store, Jobs: e.jobs, Launcher: l, Log: log}
 	work := func(r store.Run) error {
 		return w.Work(t.Context(), job(jobs.OrchestrateRun{OrgID: r.OrgID, RunID: r.ID}))
 	}
@@ -241,7 +240,7 @@ func TestOrchestrateWorker(t *testing.T) {
 		t.Errorf("a launch failure must return an error for River to retry: %v", err)
 	}
 
-	none := &orchestrator.OrchestrateWorker{Store: e.store, Launcher: orchestrator.NoSandbox{}, Log: log}
+	none := &orchestrator.OrchestrateWorker{Store: e.store, Jobs: e.jobs, Launcher: orchestrator.NoSandbox{}, Log: log}
 	var cancelErr *river.JobCancelError
 	if err := none.Work(t.Context(), job(jobs.OrchestrateRun{OrgID: e.f.Org.ID, RunID: e.create(t, 0).ID})); !errors.As(err, &cancelErr) {
 		t.Errorf("without a sandbox provider the job must be cancelled, not retried: %v", err)
@@ -260,7 +259,7 @@ func TestReapWorker(t *testing.T) {
 	}
 	testutil.ExecSQL(t, e.dbURL, "UPDATE runs SET started_at = now() - interval '2 hours' WHERE id = '"+stuck.ID.String()+"'")
 
-	w := &orchestrator.ReapWorker{Store: e.store, RunTimeout: time.Hour, Log: log}
+	w := &orchestrator.ReapWorker{Store: e.store, Jobs: e.jobs, RunTimeout: time.Hour, Log: log}
 	if err := w.Work(t.Context(), job(jobs.ReapRuns{})); err != nil {
 		t.Fatal(err)
 	}
@@ -279,8 +278,8 @@ func TestRiverRunsJobs(t *testing.T) {
 	log, _ := testutil.NewLogger()
 	l := &launcher{done: make(chan struct{})}
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: e.store, Launcher: l, Log: log})
-	river.AddWorker(workers, &orchestrator.ReapWorker{Store: e.store, RunTimeout: time.Hour, Log: log})
+	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: e.store, Jobs: e.jobs, Launcher: l, Log: log})
+	river.AddWorker(workers, &orchestrator.ReapWorker{Store: e.store, Jobs: e.jobs, RunTimeout: time.Hour, Log: log})
 	worker, err := jobs.NewWorker(e.store, log, workers, orchestrator.PeriodicJobs())
 	if err != nil {
 		t.Fatal(err)

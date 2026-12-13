@@ -43,7 +43,11 @@ func (s *Service) StartRun(ctx context.Context, a rbac.Access, repoID uuid.UUID,
 	if branch == "" {
 		branch = repo.DefaultBranch
 	}
-	sha, err := s.app.BranchHead(ctx, inst.GithubInstallationID, repo.FullName, branch)
+	gh, err := s.app.Install(ctx, inst.GithubInstallationID)
+	if err != nil {
+		return store.Run{}, fmt.Errorf("act as installation: %w", err)
+	}
+	sha, err := gh.BranchHead(ctx, repo.FullName, branch)
 	if errors.Is(err, github.ErrNotFound) {
 		return store.Run{}, ErrNoBranch
 	}

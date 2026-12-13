@@ -35,6 +35,7 @@ func (NoSandbox) Launch(context.Context, store.Run) error { return ErrNoSandbox 
 type OrchestrateWorker struct {
 	river.WorkerDefaults[jobs.OrchestrateRun]
 	Store    *store.Store
+	Jobs     jobs.Enqueuer
 	Launcher Launcher
 	Log      *slog.Logger
 }
@@ -50,7 +51,7 @@ func (w *OrchestrateWorker) Work(ctx context.Context, job *river.Job[jobs.Orches
 		}
 		switch run.Status {
 		case store.RunStatusQueued:
-			run, err = Transition(ctx, tx, run, store.RunStatusBooting)
+			run, err = Transition(ctx, tx, w.Jobs, run, store.RunStatusBooting)
 			launch = err == nil
 			return err
 		case store.RunStatusBooting:
@@ -80,6 +81,7 @@ const reapBatch = 100
 type ReapWorker struct {
 	river.WorkerDefaults[jobs.ReapRuns]
 	Store *store.Store
+	Jobs  jobs.Enqueuer
 	// RunTimeout is how long a run may work (booting or testing) before it
 	// is timed out. (Not "Timeout", which is River's per-job method.)
 	RunTimeout time.Duration
@@ -102,7 +104,7 @@ func (w *ReapWorker) Work(ctx context.Context, _ *river.Job[jobs.ReapRuns]) erro
 			if !Legal(run.Status, store.RunStatusTimedOut) || run.StartedAt == nil || run.StartedAt.After(cutoff) {
 				return nil // it moved on meanwhile
 			}
-			_, err = Transition(ctx, tx, run, store.RunStatusTimedOut)
+			_, err = Transition(ctx, tx, w.Jobs, run, store.RunStatusTimedOut)
 			return err
 		})
 		if err != nil {

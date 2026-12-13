@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/orchestrator"
@@ -55,6 +57,10 @@ func (s *Service) HandleWebhook(ctx context.Context, event, delivery, signature 
 			return handle(ctx, q, log, body, s.onPush)
 		case "pull_request":
 			return handle(ctx, q, log, body, s.onPullRequest)
+		case "check_run":
+			return handle(ctx, q, log, body, s.onCheckRun)
+		case "check_suite":
+			return handle(ctx, q, log, body, s.onCheckSuite)
 		}
 		return nil // ping and events we do not subscribe to
 	})
@@ -136,17 +142,84 @@ func (s *Service) onPullRequest(ctx context.Context, q *store.Tx, log *slog.Logg
 	})
 }
 
-// createRun queues a cloud run for an active repository; events for other
-// repositories are ignored.
-func (s *Service) createRun(ctx context.Context, q *store.Tx, log *slog.Logger, githubRepoID, installationID int64, p store.CreateRunParams) error {
-	repo, err := q.GetActiveRepo(ctx, store.GetActiveRepoParams{GithubRepoID: githubRepoID, GithubInstallationID: installationID})
-	if errors.Is(err, store.ErrNotFound) {
-		log.InfoContext(ctx, "webhook for an inactive repository ignored", "github_repo_id", githubRepoID)
+// onCheckRun reruns a run when someone presses "Re-run" on its Check Run.
+func (s *Service) onCheckRun(ctx context.Context, q *store.Tx, log *slog.Logger, e github.CheckRunEvent) error {
+	if e.Action != "rerequested" {
+		return nil
+	}
+	id, err := uuid.Parse(e.CheckRun.ExternalID)
+	if err != nil {
+		return nil // not one of ours
+	}
+	repo, ok, err := activeRepo(ctx, q, log, e.Repository.ID, e.Installation.ID)
+	if err != nil || !ok {
+		return err
+	}
+	orig, err := q.GetRun(ctx, store.GetRunParams{OrgID: repo.OrgID, ID: id})
+	if errors.Is(err, store.ErrNotFound) || (err == nil && orig.RepoID != repo.ID) {
+		log.InfoContext(ctx, "rerun of an unknown run ignored", "external_id", e.CheckRun.ExternalID)
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("load repo: %w", err)
+		return fmt.Errorf("load run: %w", err)
 	}
+	return s.rerun(ctx, q, log, repo, orig)
+}
+
+// onCheckSuite reruns a commit's newest run on "Re-run all checks".
+func (s *Service) onCheckSuite(ctx context.Context, q *store.Tx, log *slog.Logger, e github.CheckSuiteEvent) error {
+	if e.Action != "rerequested" {
+		return nil
+	}
+	repo, ok, err := activeRepo(ctx, q, log, e.Repository.ID, e.Installation.ID)
+	if err != nil || !ok {
+		return err
+	}
+	orig, err := q.LatestRunForSHA(ctx, store.LatestRunForSHAParams{OrgID: repo.OrgID, RepoID: repo.ID, HeadSha: e.CheckSuite.HeadSHA})
+	if errors.Is(err, store.ErrNotFound) {
+		log.InfoContext(ctx, "rerun of a commit August never ran ignored", "sha", e.CheckSuite.HeadSHA)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("load run: %w", err)
+	}
+	return s.rerun(ctx, q, log, repo, orig)
+}
+
+// rerun queues a new run of the same code, for the same reason, as orig.
+func (s *Service) rerun(ctx context.Context, q *store.Tx, log *slog.Logger, repo store.Repo, orig store.Run) error {
+	return s.queueRun(ctx, q, log, repo, store.CreateRunParams{
+		Trigger: orig.Trigger, PrNumber: orig.PrNumber, HeadSha: orig.HeadSha, BaseSha: orig.BaseSha,
+		Branch: orig.Branch, FromFork: orig.FromFork,
+	})
+}
+
+// activeRepo finds the connected, enabled repository a webhook is about; ok
+// is false for any other repository, whose events are ignored.
+func activeRepo(ctx context.Context, q *store.Tx, log *slog.Logger, githubRepoID, installationID int64) (store.Repo, bool, error) {
+	repo, err := q.GetActiveRepo(ctx, store.GetActiveRepoParams{GithubRepoID: githubRepoID, GithubInstallationID: installationID})
+	if errors.Is(err, store.ErrNotFound) {
+		log.InfoContext(ctx, "webhook for an inactive repository ignored", "github_repo_id", githubRepoID)
+		return repo, false, nil
+	}
+	if err != nil {
+		return repo, false, fmt.Errorf("load repo: %w", err)
+	}
+	return repo, true, nil
+}
+
+// createRun queues a cloud run for an active repository; events for other
+// repositories are ignored.
+func (s *Service) createRun(ctx context.Context, q *store.Tx, log *slog.Logger, githubRepoID, installationID int64, p store.CreateRunParams) error {
+	repo, ok, err := activeRepo(ctx, q, log, githubRepoID, installationID)
+	if err != nil || !ok {
+		return err
+	}
+	return s.queueRun(ctx, q, log, repo, p)
+}
+
+// queueRun creates a cloud run of repo through the orchestrator.
+func (s *Service) queueRun(ctx context.Context, q *store.Tx, log *slog.Logger, repo store.Repo, p store.CreateRunParams) error {
 	p.OrgID, p.RepoID, p.Mode = repo.OrgID, repo.ID, store.RunModeCloud
 	run, err := orchestrator.CreateRun(ctx, q, s.jobs, p)
 	if store.IsCheckViolation(err) {

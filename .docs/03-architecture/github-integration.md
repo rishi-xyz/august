@@ -38,8 +38,8 @@ Repositories are kept, not deleted, when they leave the installation (`removed_a
 | `installation`, `installation_repositories` | Upsert installation and repos; suspend or delete |
 | `pull_request` (opened, synchronize, reopened, ready_for_review) | Create a run (skips drafts unless configured); cancel older in-flight runs for that PR |
 | `push` (default branch) | Create a baseline run: updates fingerprints for "pre-existing" detection and visual baselines |
-| `check_run` (rerequested) | Re-run (checklist 2.8, with Check Runs) |
-| `check_suite` (rerequested) | Re-run (checklist 2.8) |
+| `check_run` (rerequested) | Re-run: a new run copying the run named by the Check Run's `external_id` (built in 2.8) |
+| `check_suite` (rerequested) | Re-run the commit's newest run (built in 2.8); a commit August never ran is ignored |
 
 Webhook handling (`POST /v1/github/webhook`, built in 2.5):
 - **Verify:** `X-Hub-Signature-256` is checked with a constant-time compare over the **raw** body. That is why this one route is served outside the generated server, with GitHub's 25 MiB body cap instead of the API's 1 MiB.
@@ -63,8 +63,23 @@ Settings for the App, on github.com → Settings → Developer settings → GitH
 Then set `AUGUST_GITHUB_CLIENT_ID`, `AUGUST_GITHUB_CLIENT_SECRET`, `AUGUST_GITHUB_APP_ID`, `AUGUST_GITHUB_APP_SLUG`, `AUGUST_GITHUB_WEBHOOK_SECRET`, and `AUGUST_GITHUB_APP_PRIVATE_KEY_FILE`, the path of the downloaded `.pem`. The key stays out of the repo and the environment (LR-000). In production it is mounted from the secrets manager.
 
 ## Reporting
-- **Check Run** named `August`: `in_progress` with a details URL → conclusion (`success` / `failure` / `action_required` for blockers / `neutral` when skipped). The summary has counts per kind; annotations go on file and line for static findings (max 50).
-- **PR comment:** exactly one per PR, identified by a hidden marker `<!-- august:run-summary -->` and updated in place. It holds the top 5 findings, a screenshot thumbnail for the top flow failure, cost and duration, and a "view run" link.
+Built in 2.8 (`githubapp/report.go`, `summary.go`), driven by the `github.report` job ([control-plane](control-plane.md#jobs)).
+
+- **Check Run** named `August` on the run's head SHA. `external_id` is the run ID and `details_url` the run page (`<AUGUST_PUBLIC_URL>/<org>/runs/<run>`). It is created on the first report; its ID is kept in `runs.check_run_id` and every later report updates it.
+
+  | Run status | Check status | Conclusion |
+  |---|---|---|
+  | queued | queued | — |
+  | booting, testing, triaging, reporting | in_progress | — |
+  | passed / failed | completed | success / failure |
+  | blocked | completed | action_required |
+  | canceled / timed_out | completed | cancelled / timed_out |
+
+  A test keeps this table in step with the run-status enum and the state machine. The summary has commit, duration, counts per severity and the top 5 findings. Findings whose location has a file and line become annotations (at most 50, GitHub's per-request limit); severity critical and high → `failure`, medium → `warning`, low and info → `notice`.
+- **PR comment:** exactly one per PR, starting with the hidden marker `<!-- august:run-summary -->`. Only the PR's **newest** run writes it, once that run **finishes**; a canceled run writes nothing (it was superseded or stopped by a person). Its ID is kept in `runs.comment_id`: the newest run that has one names the PR's comment, and a per-PR advisory lock keeps two reports from posting twice. A comment someone deleted is posted again.
+- **Untrusted text** (finding titles, later written by the agent) goes into the comment and summary only as one-line inline code spans, cut to 120 characters, with backticks replaced. Inside a code span no mention, reference, link or Markdown takes effect (threat T19).
+- **Not yet:** cost (needs cost tracking, 4.1); a screenshot thumbnail for the top flow failure (presigned URLs last 5 minutes, so the comment needs a stable image route; with 4.3 and 5.5).
+- A suspended or deleted installation gets no reports (GitHub would refuse the App's token).
 - **Suggested fixes** appear as text, or as a GitHub ```` ```suggestion ```` block in the comment body for one-line static findings. A human applies them.
 
 ## Tokens

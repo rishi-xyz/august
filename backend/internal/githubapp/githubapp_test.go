@@ -30,6 +30,7 @@ type env struct {
 	svc    *githubapp.Service
 	store  *store.Store
 	gh     *testutil.FakeGitHub
+	jobs   *jobs.Client
 	user   uuid.UUID
 	access rbac.Access
 }
@@ -58,8 +59,12 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := githubapp.New(githubapp.Options{Store: s, Log: log, Jobs: q, GitHub: gh.Config(t), CallbackURL: "https://app.example.com/api/v1/github/install/callback"})
-	return env{svc: svc, store: s, gh: gh, user: u.ID, access: rbac.Access{Org: o, Role: store.MemberRoleOwner}}
+	dashboard, _ := url.Parse("https://app.example.com")
+	svc := githubapp.New(githubapp.Options{
+		Store: s, Log: log, Jobs: q, GitHub: gh.Config(t), DashboardURL: dashboard,
+		CallbackURL: dashboard.JoinPath("/api/v1/github/install/callback").String(),
+	})
+	return env{svc: svc, store: s, gh: gh, jobs: q, user: u.ID, access: rbac.Access{Org: o, Role: store.MemberRoleOwner}}
 }
 
 // install runs start → GitHub install page → setup → authorize → callback.
@@ -228,9 +233,13 @@ func (e env) send(t *testing.T, event string, payload any) error {
 	return e.svc.HandleWebhook(t.Context(), event, uuid.NewString(), testutil.SignWebhook(body), body)
 }
 
-func (e env) runs(t *testing.T, repo string) []store.Run {
+// webRepo is the repository the webhook tests use.
+const webRepo = "acme-gh/web"
+
+// runs lists acme-gh/web's runs, newest first.
+func (e env) runs(t *testing.T) []store.Run {
 	t.Helper()
-	repoID := e.repos(t)[repo].ID
+	repoID := e.repos(t)[webRepo].ID
 	rows, err := e.store.ListRuns(t.Context(), store.ListRunsParams{OrgID: e.access.Org.ID, RepoID: &repoID, PageSize: 50})
 	if err != nil {
 		t.Fatal(err)
@@ -289,7 +298,7 @@ func TestWebhookRuns(t *testing.T) {
 			t.Fatalf("%s: %v", ev.event, err)
 		}
 	}
-	runs := e.runs(t, "acme-gh/web")
+	runs := e.runs(t)
 	checkRuns(t, runs)
 	if runs[1].Status != store.RunStatusCanceled || runs[0].Status != store.RunStatusQueued {
 		t.Errorf("a newer PR run must cancel the older one: older %s, newer %s", runs[1].Status, runs[0].Status)
@@ -345,7 +354,7 @@ func TestWebhookDelivery(t *testing.T) {
 			t.Errorf("%s: err = %v, want %v", tt.name, err, tt.want)
 		}
 	}
-	if n := len(e.runs(t, "acme-gh/web")); n != 1 {
+	if n := len(e.runs(t)); n != 1 {
 		t.Errorf("%d runs after a delivery and its redelivery, want 1", n)
 	}
 	// A delivery that failed is not recorded, so GitHub's redelivery works.
@@ -364,7 +373,7 @@ func TestWebhookLifecycle(t *testing.T) {
 		return map[string]any{"action": action, "installation": map[string]any{"id": installationID, "account": map[string]any{"login": "acme-gh"}}}
 	}
 	baseline := func() error { return e.send(t, "push", push(1, "acme-gh/web", "refs/heads/main", sha1)) }
-	count := func() int { return len(e.runs(t, "acme-gh/web")) }
+	count := func() int { return len(e.runs(t)) }
 
 	steps := []struct {
 		name    string

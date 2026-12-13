@@ -63,6 +63,27 @@ type PullRequestEvent struct {
 	Installation Installation `json:"installation"`
 }
 
+// CheckRunEvent is the "check_run" webhook. GitHub sends it only for the
+// App's own Check Runs.
+type CheckRunEvent struct {
+	Action   string `json:"action"` // rerequested is the one August acts on
+	CheckRun struct {
+		ExternalID string `json:"external_id"` // the run ID August set
+	} `json:"check_run"`
+	Repository   Repo         `json:"repository"`
+	Installation Installation `json:"installation"`
+}
+
+// CheckSuiteEvent is the "check_suite" webhook ("Re-run all checks").
+type CheckSuiteEvent struct {
+	Action     string `json:"action"`
+	CheckSuite struct {
+		HeadSHA string `json:"head_sha"`
+	} `json:"check_suite"`
+	Repository   Repo         `json:"repository"`
+	Installation Installation `json:"installation"`
+}
+
 // FromFork reports whether the PR's head lives in another repository. Such
 // runs must not see the base repository's secrets (threat T5).
 func (e PullRequestEvent) FromFork() bool {

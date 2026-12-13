@@ -111,31 +111,46 @@ type Repo struct {
 	DefaultBranch string `json:"default_branch"`
 }
 
-// InstallationRepos lists every repository the installation can access.
-func (a *App) InstallationRepos(ctx context.Context, installationID int64) ([]Repo, error) {
+// Installed acts as one installation of the App.
+type Installed struct {
+	client *Client
+	token  string
+}
+
+// Install mints a token for installationID and returns a client acting as
+// that installation, for the next few minutes of work.
+func (a *App) Install(ctx context.Context, installationID int64) (*Installed, error) {
 	tok, err := a.InstallationToken(ctx, installationID)
 	if err != nil {
 		return nil, err
 	}
-	return list[Repo](ctx, a.client, tok.Token, "/installation/repositories", "repositories")
+	return &Installed{client: a.client, token: tok.Token}, nil
 }
 
-// BranchHead returns the commit SHA at the tip of a branch of repo
-// ("owner/name"), read as the installation.
-func (a *App) BranchHead(ctx context.Context, installationID int64, repo, branch string) (string, error) {
-	tok, err := a.InstallationToken(ctx, installationID)
-	if err != nil {
-		return "", err
-	}
+// Repos lists every repository the installation can access.
+func (i *Installed) Repos(ctx context.Context) ([]Repo, error) {
+	return list[Repo](ctx, i.client, i.token, "/installation/repositories", "repositories")
+}
+
+// BranchHead returns the commit SHA at the tip of a branch of repo ("owner/name").
+func (i *Installed) BranchHead(ctx context.Context, repo, branch string) (string, error) {
 	var b struct {
 		Commit struct {
 			SHA string `json:"sha"`
 		} `json:"commit"`
 	}
-	owner, name, _ := strings.Cut(repo, "/")
-	path := fmt.Sprintf("/repos/%s/%s/branches/%s", url.PathEscape(owner), url.PathEscape(name), url.PathEscape(branch))
-	if err := a.client.do(ctx, http.MethodGet, tok.Token, path, nil, &b); err != nil {
+	if err := i.client.do(ctx, http.MethodGet, i.token, repoPath(repo, "branches", branch), nil, &b); err != nil {
 		return "", err
 	}
 	return b.Commit.SHA, nil
+}
+
+// repoPath is /repos/<owner>/<name>/<parts...>, each part escaped.
+func repoPath(repo string, parts ...string) string {
+	owner, name, _ := strings.Cut(repo, "/")
+	p := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
+	for _, part := range parts {
+		p += "/" + url.PathEscape(part)
+	}
+	return p
 }

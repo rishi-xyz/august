@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"time"
 
@@ -52,25 +53,29 @@ type Options struct {
 	GitHub *config.GitHub
 	// CallbackURL is the absolute URL of the install callback endpoint.
 	CallbackURL string
+	// DashboardURL is the dashboard origin, for links to runs from GitHub;
+	// nil leaves the links out.
+	DashboardURL *url.URL
 	// HTTPClient calls GitHub; nil uses a client with a 10-second timeout.
 	HTTPClient *http.Client
 }
 
 // Service implements the GitHub App integration.
 type Service struct {
-	store  *store.Store
-	log    *slog.Logger
-	jobs   jobs.Enqueuer
-	app    *github.App // nil when disabled
-	oauth  *github.OAuth
-	api    *github.Client
-	secret []byte
+	store     *store.Store
+	log       *slog.Logger
+	jobs      jobs.Enqueuer
+	app       *github.App // nil when disabled
+	oauth     *github.OAuth
+	api       *github.Client
+	secret    []byte
+	dashboard *url.URL
 }
 
 // New returns a Service; without an App configured, every method but
 // Enabled returns ErrDisabled.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, log: o.Log, jobs: o.Jobs}
+	s := &Service{store: o.Store, log: o.Log, jobs: o.Jobs, dashboard: o.DashboardURL}
 	if o.GitHub == nil || o.GitHub.App == nil {
 		return s
 	}
@@ -220,7 +225,11 @@ func SettingsPath(org string) string { return "/" + org + "/settings/github" }
 // GitHub's list. It calls GitHub inside the caller's transaction: the install
 // callback (the user waits for the result) and SyncWorker.
 func (s *Service) syncRepos(ctx context.Context, q *store.Tx, inst store.GithubInstallation) error {
-	repos, err := s.app.InstallationRepos(ctx, inst.GithubInstallationID)
+	gh, err := s.app.Install(ctx, inst.GithubInstallationID)
+	if err != nil {
+		return fmt.Errorf("act as installation: %w", err)
+	}
+	repos, err := gh.Repos(ctx)
 	if err != nil {
 		return fmt.Errorf("list installation repos: %w", err)
 	}

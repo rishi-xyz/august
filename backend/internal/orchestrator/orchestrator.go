@@ -41,8 +41,8 @@ func Legal(from, to store.RunStatus) bool { return slices.Contains(moves[from], 
 func Finished(s store.RunStatus) bool { return len(moves[s]) == 0 }
 
 // Transition moves run to status to, if the move is legal and the run is
-// still in the status it was read with.
-func Transition(ctx context.Context, tx *store.Tx, run store.Run, to store.RunStatus) (store.Run, error) {
+// still in the status it was read with, and enqueues a report of the change.
+func Transition(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Run, to store.RunStatus) (store.Run, error) {
 	if !Legal(run.Status, to) {
 		return run, fmt.Errorf("%w: %s → %s", ErrIllegal, run.Status, to)
 	}
@@ -55,7 +55,12 @@ func Transition(ctx context.Context, tx *store.Tx, run store.Run, to store.RunSt
 	if err != nil {
 		return run, fmt.Errorf("transition run: %w", err)
 	}
-	return moved, nil
+	return moved, report(ctx, tx, q, moved)
+}
+
+// report enqueues a report of run's current state.
+func report(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Run) error {
+	return q.Enqueue(ctx, tx, jobs.ReportRun{OrgID: run.OrgID, RunID: run.ID})
 }
 
 // CreateRun inserts a run and its orchestrate job in tx. A run for a pull
@@ -68,7 +73,7 @@ func CreateRun(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, p store.Creat
 			return store.Run{}, fmt.Errorf("find superseded runs: %w", err)
 		}
 		for _, r := range older {
-			if _, err := Transition(ctx, tx, r, store.RunStatusCanceled); err != nil {
+			if _, err := Transition(ctx, tx, q, r, store.RunStatusCanceled); err != nil {
 				return store.Run{}, err
 			}
 		}
@@ -80,11 +85,11 @@ func CreateRun(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, p store.Creat
 	if err := q.Enqueue(ctx, tx, jobs.OrchestrateRun{OrgID: run.OrgID, RunID: run.ID}); err != nil {
 		return store.Run{}, err
 	}
-	return run, nil
+	return run, report(ctx, tx, q, run)
 }
 
 // Cancel stops a run that is queued, booting or testing.
-func Cancel(ctx context.Context, tx *store.Tx, run store.Run) (store.Run, error) {
+func Cancel(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Run) (store.Run, error) {
 	locked, err := tx.LockRun(ctx, store.LockRunParams{OrgID: run.OrgID, ID: run.ID})
 	if err != nil {
 		return run, fmt.Errorf("lock run: %w", err)
@@ -92,5 +97,5 @@ func Cancel(ctx context.Context, tx *store.Tx, run store.Run) (store.Run, error)
 	if !Legal(locked.Status, store.RunStatusCanceled) {
 		return locked, fmt.Errorf("%w: it is %s", ErrNotCancelable, locked.Status)
 	}
-	return Transition(ctx, tx, locked, store.RunStatusCanceled)
+	return Transition(ctx, tx, q, locked, store.RunStatusCanceled)
 }
