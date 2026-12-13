@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -68,6 +69,16 @@ func TestLoad(t *testing.T) {
 			edit: func(c *Config) {
 				c.Env, c.HTTPAddr, c.OpsAddr, c.LogLevel, c.RunTimeout = EnvProduction, ":9000", ":9100", slog.LevelDebug, 45*time.Minute
 				c.OTLPEndpoint, c.PublicURL, c.MailFrom = "https://otel.example:4318", mustURL("https://app.example.com"), "A <a@example.com>"
+			},
+		},
+		{
+			name: "trusted proxies",
+			env:  map[string]string{"AUGUST_TRUSTED_PROXIES": " 10.0.0.0/8, 192.168.1.7 ,fd00::/8,10.1.2.3/8"},
+			edit: func(c *Config) {
+				c.TrustedProxies = []netip.Prefix{
+					netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.168.1.7/32"),
+					netip.MustParsePrefix("fd00::/8"), netip.MustParsePrefix("10.0.0.0/8"),
+				}
 			},
 		},
 		{
@@ -172,6 +183,7 @@ func TestLoadInvalid(t *testing.T) {
 		"github app partly set":        app(map[string]string{"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": keyFile, "AUGUST_GITHUB_WEBHOOK_SECRET": ""}),
 		"missing database url":         {"AUGUST_DATABASE_URL": " "},
 		"run timeout not a duration":   {"AUGUST_RUN_TIMEOUT": "30"},
+		"trusted proxy not an address": {"AUGUST_TRUSTED_PROXIES": "10.0.0.0/8, lb.internal"},
 		"missing s3 bucket":            {"AUGUST_S3_BUCKET": ""},
 		"s3 key without secret":        {"AUGUST_S3_ACCESS_KEY": "ak"},
 		"s3 endpoint not a url":        {"AUGUST_S3_ENDPOINT": "seaweedfs:8333"},

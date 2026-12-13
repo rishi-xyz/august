@@ -16,7 +16,11 @@ Built in checklist 2.3: `backend/internal/auth`, endpoints in [api.md](../03-arc
 4. CSRF has two layers:
    - Every mutating request that uses the session needs `X-CSRF-Token`. The token is an HMAC of the session token, so nothing extra is stored; the dashboard reads it from `GET /v1/me`.
    - Every mutating browser request must come from the dashboard origin (`Origin` / `Sec-Fetch-Site`). This also blocks login CSRF on the public auth endpoints.
-5. Rate limits on `/auth/*`: per email now (5 links per 15 minutes, counted in Postgres). Per IP waits on trusted-proxy client IPs (checklist 2.9).
+5. Rate limits (built in 2.3 and 2.9), counted in Postgres (`rate_limits`) so every API replica shares them; a limited request gets `429` with `Retry-After`:
+   - **Per client address:** 30 requests per 10 minutes over every `/v1/auth/` operation. IPv6 clients count per /64. The client address is the direct peer unless it is a trusted proxy (`AUGUST_TRUSTED_PROXIES`); then `X-Forwarded-For` is read right to left up to the first untrusted address, so a client cannot spoof it by sending the header itself.
+   - **Per email address:** 5 sign-in links per 15 minutes, case-insensitive.
+6. **The sign-in email is sent by the worker** (`auth.magic_link` job), so a slow mail server never holds a request. The worker creates the token, not the API: a token in the job's arguments would sit unhashed in the job table. A retried job makes a fresh token.
+7. **Cleanup** (hourly `maintenance.cleanup`): expired sessions and sign-in tokens are deleted.
 
 Which operations need a session is declared once, in `api/openapi.yaml` (`security: []` marks the public ones). The API reads it from the embedded spec.
 

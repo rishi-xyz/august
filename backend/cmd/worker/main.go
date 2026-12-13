@@ -1,18 +1,22 @@
 // Command worker runs August's background jobs (River, ADR-0004) until
 // stopped: orchestrating runs, timing out stuck ones, syncing GitHub
-// repositories and reporting runs to GitHub
-// (.docs/03-architecture/control-plane.md#worker).
+// repositories, reporting runs to GitHub, sending sign-in email and
+// housekeeping (.docs/03-architecture/control-plane.md#worker).
 package main
 
 import (
 	"context"
 	"os"
+	"slices"
 
 	"github.com/riverqueue/river"
 
 	"github.com/august-dev/august/backend/internal/app"
+	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/mail"
+	"github.com/august-dev/august/backend/internal/maintenance"
 	"github.com/august-dev/august/backend/internal/orchestrator"
 )
 
@@ -26,9 +30,14 @@ func work(ctx context.Context, d app.Deps) error {
 	if err != nil {
 		return err
 	}
+	mailer, err := mail.NewSMTP(d.Config.SMTPURL, d.Config.MailFrom)
+	if err != nil {
+		return err
+	}
 	gh := githubapp.New(githubapp.Options{
 		Store: d.Store, Log: d.Log, Jobs: inserter, GitHub: d.Config.GitHub, DashboardURL: d.Config.PublicURL,
 	})
+	signIn := auth.New(auth.Options{Store: d.Store, Mailer: mailer, Log: d.Log, PublicURL: d.Config.PublicURL})
 
 	workers := river.NewWorkers()
 	// Sandbox providers arrive in checklist 3.1; until then runs stay
@@ -36,9 +45,13 @@ func work(ctx context.Context, d app.Deps) error {
 	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: d.Store, Jobs: inserter, Launcher: orchestrator.NoSandbox{}, Log: d.Log})
 	river.AddWorker(workers, &orchestrator.ReapWorker{Store: d.Store, Jobs: inserter, RunTimeout: d.Config.RunTimeout, Log: d.Log})
 	river.AddWorker(workers, &githubapp.SyncWorker{Service: gh})
+	river.AddWorker(workers, &githubapp.SyncAllWorker{Service: gh})
 	river.AddWorker(workers, &githubapp.ReportWorker{Service: gh})
+	river.AddWorker(workers, &auth.MagicLinkWorker{Service: signIn})
+	river.AddWorker(workers, &maintenance.CleanupWorker{Store: d.Store, Log: d.Log})
 
-	client, err := jobs.NewWorker(d.Store, d.Log, workers, orchestrator.PeriodicJobs())
+	periodic := slices.Concat(orchestrator.PeriodicJobs(), githubapp.PeriodicJobs(), maintenance.PeriodicJobs())
+	client, err := jobs.NewWorker(d.Store, d.Log, workers, periodic)
 	if err != nil {
 		return err
 	}

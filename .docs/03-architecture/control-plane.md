@@ -18,7 +18,12 @@ Built in 2.6:
 - **`github.sync`:** re-lists an installation's repositories, from the `installation_repositories` webhook.
 - **`github.report`** (built in 2.8): makes GitHub show a run's current state (Check Run; for a finished PR run, the summary comment). `orchestrator.Transition` and `CreateRun` enqueue it in the same transaction as every state change, so no change can skip reporting. Not unique; reports of one run are serialized by an advisory lock and each sends the whole current state, so retries and reordered jobs converge. Details: [github-integration](github-integration.md#reporting).
 
-The other jobs arrive with their phases: `run.phase_event` (3.x), `run.triage` (4.8). The sandbox-destroying half of `run.reap` arrives in 3.2, and the periodic `github.sync` reconcile in 2.9.
+Built in 2.9:
+- **`auth.magic_link`:** creates a sign-in token and emails the link (5 attempts). The worker owns the mailer; the API only enqueues.
+- **`github.sync_all`** (every 6 hours): enqueues `github.sync` for every active installation, catching webhooks GitHub never delivered. A sync that finds the installation gone from GitHub (404) marks it deleted with its repos.
+- **`maintenance.cleanup`** (hourly, and on start): deletes expired sessions and sign-in tokens, webhook delivery IDs older than 7 days, and rate-limit windows older than a day.
+
+The other jobs arrive with their phases: `run.phase_event` (3.x), `run.triage` (4.8). The sandbox-destroying half of `run.reap` arrives in 3.2.
 
 | Job | Does | Next |
 |---|---|---|
@@ -27,7 +32,7 @@ The other jobs arrive with their phases: `run.phase_event` (3.x), `run.triage` (
 | `run.phase_event` | Record phase start/finish, artifacts, partial results | advances state |
 | `run.triage` | Dedupe vs history, reproduce check, severity, LLM summary and fix suggestions | moves the run to reporting, then passed / failed |
 | `run.reap` (periodic) | Destroy sandboxes past TTL; time out stuck runs | — |
-| `github.sync` (periodic) | Reconcile installations and repos | — |
+| `github.sync` (+ periodic `github.sync_all`) | Reconcile installations and repos | — |
 
 ## Run state machine
 ```mermaid

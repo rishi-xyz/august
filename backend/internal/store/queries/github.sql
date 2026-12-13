@@ -30,5 +30,11 @@ SELECT * FROM github_installations
 WHERE org_id = @org_id AND deleted_at IS NULL
 ORDER BY created_at;
 
+-- name: ListActiveInstallations :many
+-- Every connected installation of every org, for the periodic resync.
+SELECT * FROM github_installations
+WHERE deleted_at IS NULL AND suspended_at IS NULL
+ORDER BY id;
+
 -- name: GetInstallation :one
 SELECT * FROM github_installations WHERE org_id = @org_id AND id = @id;

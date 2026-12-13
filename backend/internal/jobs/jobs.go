@@ -48,6 +48,20 @@ type SyncInstallation struct {
 // Syncs are idempotent and cheap.
 func (SyncInstallation) Kind() string { return "github.sync" }
 
+// SyncAllInstallations enqueues a SyncInstallation for every active
+// installation (periodic), catching webhooks GitHub never delivered.
+type SyncAllInstallations struct{}
+
+// Kind names the job.
+func (SyncAllInstallations) Kind() string { return "github.sync_all" }
+
+// Cleanup deletes expired sessions, sign-in tokens, old webhook delivery IDs
+// and old rate-limit windows (periodic).
+type Cleanup struct{}
+
+// Kind names the job.
+func (Cleanup) Kind() string { return "maintenance.cleanup" }
+
 // ReportRun syncs a run's GitHub Check Run, and for a finished pull request
 // run the PR's summary comment, with the run's current state. It is enqueued
 // on every state change; like SyncInstallation it is not unique, and the
@@ -59,6 +73,19 @@ type ReportRun struct {
 
 // Kind names the job.
 func (ReportRun) Kind() string { return "github.report" }
+
+// SendMagicLink creates a sign-in token for Email and emails the link. The
+// worker creates the token, so the raw token never sits in the job table.
+type SendMagicLink struct {
+	Email string `json:"email"`
+}
+
+// Kind names the job.
+func (SendMagicLink) Kind() string { return "auth.magic_link" }
+
+// InsertOpts gives up after a few attempts: a link that arrives an hour
+// late only confuses.
+func (SendMagicLink) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 5} }
 
 // Enqueuer inserts jobs inside a transaction, so a job exists exactly when
 // the rows it acts on were committed.

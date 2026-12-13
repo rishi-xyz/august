@@ -761,6 +761,17 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"];
       };
     };
+    /** @description Too many requests: every /v1/auth/ operation is limited per client address (30 per 10 minutes), and sign-in links per email address (5 per 15 minutes). */
+    RateLimited: {
+      headers: {
+        /** @description Seconds until the limit resets. */
+        "Retry-After"?: number;
+        [name: string]: unknown;
+      };
+      content: {
+        "application/problem+json": components["schemas"]["Problem"];
+      };
+    };
   };
   parameters: {
     /** @description GitHub's authorization code. */
@@ -819,7 +830,7 @@ export interface operations {
         content?: never;
       };
       400: components["responses"]["Problem"];
-      429: components["responses"]["Problem"];
+      429: components["responses"]["RateLimited"];
     };
   };
   verifyMagicLink: {
@@ -844,6 +855,7 @@ export interface operations {
       };
       400: components["responses"]["Problem"];
       401: components["responses"]["Problem"];
+      429: components["responses"]["RateLimited"];
     };
   };
   startGithubLogin: {
@@ -866,6 +878,7 @@ export interface operations {
         content?: never;
       };
       404: components["responses"]["Problem"];
+      429: components["responses"]["RateLimited"];
     };
   };
   githubLoginCallback: {
@@ -893,6 +906,7 @@ export interface operations {
         };
         content?: never;
       };
+      429: components["responses"]["RateLimited"];
     };
   };
   logout: {
@@ -913,6 +927,7 @@ export interface operations {
       };
       401: components["responses"]["Problem"];
       403: components["responses"]["Problem"];
+      429: components["responses"]["RateLimited"];
     };
   };
   getMe: {

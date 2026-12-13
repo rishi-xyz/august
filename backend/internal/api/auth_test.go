@@ -2,9 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -20,10 +22,11 @@ const (
 )
 
 type testAPI struct {
-	h    http.Handler
-	mail *testutil.Mailbox
-	db   *store.Store
-	gh   *testutil.FakeGitHub // set by newGitHubAPI
+	h      http.Handler
+	mail   *testutil.Mailbox
+	mailer *auth.MagicLinkWorker // sends queued sign-in email to mail
+	db     *store.Store
+	gh     *testutil.FakeGitHub // set by newGitHubAPI
 }
 
 // newTestAPI serves the API on a fresh database; gh may be nil (GitHub off).
@@ -34,7 +37,7 @@ func newTestAPI(t *testing.T, gh *testutil.FakeGitHub, opts ...func(*Options)) t
 	db := testutil.NewStore(t)
 	log, _ := testutil.NewLogger()
 	mb := &testutil.Mailbox{}
-	o := Options{Store: db, Mailer: mb, Log: log, PublicURL: pub, S3: config.S3{Region: "us-east-1", Bucket: "unused"}}
+	o := Options{Store: db, Log: log, PublicURL: pub, S3: config.S3{Region: "us-east-1", Bucket: "unused"}}
 	if gh != nil {
 		o.GitHub = gh.Config(t)
 	}
@@ -45,13 +48,15 @@ func newTestAPI(t *testing.T, gh *testutil.FakeGitHub, opts ...func(*Options)) t
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testAPI{h: h, mail: mb, db: db}
+	mailer := &auth.MagicLinkWorker{Service: auth.New(auth.Options{Store: db, Mailer: mb, Log: log, PublicURL: pub})}
+	return testAPI{h: h, mail: mb, mailer: mailer, db: db}
 }
 
 // req describes one request; zero fields are left out.
 type req struct {
 	method, path, body string
 	session, csrf      string
+	remote             string // the peer address, "ip:port"; httptest's default when empty
 	cookies            []*http.Cookie
 	header             map[string]string
 }
@@ -59,6 +64,9 @@ type req struct {
 func (a testAPI) do(t *testing.T, r req) *httptest.ResponseRecorder {
 	t.Helper()
 	hr := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
+	if r.remote != "" {
+		hr.RemoteAddr = r.remote
+	}
 	if r.body != "" {
 		hr.Header.Set("Content-Type", "application/json")
 	}
@@ -100,6 +108,7 @@ func (a testAPI) signIn(t *testing.T, addr string) (string, string) {
 	if rec := a.do(t, req{method: "POST", path: "/v1/auth/magic-link", body: `{"email":"` + addr + `"}`}); rec.Code != http.StatusAccepted {
 		t.Fatalf("magic-link: %d %s", rec.Code, rec.Body)
 	}
+	testutil.WorkJobs(t, a.db, a.mailer)
 	rec := a.do(t, req{method: "POST", path: "/v1/auth/magic-link/verify", body: `{"token":"` + a.mail.MagicLinkToken(t, addr) + `"}`})
 	if rec.Code != http.StatusNoContent || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("verify: %d %v %s", rec.Code, rec.Header(), rec.Body)
@@ -212,7 +221,36 @@ func TestAuthBadRequests(t *testing.T) {
 	for range 5 {
 		a.do(t, req{method: "POST", path: "/v1/auth/magic-link", body: `{"email":"` + email + `"}`})
 	}
-	wantProblem(t, a.do(t, req{method: "POST", path: "/v1/auth/magic-link", body: `{"email":"` + email + `"}`}), http.StatusTooManyRequests)
+	rec := a.do(t, req{method: "POST", path: "/v1/auth/magic-link", body: `{"email":"` + email + `"}`})
+	wantProblem(t, rec, http.StatusTooManyRequests)
+	if s, err := strconv.Atoi(rec.Header().Get("Retry-After")); err != nil || s < 1 || s > 15*60 {
+		t.Errorf("Retry-After = %q", rec.Header().Get("Retry-After"))
+	}
+}
+
+// TestAuthIPLimit: every /v1/auth/ operation counts against the client's
+// address; other addresses and other operations are unaffected.
+func TestAuthIPLimit(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, nil)
+	const host = "198.51.100.20:5000"
+	for i := range authIPMax {
+		body := fmt.Sprintf(`{"email":"user%d@example.com"}`, i)
+		if rec := a.do(t, req{method: "POST", path: "/v1/auth/magic-link", body: body, remote: host}); rec.Code != http.StatusAccepted {
+			t.Fatalf("request %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	rec := a.do(t, req{method: "POST", path: "/v1/auth/magic-link/verify", body: `{"token":"x"}`, remote: host})
+	wantProblem(t, rec, http.StatusTooManyRequests)
+	if rec.Header().Get("Retry-After") == "" {
+		t.Error("no Retry-After")
+	}
+	if got := a.do(t, req{method: "POST", path: "/v1/auth/magic-link/verify", body: `{"token":"x"}`, remote: "198.51.100.21:5000"}).Code; got != http.StatusUnauthorized {
+		t.Errorf("another address: %d, want 401 (not limited)", got)
+	}
+	if got := a.do(t, req{method: "GET", path: "/healthz", remote: host}).Code; got != http.StatusOK {
+		t.Errorf("an operation outside /v1/auth/: %d", got)
+	}
 }
 
 func TestMySessions(t *testing.T) {

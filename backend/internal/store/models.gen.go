@@ -1167,6 +1167,12 @@ type Org struct {
 	CreatedAt time.Time
 }
 
+type RateLimit struct {
+	Key         string
+	WindowStart time.Time
+	Hits        int32
+}
+
 type Repo struct {
 	ID             uuid.UUID
 	OrgID          uuid.UUID

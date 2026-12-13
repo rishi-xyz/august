@@ -2,11 +2,6 @@
 INSERT INTO login_tokens (token_hash, email, expires_at)
 VALUES (@token_hash, @email, now() + make_interval(secs => @ttl_seconds::float8));
 
--- name: CountRecentLoginTokens :one
--- Links sent to email within the last window_seconds (magic-link rate limit).
-SELECT count(*) FROM login_tokens
-WHERE email = @email AND created_at > now() - make_interval(secs => @window_seconds::float8);
-
 -- name: ConsumeLoginToken :one
 -- Marks the token used and returns its email, only if it is unused and unexpired.
 -- Single use is atomic: a second call for the same token returns no row.

@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/august-dev/august/backend/internal/auth"
+	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 )
@@ -31,12 +33,29 @@ func newEnv(t *testing.T, gh *testutil.FakeGitHub) env {
 	e := env{dbURL: testutil.NewDatabase(t), mail: &testutil.Mailbox{}}
 	e.store = testutil.OpenStore(t, e.dbURL)
 	log, _ := testutil.NewLogger()
-	o := auth.Options{Store: e.store, Mailer: e.mail, Log: log, PublicURL: mustURL(t, "https://app.example.com")}
+	q, err := jobs.NewInserter(e.store, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := auth.Options{Store: e.store, Jobs: q, Mailer: e.mail, Log: log, PublicURL: mustURL(t, "https://app.example.com")}
 	if gh != nil {
 		o.GitHub = gh.Config(t)
 	}
 	e.svc = auth.New(o)
 	return e
+}
+
+// request asks for a magic link and, when that succeeds, works the queued
+// email job as the worker process would.
+func (e env) request(t *testing.T, addr string) error {
+	t.Helper()
+	err := e.svc.RequestMagicLink(t.Context(), addr)
+	if err == nil {
+		if n := testutil.WorkJobs(t, e.store, &auth.MagicLinkWorker{Service: e.svc}); n != 1 {
+			t.Fatalf("%d sign-in email jobs, want 1", n)
+		}
+	}
+	return err
 }
 
 func mustURL(t *testing.T, s string) *url.URL {
@@ -51,7 +70,7 @@ func mustURL(t *testing.T, s string) *url.URL {
 // signIn runs the magic-link flow and returns the session cookie.
 func (e env) signIn(t *testing.T, addr string) *http.Cookie {
 	t.Helper()
-	if err := e.svc.RequestMagicLink(t.Context(), addr); err != nil {
+	if err := e.request(t, addr); err != nil {
 		t.Fatal(err)
 	}
 	c, err := e.svc.VerifyMagicLink(t.Context(), e.mail.MagicLinkToken(t, addr), client)
@@ -64,7 +83,7 @@ func (e env) signIn(t *testing.T, addr string) *http.Cookie {
 func TestMagicLinkSignIn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
-	if err := e.svc.RequestMagicLink(t.Context(), " "+email+" "); err != nil {
+	if err := e.request(t, " "+email+" "); err != nil {
 		t.Fatal(err)
 	}
 	msgs := e.mail.Messages()
@@ -106,7 +125,7 @@ func TestMagicLinkRejects(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
 	for _, bad := range []string{"", "not-an-email", "Dev <dev@example.com>", "a@b.c\r\nBcc: x@y.z", strings.Repeat("a", 250) + "@b.cd"} {
-		if err := e.svc.RequestMagicLink(t.Context(), bad); !errors.Is(err, auth.ErrInvalidEmail) {
+		if err := e.request(t, bad); !errors.Is(err, auth.ErrInvalidEmail) {
 			t.Errorf("RequestMagicLink(%q) = %v, want ErrInvalidEmail", bad, err)
 		}
 	}
@@ -123,7 +142,7 @@ func TestMagicLinkRejects(t *testing.T) {
 func TestMagicLinkExpires(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
-	if err := e.svc.RequestMagicLink(t.Context(), email); err != nil {
+	if err := e.request(t, email); err != nil {
 		t.Fatal(err)
 	}
 	testutil.ExecSQL(t, e.dbURL, "UPDATE login_tokens SET expires_at = now() - interval '1 second'")
@@ -136,14 +155,16 @@ func TestMagicLinkRateLimit(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
 	for i := range 5 {
-		if err := e.svc.RequestMagicLink(t.Context(), email); err != nil {
+		if err := e.request(t, email); err != nil {
 			t.Fatalf("request %d: %v", i+1, err)
 		}
 	}
-	if err := e.svc.RequestMagicLink(t.Context(), email); !errors.Is(err, auth.ErrRateLimited) {
-		t.Fatalf("6th request = %v, want ErrRateLimited", err)
+	for _, addr := range []string{email, strings.ToUpper(email)} { // addresses are case-insensitive
+		if err := e.request(t, addr); !errors.Is(err, auth.ErrRateLimited) || ratelimit.RetryAfter(err) <= 0 {
+			t.Fatalf("request for %s after 5 = %v, want ErrRateLimited with a retry time", addr, err)
+		}
 	}
-	if err := e.svc.RequestMagicLink(t.Context(), "other@example.com"); err != nil {
+	if err := e.request(t, "other@example.com"); err != nil {
 		t.Errorf("another address is limited separately: %v", err)
 	}
 }

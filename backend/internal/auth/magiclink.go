@@ -8,7 +8,11 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/riverqueue/river"
+
+	"github.com/august-dev/august/backend/internal/jobs"
 	augmail "github.com/august-dev/august/backend/internal/mail"
+	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/store"
 )
 
@@ -25,38 +29,62 @@ Open this link to sign in. It works once and expires in 15 minutes:
 If you did not ask to sign in, you can ignore this email.
 `
 
-// RequestMagicLink emails a one-time sign-in link to email. It does not reveal
-// whether an account exists: the user is created on first sign-in instead.
+// RequestMagicLink queues a one-time sign-in link for email (MagicLinkWorker
+// sends it). It does not reveal whether an account exists: the user is
+// created on first sign-in instead. Over the per-address limit the error
+// wraps ErrRateLimited and a *ratelimit.LimitError.
 func (s *Service) RequestMagicLink(ctx context.Context, email string) error {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return err
 	}
-	recent, err := s.store.CountRecentLoginTokens(ctx, store.CountRecentLoginTokensParams{
-		Email: email, WindowSeconds: loginRateWindow.Seconds(),
+	// Addresses are case-insensitive (citext), so one count per spelling would let case variants through.
+	if err := s.emails.Allow(ctx, strings.ToLower(email)); err != nil {
+		if errors.Is(err, ratelimit.ErrLimited) {
+			return fmt.Errorf("%w: %w", ErrRateLimited, err)
+		}
+		return err
+	}
+	return s.store.WithTx(ctx, func(tx *store.Tx) error {
+		return s.jobs.Enqueue(ctx, tx, jobs.SendMagicLink{Email: email})
 	})
-	if err != nil {
-		return fmt.Errorf("count login tokens: %w", err)
-	}
-	if recent >= loginRateMax {
-		return ErrRateLimited
-	}
+}
 
-	token, hash := newToken()
-	err = s.store.CreateLoginToken(ctx, store.CreateLoginTokenParams{
-		TokenHash: hash, Email: email, TtlSeconds: LoginTokenTTL.Seconds(),
+// SendMagicLink creates a sign-in token for email and emails its link. The
+// token row commits only if the email was handed to the mail server; a retry
+// makes a fresh token.
+func (s *Service) SendMagicLink(ctx context.Context, email string) error {
+	if s.mailer == nil {
+		return errors.New("auth: no mailer configured")
+	}
+	return s.store.WithTx(ctx, func(tx *store.Tx) error {
+		token, hash := newToken()
+		err := tx.CreateLoginToken(ctx, store.CreateLoginTokenParams{
+			TokenHash: hash, Email: email, TtlSeconds: LoginTokenTTL.Seconds(),
+		})
+		if err != nil {
+			return fmt.Errorf("create login token: %w", err)
+		}
+		// The token travels in the URL fragment, which browsers never send to a
+		// server, so it stays out of access logs and Referer headers.
+		link := s.DashboardURL("/auth/verify") + "#token=" + token
+		err = s.mailer.Send(ctx, augmail.Message{To: email, Subject: "Your August sign-in link", Text: fmt.Sprintf(magicLinkText, link)})
+		if err != nil {
+			return fmt.Errorf("send sign-in email: %w", err)
+		}
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("create login token: %w", err)
-	}
-	// The token travels in the URL fragment, which browsers never send to a
-	// server, so it stays out of access logs and Referer headers.
-	link := s.DashboardURL("/auth/verify") + "#token=" + token
-	err = s.mailer.Send(ctx, augmail.Message{To: email, Subject: "Your August sign-in link", Text: fmt.Sprintf(magicLinkText, link)})
-	if err != nil {
-		return fmt.Errorf("send sign-in email: %w", err)
-	}
-	return nil
+}
+
+// MagicLinkWorker works jobs.SendMagicLink.
+type MagicLinkWorker struct {
+	river.WorkerDefaults[jobs.SendMagicLink]
+	Service *Service
+}
+
+// Work sends one sign-in email.
+func (w *MagicLinkWorker) Work(ctx context.Context, job *river.Job[jobs.SendMagicLink]) error {
+	return w.Service.SendMagicLink(ctx, job.Args.Email)
 }
 
 // VerifyMagicLink consumes a magic-link token (single use) and starts a

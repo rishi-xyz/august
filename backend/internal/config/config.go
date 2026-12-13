@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -59,6 +60,10 @@ type Config struct {
 	OTLPEndpoint string
 	// S3 is the object storage for artifacts.
 	S3 S3
+	// TrustedProxies are the load balancers and proxies whose
+	// X-Forwarded-For the API believes, for client IPs (rate limits, session
+	// records). Empty means the direct peer is the client.
+	TrustedProxies []netip.Prefix
 	// RunTimeout is how long a run may work (booting or testing) before the
 	// reaper times it out; it matches the sandbox TTL
 	// (.docs/03-architecture/sandbox.md). AUGUST_RUN_TIMEOUT, e.g. "30m".
@@ -117,6 +122,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("%w: AUGUST_RUN_TIMEOUT must be a duration of at least 1m, e.g. 30m", ErrInvalid)
 	}
 
+	if cfg.TrustedProxies, err = parsePrefixes(getenv("AUGUST_TRUSTED_PROXIES")); err != nil {
+		return Config{}, fmt.Errorf("%w: AUGUST_TRUSTED_PROXIES: %w", ErrInvalid, err)
+	}
 	if cfg.S3, err = loadS3(getenv); err != nil {
 		return Config{}, err
 	}
@@ -276,6 +284,28 @@ func readRSAKey(path string) (*rsa.PrivateKey, error) {
 }
 
 // parseHTTPURL parses s, which must be an absolute http(s) URL with a host.
+// parsePrefixes reads a comma-separated list of CIDR prefixes or single
+// addresses (a /32 or /128).
+func parsePrefixes(s string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for f := range strings.SplitSeq(s, ",") {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		if a, err := netip.ParseAddr(f); err == nil {
+			out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(f)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an IP address or CIDR prefix", f)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
+}
+
 func parseHTTPURL(s string) (*url.URL, error) {
 	u, err := url.Parse(s)
 	if err != nil {

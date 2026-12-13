@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"time"
 
@@ -29,16 +30,19 @@ type Options struct {
 	Operation string
 	// OnPanic writes the response after a handler panics, e.g. a 500 problem.
 	OnPanic http.HandlerFunc
+	// TrustedProxies may set X-Forwarded-For (ClientIP).
+	TrustedProxies []netip.Prefix
 }
 
 // Wrap applies the standard middleware chain to h, outermost first:
-// request ID → OpenTelemetry trace → access log → recover
+// request ID → OpenTelemetry trace → client IP → access log → recover
 // (.docs/03-architecture/control-plane.md). The access log sits outside recover
 // so a request that panics is still logged, with its 500. Auth and RBAC sit
 // inside, per route.
 func Wrap(h http.Handler, o Options) http.Handler {
 	h = recoverPanics(h, o.Log, o.OnPanic)
 	h = accessLog(h, o.Log)
+	h = clientIP(h, o.TrustedProxies)
 	h = otelhttp.NewHandler(h, o.Operation,
 		otelhttp.WithTracerProvider(o.Telemetry.Tracer),
 		otelhttp.WithMeterProvider(o.Telemetry.Meter),

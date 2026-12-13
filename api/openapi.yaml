@@ -41,7 +41,7 @@ paths:
       responses:
         "202": { description: If the address is valid, a link is on its way. }
         "400": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/auth/magic-link/verify:
     post:
       operationId: verifyMagicLink
@@ -61,6 +61,7 @@ paths:
         "204": { description: Signed in; the session cookie is set. }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/auth/github/start:
     get:
       operationId: startGithubLogin
@@ -75,6 +76,7 @@ paths:
       responses:
         "302": { description: Redirect to GitHub's authorize page; sets the short-lived OAuth state cookie. }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/auth/github/callback:
     get:
       operationId: githubLoginCallback
@@ -89,6 +91,7 @@ paths:
         - { name: __Host-august_oauth, in: cookie, schema: { type: string } }
       responses:
         "302": { description: Redirect to the dashboard. }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/auth/logout:
     post:
       operationId: logout
@@ -98,6 +101,7 @@ paths:
         "204": { description: Signed out; the session cookie is cleared. }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/me:
     get:
       operationId: getMe
@@ -486,6 +490,18 @@ components:
   responses:
     Problem:
       description: RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    RateLimited:
+      description: >
+        Too many requests: every /v1/auth/ operation is limited per client
+        address (30 per 10 minutes), and sign-in links per email address
+        (5 per 15 minutes).
+      headers:
+        Retry-After:
+          description: Seconds until the limit resets.
+          schema: { type: integer }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }

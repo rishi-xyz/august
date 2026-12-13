@@ -10,8 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
+	"strconv"
+	"time"
 
 	"github.com/august-dev/august/backend/internal/artifact"
 	"github.com/august-dev/august/backend/internal/auth"
@@ -21,6 +24,7 @@ import (
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/org"
+	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
 )
@@ -31,9 +35,8 @@ const maxBodyBytes = 1 << 20
 
 // Options configures New.
 type Options struct {
-	Store  *store.Store
-	Log    *slog.Logger
-	Mailer auth.Mailer
+	Store *store.Store
+	Log   *slog.Logger
 	// PublicURL is the dashboard origin (config.Config.PublicURL).
 	PublicURL *url.URL
 	// GitHub enables GitHub sign-in, and with an App, connecting repositories.
@@ -52,7 +55,7 @@ func New(o Options) (http.Handler, error) {
 		return nil, err
 	}
 	a := auth.New(auth.Options{
-		Store: o.Store, Mailer: o.Mailer, Log: o.Log, PublicURL: o.PublicURL, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
+		Store: o.Store, Jobs: q, Log: o.Log, PublicURL: o.PublicURL, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
 	})
 	gh := githubapp.New(githubapp.Options{
 		Store: o.Store, Log: o.Log, Jobs: q, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
@@ -91,6 +94,9 @@ func newHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
 		RequestErrorHandlerFunc: badRequest,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			if p, ok := errors.AsType[*problemError](err); ok {
+				if p.retryAfter > 0 {
+					w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(p.retryAfter.Seconds()))))
+				}
 				WriteProblem(w, r, p.status, p.detail)
 				return
 			}
@@ -106,8 +112,9 @@ func newHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
 
 // problemError makes a handler or the guard answer with a problem response.
 type problemError struct {
-	status int
-	detail string
+	status     int
+	detail     string
+	retryAfter time.Duration // sent as Retry-After when set
 }
 
 // Error describes the problem.
@@ -116,6 +123,11 @@ func (e *problemError) Error() string { return fmt.Sprintf("%d %s", e.status, e.
 // problem returns an error answered as an RFC 9457 problem with status.
 // detail is shown to the caller, so it must not leak internals.
 func problem(status int, detail string) error { return &problemError{status: status, detail: detail} }
+
+// tooManyRequests answers 429 with Retry-After from a rate-limit error.
+func tooManyRequests(err error, detail string) error {
+	return &problemError{status: http.StatusTooManyRequests, detail: detail, retryAfter: ratelimit.RetryAfter(err)}
+}
 
 // InternalError writes a 500 problem without detail, so internals never leak.
 // It is the response used after a recovered panic.

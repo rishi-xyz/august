@@ -467,3 +467,48 @@ func keys(m map[string]store.Repo) string {
 	}
 	return strings.Join(k, ",")
 }
+
+// TestPeriodicSync: the periodic job resyncs every active installation and
+// notices one uninstalled without a webhook.
+func TestPeriodicSync(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	if err := e.install(t, e.user); err != nil {
+		t.Fatal(err)
+	}
+	all := &githubapp.SyncAllWorker{Service: e.svc}
+	sync := &githubapp.SyncWorker{Service: e.svc}
+	if n := testutil.WorkJobs(t, e.store, all); n != 0 {
+		t.Fatalf("%d sync_all jobs queued by the install, want 0", n)
+	}
+	if err := all.Work(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	e.gh.SetInstallation(testutil.FakeInstallation{ID: installationID, Account: "acme-gh", Users: []int64{ghUserID}, Repos: []testutil.FakeRepo{
+		{ID: 1, FullName: "acme-gh/web", DefaultBranch: "main"}, {ID: 3, FullName: "acme-gh/docs", DefaultBranch: "main"},
+	}})
+	if n := testutil.WorkJobs(t, e.store, sync); n != 1 {
+		t.Fatalf("%d installation syncs, want 1", n)
+	}
+	if repos := e.repos(t); len(repos) != 2 || repos["acme-gh/docs"].ID == uuid.Nil {
+		t.Errorf("after resync repos = %v, want web and docs", keys(repos))
+	}
+
+	e.gh.RemoveInstallation(installationID)
+	if err := all.Work(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WorkJobs(t, e.store, sync)
+	if insts, _ := e.store.ListInstallations(t.Context(), e.access.Org.ID); len(insts) != 0 {
+		t.Errorf("an installation GitHub no longer knows is still active: %+v", insts)
+	}
+	if repos := e.repos(t); len(repos) != 0 {
+		t.Errorf("repos of the gone installation = %v", keys(repos))
+	}
+	if err := all.Work(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := testutil.WorkJobs(t, e.store, sync); n != 0 {
+		t.Errorf("%d syncs queued for a deleted installation", n)
+	}
+}

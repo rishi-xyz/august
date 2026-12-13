@@ -71,14 +71,33 @@ func OpenStore(t testing.TB, url string) *store.Store {
 // up states the app's queries never produce, e.g. moving expiry into the past.
 func ExecSQL(t testing.TB, url, sql string) {
 	t.Helper()
+	withConn(t, url, func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, sql)
+		return err
+	})
+}
+
+// QueryInt runs a query returning one integer (e.g. a count) on the database at url.
+func QueryInt(t testing.TB, url, sql string) int64 {
+	t.Helper()
+	var n int64
+	withConn(t, url, func(ctx context.Context, conn *pgx.Conn) error {
+		return conn.QueryRow(ctx, sql).Scan(&n)
+	})
+	return n
+}
+
+// withConn runs fn on a fresh connection to url and fails the test on error.
+func withConn(t testing.TB, url string, fn func(context.Context, *pgx.Conn) error) {
+	t.Helper()
 	ctx := context.WithoutCancel(t.Context()) // cleanups run after t.Context is canceled
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	defer func() { _ = conn.Close(ctx) }()
-	if _, err := conn.Exec(ctx, sql); err != nil {
-		t.Fatalf("%s: %v", sql, err)
+	if err := fn(ctx, conn); err != nil {
+		t.Fatalf("sql: %v", err)
 	}
 }
 

@@ -151,6 +151,13 @@ func (g *FakeGitHub) SetInstallation(inst FakeInstallation) {
 	g.installations[inst.ID] = inst
 }
 
+// RemoveInstallation plays an uninstall whose webhook never arrives.
+func (g *FakeGitHub) RemoveInstallation(id int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.installations, id)
+}
+
 // Authorize plays the user approving the consent page opened at authURL and
 // returns the callback query GitHub would redirect the browser with.
 func (g *FakeGitHub) Authorize(t testing.TB, authURL string) url.Values {

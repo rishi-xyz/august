@@ -270,6 +270,51 @@ func (w *SyncWorker) Work(ctx context.Context, job *river.Job[jobs.SyncInstallat
 		if err != nil {
 			return fmt.Errorf("load installation: %w", err)
 		}
-		return s.syncRepos(ctx, tx, inst)
+		err = s.syncRepos(ctx, tx, inst)
+		if errors.Is(err, github.ErrNotFound) {
+			// Uninstalled, and the webhook never came: GitHub no longer knows it.
+			s.log.InfoContext(ctx, "github installation is gone; marking it deleted", "installation", inst.GithubInstallationID)
+			return markDeleted(ctx, tx, inst)
+		}
+		return err
 	})
+}
+
+// SyncAllWorker queues a resync of every active installation (job
+// github.sync_all, periodic).
+type SyncAllWorker struct {
+	river.WorkerDefaults[jobs.SyncAllInstallations]
+	Service *Service
+}
+
+// Work queues the syncs.
+func (w *SyncAllWorker) Work(ctx context.Context, _ *river.Job[jobs.SyncAllInstallations]) error {
+	s := w.Service
+	if s.app == nil {
+		return nil
+	}
+	return s.store.WithTx(ctx, func(tx *store.Tx) error {
+		insts, err := tx.ListActiveInstallations(ctx)
+		if err != nil {
+			return fmt.Errorf("list installations: %w", err)
+		}
+		for _, inst := range insts {
+			if err := s.jobs.Enqueue(ctx, tx, jobs.SyncInstallation{OrgID: inst.OrgID, InstallationID: inst.ID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// syncAllEvery is how often every installation is resynced.
+const syncAllEvery = 6 * time.Hour
+
+// PeriodicJobs are the GitHub integration's scheduled jobs.
+func PeriodicJobs() []*river.PeriodicJob {
+	return []*river.PeriodicJob{
+		river.NewPeriodicJob(river.PeriodicInterval(syncAllEvery), func() (river.JobArgs, *river.InsertOpts) {
+			return jobs.SyncAllInstallations{}, nil
+		}, nil),
+	}
 }

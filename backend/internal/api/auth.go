@@ -9,14 +9,14 @@ import (
 	"github.com/august-dev/august/backend/internal/auth"
 )
 
-// RequestMagicLink emails a sign-in link. It answers 202 for any valid address.
+// RequestMagicLink queues a sign-in email. It answers 202 for any valid address.
 func (s *Server) RequestMagicLink(ctx context.Context, req RequestMagicLinkRequestObject) (RequestMagicLinkResponseObject, error) {
 	err := s.Auth.RequestMagicLink(ctx, string(req.Body.Email))
 	switch {
 	case errors.Is(err, auth.ErrInvalidEmail):
 		return nil, problem(http.StatusBadRequest, err.Error())
 	case errors.Is(err, auth.ErrRateLimited):
-		return nil, problem(http.StatusTooManyRequests, err.Error())
+		return nil, tooManyRequests(err, auth.ErrRateLimited.Error())
 	case err != nil:
 		return nil, err
 	}

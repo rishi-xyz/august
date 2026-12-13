@@ -21,7 +21,9 @@ import (
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/httpx"
+	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/mail"
+	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/store"
 )
 
@@ -59,7 +61,10 @@ type Mailer interface {
 
 // Options configures New.
 type Options struct {
-	Store  *store.Store
+	Store *store.Store
+	// Jobs enqueues sign-in emails (the API process).
+	Jobs jobs.Enqueuer
+	// Mailer sends them (the worker process, MagicLinkWorker).
 	Mailer Mailer
 	Log    *slog.Logger
 	// PublicURL is the dashboard origin; links and redirects point there.
@@ -73,7 +78,9 @@ type Options struct {
 // Service implements sign-in and sessions.
 type Service struct {
 	store     *store.Store
+	jobs      jobs.Enqueuer
 	mailer    Mailer
+	emails    *ratelimit.Limiter
 	log       *slog.Logger
 	publicURL *url.URL
 	github    *githubLogin // nil when GitHub sign-in is off
@@ -81,7 +88,10 @@ type Service struct {
 
 // New returns a Service.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, mailer: o.Mailer, log: o.Log, publicURL: o.PublicURL}
+	s := &Service{
+		store: o.Store, jobs: o.Jobs, mailer: o.Mailer, log: o.Log, publicURL: o.PublicURL,
+		emails: ratelimit.New(o.Store, "magic-link-email", loginRateMax, loginRateWindow),
+	}
 	if gh := o.GitHub; gh != nil {
 		s.github = &githubLogin{
 			oauth: github.NewOAuth(gh.ClientID, gh.ClientSecret, gh.WebURL, o.HTTPClient,

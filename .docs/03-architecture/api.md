@@ -66,4 +66,4 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Config:** `AUGUST_S3_BUCKET` (required), `AUGUST_S3_REGION` (default `us-east-1`), `AUGUST_S3_ENDPOINT` (path-style, for SeaweedFS or another S3-compatible store), `AUGUST_S3_PUBLIC_ENDPOINT` (the host in presigned URLs when browsers and sandboxes reach storage by another name), keys as a pair or neither (then the AWS default credential chain). The API logs a warning at startup when the bucket is unreachable and keeps serving.
 
 ## Conventions
-Cursor pagination (`?cursor=&limit=`) · `Idempotency-Key` header on POSTs from runners · timestamps in RFC 3339 UTC · resource IDs are UUIDv7 strings · rate limits per token and per IP (`429` + `Retry-After`).
+Cursor pagination (`?cursor=&limit=`) · `Idempotency-Key` header on POSTs from runners · timestamps in RFC 3339 UTC · resource IDs are UUIDv7 strings · rate limits per token and per IP (`429` + `Retry-After`; built for `/v1/auth/` in 2.9, see [auth](../04-frontend/auth-and-rbac.md#sign-up-and-sign-in)).

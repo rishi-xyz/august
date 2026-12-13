@@ -96,14 +96,19 @@ func (s *Service) onInstallation(ctx context.Context, q *store.Tx, log *slog.Log
 	log.InfoContext(ctx, "github installation changed", "action", e.Action, "installation", e.Installation.ID)
 	switch e.Action {
 	case "deleted":
-		if err := q.MarkInstallationDeleted(ctx, inst.ID); err != nil {
-			return fmt.Errorf("mark installation deleted: %w", err)
-		}
-		return q.MarkReposRemoved(ctx, store.MarkReposRemovedParams{OrgID: inst.OrgID, InstallationID: inst.ID, Keep: []int64{}})
+		return markDeleted(ctx, q, inst)
 	case "suspend", "unsuspend":
 		return q.SetInstallationSuspended(ctx, store.SetInstallationSuspendedParams{ID: inst.ID, Suspended: e.Action == "suspend"})
 	}
 	return nil
+}
+
+// markDeleted records that an installation is gone from GitHub, with all its repositories.
+func markDeleted(ctx context.Context, q *store.Tx, inst store.GithubInstallation) error {
+	if err := q.MarkInstallationDeleted(ctx, inst.ID); err != nil {
+		return fmt.Errorf("mark installation deleted: %w", err)
+	}
+	return q.MarkReposRemoved(ctx, store.MarkReposRemovedParams{OrgID: inst.OrgID, InstallationID: inst.ID, Keep: []int64{}})
 }
 
 func (s *Service) onInstallationRepositories(ctx context.Context, q *store.Tx, _ *slog.Logger, e github.InstallationRepositoriesEvent) error {

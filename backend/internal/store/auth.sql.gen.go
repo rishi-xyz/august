@@ -26,24 +26,6 @@ func (q *Queries) ConsumeLoginToken(ctx context.Context, tokenHash []byte) (stri
 	return email, err
 }
 
-const countRecentLoginTokens = `-- name: CountRecentLoginTokens :one
-SELECT count(*) FROM login_tokens
-WHERE email = $1 AND created_at > now() - make_interval(secs => $2::float8)
-`
-
-type CountRecentLoginTokensParams struct {
-	Email         string
-	WindowSeconds float64
-}
-
-// Links sent to email within the last window_seconds (magic-link rate limit).
-func (q *Queries) CountRecentLoginTokens(ctx context.Context, arg CountRecentLoginTokensParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countRecentLoginTokens, arg.Email, arg.WindowSeconds)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createLoginToken = `-- name: CreateLoginToken :exec
 INSERT INTO login_tokens (token_hash, email, expires_at)
 VALUES ($1, $2, now() + make_interval(secs => $3::float8))

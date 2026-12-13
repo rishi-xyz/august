@@ -86,6 +86,41 @@ func (q *Queries) GetInstallationByGithubID(ctx context.Context, githubInstallat
 	return i, err
 }
 
+const listActiveInstallations = `-- name: ListActiveInstallations :many
+SELECT id, org_id, github_installation_id, account_login, suspended_at, created_at, deleted_at FROM github_installations
+WHERE deleted_at IS NULL AND suspended_at IS NULL
+ORDER BY id
+`
+
+// Every connected installation of every org, for the periodic resync.
+func (q *Queries) ListActiveInstallations(ctx context.Context) ([]GithubInstallation, error) {
+	rows, err := q.db.Query(ctx, listActiveInstallations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GithubInstallation{}
+	for rows.Next() {
+		var i GithubInstallation
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.GithubInstallationID,
+			&i.AccountLogin,
+			&i.SuspendedAt,
+			&i.CreatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInstallations = `-- name: ListInstallations :many
 SELECT id, org_id, github_installation_id, account_login, suspended_at, created_at, deleted_at FROM github_installations
 WHERE org_id = $1 AND deleted_at IS NULL

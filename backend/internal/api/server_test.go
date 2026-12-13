@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/august-dev/august/backend/internal/telemetry"
@@ -78,5 +79,30 @@ func TestWriteProblem(t *testing.T) {
 				t.Errorf("problem = %s, want %s", gotJSON, wantJSON)
 			}
 		})
+	}
+}
+
+// TestAuthOperationsDeclare429 keeps the spec in step with the guard, which
+// rate-limits every operation under /v1/auth/.
+func TestAuthOperationsDeclare429(t *testing.T) {
+	t.Parallel()
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for path, item := range spec.Paths.Map() {
+		if !strings.HasPrefix(path, authPathPrefix) {
+			continue
+		}
+		for method, op := range item.Operations() {
+			n++
+			if r := op.Responses.Value("429"); r == nil || r.Ref != "#/components/responses/RateLimited" {
+				t.Errorf("%s %s does not declare 429 RateLimited", method, path)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no operations under " + authPathPrefix)
 	}
 }
