@@ -32,7 +32,7 @@
 ## Release process
 1. Merge to `main` → CI builds images (tagged with the SHA, signed with cosign) and deploys to staging automatically.
 2. Staging nightly: the sample repos must pass.
-3. Promote to production manually (a GitHub environment with approval), with DB migrations run as a pre-deploy job (expand/contract only).
+3. Promote to production manually (a GitHub environment with approval), with DB migrations run as a pre-deploy job (`backend/cmd/migrate`, expand/contract only; [ADR-0008](../decisions/0008-migrations-goose.md)). New api and worker pods refuse to start until the schema has caught up.
 4. Rollback: redeploy the previous image tag; migrations are always backward compatible.
 
 ## Cost controls

@@ -12,6 +12,12 @@
 | `main` | `()` | _(no doc comment)_ | `backend/cmd/api/main.go:15` | entrypoint |
 | `serve` | `(ctx context.Context, d github.com/august-dev/august/backend/internal/app.Deps) error` | serve runs the public API on the configured address until ctx is canceled. | `backend/cmd/api/main.go:20` | api.main |
 
+### `github.com/august-dev/august/backend/cmd/migrate`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `main` | `()` | _(no doc comment)_ | `backend/cmd/migrate/main.go:18` | entrypoint |
+| `run` | `() error` | run loads configuration and migrates the configured database. | `backend/cmd/migrate/main.go:26` | migrate.main |
+
 ### `github.com/august-dev/august/backend/cmd/worker`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
@@ -29,15 +35,15 @@
 ### `github.com/august-dev/august/backend/internal/app`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Main` | `(service string, body Body) int` | Main runs body as service with the real process environment, stopping on SIGINT or SIGTERM, and returns the process exit code. | `backend/internal/app/app.go:54` | api.main, worker.main |
-| `Run` | `(ctx context.Context, opts Options, body Body) (err error)` | Run loads configuration, sets up logging and telemetry, serves the ops endpoints and runs body. | `backend/internal/app/app.go:67` | app.Main |
+| `Main` | `(service string, body Body) int` | Main runs body as service with the real process environment, stopping on SIGINT or SIGTERM, and returns the process exit code. | `backend/internal/app/app.go:57` | api.main, worker.main |
+| `Run` | `(ctx context.Context, opts Options, body Body) (err error)` | Run loads configuration, sets up logging and telemetry, opens the database, serves the ops endpoints and runs body. | `backend/internal/app/app.go:70` | app.Main |
 
 ### `github.com/august-dev/august/backend/internal/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:47` | app.Run |
-| `validateHTTPURL` | `(s string) error` | validateHTTPURL reports whether s is an absolute http(s) URL with a host. | `backend/internal/config/config.go:75` | config.Load |
-| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:87` | config.Load |
+| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:50` | app.Run, migrate.run |
+| `validateHTTPURL` | `(s string) error` | validateHTTPURL reports whether s is an absolute http(s) URL with a host. | `backend/internal/config/config.go:83` | config.Load |
+| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:95` | config.Load |
 
 ### `github.com/august-dev/august/backend/internal/httpx`
 | Name | Signature | Description | Defined in | Used by |
@@ -60,15 +66,29 @@
 | `Ready` | `(ctx context.Context, checks []Check) Readiness` | Ready runs every check concurrently, each under checkTimeout, and reports the results in the order the checks were given. | `backend/internal/ops/ops.go:47` | ops.NewHandler |
 | `NewHandler` | `(checks []Check, metrics net/http.Handler) net/http.Handler` | NewHandler serves GET /livez, GET /readyz (200 or 503) and GET /metrics. | `backend/internal/ops/ops.go:72` | app.Run |
 
+### `github.com/august-dev/august/backend/internal/store`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Open` | `(ctx context.Context, url string) (*Store, error)` | Open connects to url, checks the connection and refuses to start against a database whose schema is older than this binary's latest migration. | `backend/internal/store/store.go:42` | app.Run |
+| `Store.Close` | `()` | Close waits for in-flight queries and closes every connection. | `backend/internal/store/store.go:56` | app.Run |
+| `Store.Ping` | `(ctx context.Context) error` | Ping reports whether the database answers; it backs the readiness check. | `backend/internal/store/store.go:59` | app.Run |
+| `Store.WithTx` | `(ctx context.Context, fn func(q *Queries) error) error` | WithTx runs fn inside one transaction and commits if fn returns nil. | `backend/internal/store/store.go:69` | exported API / interface |
+| `Migrate` | `(ctx context.Context, url string, log *log/slog.Logger) error` | Migrate applies every pending migration to the database at url. | `backend/internal/store/store.go:79` | migrate.run, testutil.startPostgres |
+| `Store.checkSchema` | `(ctx context.Context) error` | checkSchema compares the database's migration version with the latest embedded one. | `backend/internal/store/store.go:95` | store.Open |
+| `withProvider` | `(ctx context.Context, url string, fn func(*github.com/pressly/goose/v3.Provider) error) error` | withProvider opens a dedicated connection pool for goose, runs fn and closes it. | `backend/internal/store/store.go:113` | store.Migrate |
+| `newProvider` | `(db *database/sql.DB, opts ...github.com/pressly/goose/v3.ProviderOption) (*github.com/pressly/goose/v3.Provider, error)` | newProvider builds a goose provider over the embedded migrations. | `backend/internal/store/store.go:134` | store.Store.checkSchema, store.withProvider |
+| `latestVersion` | `(p *github.com/pressly/goose/v3.Provider) int64` | latestVersion is the highest embedded migration version. | `backend/internal/store/store.go:147` | store.Store.checkSchema |
+
 ### `github.com/august-dev/august/backend/internal/telemetry`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `NewLogger` | `(w io.Writer, level log/slog.Level, service string) *log/slog.Logger` | NewLogger returns a JSON slog.Logger writing to w at the given level, tagged with the service name so logs from api and worker can be told apart. | `backend/internal/telemetry/log.go:17` | app.Run, testutil.NewLogger |
-| `WithRequestID` | `(ctx context.Context, id string) context.Context` | WithRequestID returns a copy of ctx carrying the request ID id. | `backend/internal/telemetry/log.go:26` | httpx.requestID |
-| `RequestID` | `(ctx context.Context) string` | RequestID returns the request ID stored in ctx, or "" if there is none. | `backend/internal/telemetry/log.go:31` | api.WriteProblem, telemetry.contextHandler.Handle |
-| `contextHandler.Handle` | `(ctx context.Context, r log/slog.Record) error` | Handle adds trace_id, span_id and request_id when ctx has them, then delegates. | `backend/internal/telemetry/log.go:40` | exported API / interface |
-| `contextHandler.WithAttrs` | `(attrs []log/slog.Attr) log/slog.Handler` | WithAttrs keeps the decorator when attributes are bound with Logger.With. | `backend/internal/telemetry/log.go:51` | exported API / interface |
-| `contextHandler.WithGroup` | `(name string) log/slog.Handler` | WithGroup keeps the decorator when a group is opened with Logger.WithGroup. | `backend/internal/telemetry/log.go:56` | exported API / interface |
+| `NewLogger` | `(w io.Writer, level log/slog.Level, service string) *log/slog.Logger` | NewLogger returns a JSON slog.Logger writing to w at the given level, tagged with the service name so logs from api and worker can be told apart. | `backend/internal/telemetry/log.go:18` | app.Run, migrate.run, testutil.NewLogger |
+| `Duration` | `(key string, d time.Duration) log/slog.Attr` | Duration returns a log attribute "<key>_ms" holding d in milliseconds, so every duration in the logs has the same unit (slog's default is nanoseconds). | `backend/internal/telemetry/log.go:25` | httpx.accessLog, store.Migrate |
+| `WithRequestID` | `(ctx context.Context, id string) context.Context` | WithRequestID returns a copy of ctx carrying the request ID id. | `backend/internal/telemetry/log.go:33` | httpx.requestID |
+| `RequestID` | `(ctx context.Context) string` | RequestID returns the request ID stored in ctx, or "" if there is none. | `backend/internal/telemetry/log.go:38` | api.WriteProblem, telemetry.contextHandler.Handle |
+| `contextHandler.Handle` | `(ctx context.Context, r log/slog.Record) error` | Handle adds trace_id, span_id and request_id when ctx has them, then delegates. | `backend/internal/telemetry/log.go:47` | exported API / interface |
+| `contextHandler.WithAttrs` | `(attrs []log/slog.Attr) log/slog.Handler` | WithAttrs keeps the decorator when attributes are bound with Logger.With. | `backend/internal/telemetry/log.go:58` | exported API / interface |
+| `contextHandler.WithGroup` | `(name string) log/slog.Handler` | WithGroup keeps the decorator when a group is opened with Logger.WithGroup. | `backend/internal/telemetry/log.go:63` | exported API / interface |
 | `Setup` | `(ctx context.Context, opts Options) (*Telemetry, error)` | Setup builds the tracer and meter providers for one process. | `backend/internal/telemetry/otel.go:52` | app.Run, testutil.NewTelemetry |
 | `Telemetry.Shutdown` | `(ctx context.Context) error` | Shutdown flushes and stops the providers. | `backend/internal/telemetry/otel.go:95` | app.Run, testutil.NewTelemetry |
 | `Version` | `() string` | Version returns the VCS revision the binary was built from (with a "-dirty" suffix for uncommitted changes), or "dev" when build info has none. | `backend/internal/telemetry/otel.go:110` | app.Run, telemetry.Setup |
@@ -82,6 +102,11 @@
 | `LogBuffer.Lines` | `(t testing.TB) []map[string]any` | Lines decodes every JSON log line written so far, failing the test on bad JSON. | `backend/internal/testutil/log.go:36` | testutil.LogBuffer.Find |
 | `LogBuffer.Find` | `(t testing.TB, msg string) map[string]any` | Find returns the first log line whose msg is msg, failing the test if none is found. | `backend/internal/testutil/log.go:50` | exported API / interface |
 | `NewLogger` | `() (*log/slog.Logger, *LogBuffer)` | NewLogger returns a production-shaped logger (telemetry.NewLogger, debug level, service "test") writing to a fresh LogBuffer. | `backend/internal/testutil/log.go:63` | exported API / interface |
+| `NewDatabase` | `(t testing.TB) string` | NewDatabase returns the URL of a fresh, fully migrated database that is dropped when the test ends. | `backend/internal/testutil/postgres.go:40` | exported API / interface |
+| `exec` | `(t testing.TB, sql string)` | exec runs one statement on the server's maintenance database. | `backend/internal/testutil/postgres.go:54` | testutil.NewDatabase |
+| `startPostgres` | `(ctx context.Context) (net/url.URL, error)` | startPostgres starts the container and migrates the template database. | `backend/internal/testutil/postgres.go:68` | testutil.NewDatabase |
+| `withDatabase` | `(name string) string` | withDatabase returns the shared server's URL pointing at database name. | `backend/internal/testutil/postgres.go:92` | testutil.NewDatabase, testutil.exec |
+| `composeImage` | `(service string) (string, error)` | composeImage reads the image of service from deploy/compose/docker-compose.yml, so tests and local dev run the same pinned version (rule R2). | `backend/internal/testutil/postgres.go:100` | testutil.startPostgres |
 | `NewTelemetry` | `(t testing.TB) *github.com/august-dev/august/backend/internal/telemetry.Telemetry` | NewTelemetry returns providers with no exporter (spans are created, not sent), shut down when the test ends. | `backend/internal/testutil/telemetry.go:11` | exported API / interface |
 
 ### `github.com/august-dev/august/runner/cmd/august`

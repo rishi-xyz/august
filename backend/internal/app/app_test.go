@@ -13,10 +13,12 @@ import (
 	"github.com/august-dev/august/backend/internal/testutil"
 )
 
-// testOptions runs on an ephemeral loopback ops port and logs into a buffer.
-func testOptions(env map[string]string) (Options, *testutil.LogBuffer) {
+// testOptions runs on an ephemeral loopback ops port with a fresh database
+// and logs into a buffer.
+func testOptions(t *testing.T, env map[string]string) (Options, *testutil.LogBuffer) {
+	t.Helper()
 	logs := &testutil.LogBuffer{}
-	base := map[string]string{"AUGUST_OPS_ADDR": "127.0.0.1:0"}
+	base := map[string]string{"AUGUST_OPS_ADDR": "127.0.0.1:0", "AUGUST_DATABASE_URL": testutil.NewDatabase(t)}
 	for k, v := range env {
 		base[k] = v
 	}
@@ -38,10 +40,10 @@ func get(ctx context.Context, url string) (int, string, error) {
 
 func TestRunServesOpsEndpoints(t *testing.T) {
 	t.Parallel()
-	opts, logs := testOptions(nil)
+	opts, logs := testOptions(t, nil)
 	err := Run(t.Context(), opts, func(ctx context.Context, d Deps) error {
 		base := "http://" + d.OpsAddr.String()
-		for path, want := range map[string]string{"/livez": "ok", "/readyz": `"status":"ok"`, "/metrics": "go_goroutines"} {
+		for path, want := range map[string]string{"/livez": "ok", "/readyz": `{"name":"postgres","status":"ok"}`, "/metrics": "go_goroutines"} {
 			code, body, err := get(ctx, base+path)
 			if err != nil || code != http.StatusOK || !strings.Contains(body, want) {
 				t.Errorf("GET %s = %d %q (%v), want 200 containing %q", path, code, body, err, want)
@@ -58,12 +60,13 @@ func TestRunServesOpsEndpoints(t *testing.T) {
 
 func TestRunStopsOnCancel(t *testing.T) {
 	t.Parallel()
-	opts, _ := testOptions(nil)
+	opts, _ := testOptions(t, nil)
 	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
+	started, done := make(chan struct{}), make(chan error, 1)
 	go func() {
-		done <- Run(ctx, opts, func(ctx context.Context, _ Deps) error { <-ctx.Done(); return nil })
+		done <- Run(ctx, opts, func(ctx context.Context, _ Deps) error { close(started); <-ctx.Done(); return nil })
 	}()
+	<-started // cancel once running, as a SIGTERM would
 	cancel()
 	select {
 	case err := <-done:
@@ -82,16 +85,18 @@ func TestRunErrors(t *testing.T) {
 		name    string
 		env     map[string]string
 		body    Body
-		wantErr error
+		wantErr error // nil: any non-nil error
 	}{
 		{name: "body error is returned", body: func(context.Context, Deps) error { return errBody }, wantErr: errBody},
 		{name: "invalid config", env: map[string]string{"AUGUST_ENV": "prod"}, wantErr: config.ErrInvalid},
+		{name: "unreachable database", env: map[string]string{"AUGUST_DATABASE_URL": "postgres://u:p@127.0.0.1:1/x?connect_timeout=2"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			opts, _ := testOptions(tt.env)
-			if err := Run(t.Context(), opts, tt.body); !errors.Is(err, tt.wantErr) {
+			opts, _ := testOptions(t, tt.env)
+			err := Run(t.Context(), opts, tt.body)
+			if err == nil || tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Run() = %v, want %v", err, tt.wantErr)
 			}
 		})
@@ -100,7 +105,7 @@ func TestRunErrors(t *testing.T) {
 
 func TestRunOpsListenError(t *testing.T) {
 	t.Parallel()
-	opts, _ := testOptions(map[string]string{"AUGUST_OPS_ADDR": "256.0.0.1:1"})
+	opts, _ := testOptions(t, map[string]string{"AUGUST_OPS_ADDR": "256.0.0.1:1"})
 	err := Run(t.Context(), opts, func(context.Context, Deps) error { t.Error("body must not run"); return nil })
 	if err == nil || !strings.Contains(err.Error(), "listen ops") {
 		t.Fatalf("Run() = %v, want a listen ops error", err)

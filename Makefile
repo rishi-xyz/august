@@ -15,14 +15,16 @@ ACTIONLINT := $(BIN)/actionlint
 GITLEAKS := $(BIN)/gitleaks
 GOVULNCHECK := $(BIN)/govulncheck
 OSV := $(BIN)/osv-scanner
+SQLC := $(BIN)/sqlc
 # Go dev tools are pinned in tools/*/go.mod (outside the workspace) and built into ./bin.
 # Tools with clashing dependencies get their own module (tools/scan, tools/actionlint).
 GO_TOOLS := github.com/golangci/golangci-lint/v2/cmd/golangci-lint mvdan.cc/gofumpt \
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 SCAN_TOOLS := github.com/zricethezav/gitleaks/v8 golang.org/x/vuln/cmd/govulncheck \
 	github.com/google/osv-scanner/v2/cmd/osv-scanner
-# Generated from api/openapi.yaml; committed, never edited by hand.
-GENERATED := backend/internal/api/api.gen.go runner/client/client.gen.go packages/shared/src/api/schema.d.ts
+# Generated from api/openapi.yaml and the store's SQL; committed, never edited by hand.
+GENERATED := backend/internal/api/api.gen.go runner/client/client.gen.go packages/shared/src/api/schema.d.ts \
+	backend/internal/store/*.gen.go
 
 .PHONY: help
 help: ## List targets
@@ -33,7 +35,7 @@ setup: ## One-time setup after cloning
 	scripts/setup.sh
 
 .PHONY: tools
-tools: $(GOLANGCI) $(CODEINDEX) $(ACTIONLINT) $(GITLEAKS) ## Build pinned Go dev tools into ./bin
+tools: $(GOLANGCI) $(CODEINDEX) $(ACTIONLINT) $(GITLEAKS) $(SQLC) ## Build pinned Go dev tools into ./bin
 
 $(GOLANGCI) $(OAPI) &: tools/go.mod tools/go.sum
 	GOWORK=off go -C tools build -o $(BIN)/ $(GO_TOOLS)
@@ -43,6 +45,10 @@ $(CODEINDEX): tools/go.mod tools/go.sum $(wildcard tools/cmd/codeindex/*.go)
 
 $(GITLEAKS) $(GOVULNCHECK) $(OSV) &: tools/scan/go.mod tools/scan/go.sum
 	GOWORK=off go -C tools/scan build -o $(BIN)/ $(SCAN_TOOLS)
+
+# sqlc needs cgo (its Postgres parser) and a large dependency graph, so it has its own module.
+$(SQLC): tools/sqlc/go.mod tools/sqlc/go.sum
+	GOWORK=off go -C tools/sqlc build -o $(BIN)/ github.com/sqlc-dev/sqlc/cmd/sqlc
 
 $(ACTIONLINT): tools/actionlint/go.mod tools/actionlint/go.sum
 	GOWORK=off go -C tools/actionlint build -o $(BIN)/ github.com/rhysd/actionlint/cmd/actionlint
@@ -99,8 +105,9 @@ node_modules: pnpm-lock.yaml
 ## ---- code generation ----------------------------------------------------
 
 .PHONY: gen
-gen: tools node_modules ## Regenerate code from api/openapi.yaml
+gen: tools node_modules ## Regenerate code from api/openapi.yaml and the store's SQL
 	cd backend/internal/api && $(OAPI) -config oapi-codegen.yaml ../../../api/openapi.yaml
+	cd backend/internal/store && $(SQLC) generate && $(SQLC) vet
 	cd runner/client && $(OAPI) -config oapi-codegen.yaml ../../api/openapi.yaml
 	pnpm --filter @august/shared gen
 
@@ -154,6 +161,10 @@ env: .env ## Create .env from .env.example if it is missing (never overwrites)
 services-up: .env ## Start Postgres, SeaweedFS (S3) and Mailpit; wait until healthy
 	$(COMPOSE) up -d --wait
 	$(COMPOSE) run --rm seaweedfs-init
+
+.PHONY: migrate
+migrate: .env ## Apply database migrations to the local Postgres
+	set -a && . ./.env && set +a && go run ./backend/cmd/migrate
 
 .PHONY: services-down
 services-down: ## Stop local services, keep their data

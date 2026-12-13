@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 )
@@ -17,6 +18,12 @@ import (
 func NewLogger(w io.Writer, level slog.Level, service string) *slog.Logger {
 	h := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})
 	return slog.New(contextHandler{h}).With(slog.String("service", service))
+}
+
+// Duration returns a log attribute "<key>_ms" holding d in milliseconds, so
+// every duration in the logs has the same unit (slog's default is nanoseconds).
+func Duration(key string, d time.Duration) slog.Attr {
+	return slog.Float64(key+"_ms", float64(d.Microseconds())/1000)
 }
 
 // requestIDKey is the context key for the request ID.

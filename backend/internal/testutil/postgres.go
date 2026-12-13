@@ -1,0 +1,113 @@
+package testutil
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/august-dev/august/backend/internal/store"
+)
+
+// templateDB is migrated once per test binary; each test clones it.
+const templateDB = "august_template"
+
+// pg is the one Postgres container shared by every test in a test binary.
+// Testcontainers' reaper removes it when the binary exits.
+var pg struct {
+	once sync.Once
+	base url.URL // superuser URL; the path (database) is replaced per use
+	err  error
+}
+
+// NewDatabase returns the URL of a fresh, fully migrated database that is
+// dropped when the test ends. The first call in a test binary starts a
+// Postgres container (same image as deploy/compose) and migrates a template;
+// later calls clone the template, which takes milliseconds. Docker is required
+// (it is a prerequisite in scripts/setup.sh).
+func NewDatabase(t testing.TB) string {
+	t.Helper()
+	pg.once.Do(func() { pg.base, pg.err = startPostgres(context.Background()) })
+	if pg.err != nil {
+		t.Fatalf("test postgres: %v", pg.err)
+	}
+
+	name := "t_" + strings.ToLower(rand.Text())
+	exec(t, "CREATE DATABASE "+name+" TEMPLATE "+templateDB)
+	t.Cleanup(func() { exec(t, "DROP DATABASE "+name+" WITH (FORCE)") })
+	return withDatabase(name)
+}
+
+// exec runs one statement on the server's maintenance database.
+func exec(t testing.TB, sql string) {
+	t.Helper()
+	ctx := context.WithoutCancel(t.Context()) // cleanups run after t.Context is canceled
+	conn, err := pgx.Connect(ctx, withDatabase("postgres"))
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	if _, err := conn.Exec(ctx, sql); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// startPostgres starts the container and migrates the template database.
+func startPostgres(ctx context.Context) (url.URL, error) {
+	img, err := composeImage("postgres")
+	if err != nil {
+		return url.URL{}, err
+	}
+	c, err := tcpostgres.Run(ctx, img, tcpostgres.WithDatabase(templateDB), tcpostgres.BasicWaitStrategies())
+	if err != nil {
+		return url.URL{}, fmt.Errorf("start %s: %w", img, err)
+	}
+	tmplURL, err := c.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		return url.URL{}, fmt.Errorf("connection string: %w", err)
+	}
+	if err := store.Migrate(ctx, tmplURL, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		return url.URL{}, err
+	}
+	u, err := url.Parse(tmplURL)
+	if err != nil {
+		return url.URL{}, fmt.Errorf("parse connection string: %w", err)
+	}
+	return *u, nil
+}
+
+// withDatabase returns the shared server's URL pointing at database name.
+func withDatabase(name string) string {
+	u := pg.base
+	u.Path = "/" + name
+	return u.String()
+}
+
+// composeImage reads the image of service from deploy/compose/docker-compose.yml,
+// so tests and local dev run the same pinned version (rule R2).
+func composeImage(service string) (string, error) {
+	_, self, _, _ := runtime.Caller(0)
+	path := filepath.Join(filepath.Dir(self), "..", "..", "..", "deploy", "compose", "docker-compose.yml")
+	b, err := os.ReadFile(path) //nolint:gosec // fixed path inside the repo
+	if err != nil {
+		return "", fmt.Errorf("read compose file: %w", err)
+	}
+	re := regexp.MustCompile(`(?m)^  ` + regexp.QuoteMeta(service) + `:\n    image: (\S+)$`)
+	m := re.FindSubmatch(b)
+	if m == nil {
+		return "", fmt.Errorf("no image for service %q in %s", service, path)
+	}
+	return string(m[1]), nil
+}

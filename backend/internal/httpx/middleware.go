@@ -118,7 +118,7 @@ func accessLog(next http.Handler, log *slog.Logger) http.Handler {
 			slog.String("route", r.Pattern),
 			slog.Int("status", rec.status),
 			slog.Int64("bytes", rec.bytes),
-			slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
+			telemetry.Duration("duration", time.Since(start)),
 		)
 	})
 }

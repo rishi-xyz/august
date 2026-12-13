@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 )
@@ -58,6 +59,13 @@ func TestNewLogger(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDuration(t *testing.T) {
+	t.Parallel()
+	if a := Duration("took", 1500*time.Microsecond); a.Key != "took_ms" || a.Value.Float64() != 1.5 {
+		t.Errorf("Duration() = %v, want took_ms=1.5", a)
 	}
 }
 

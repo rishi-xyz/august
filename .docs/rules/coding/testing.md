@@ -9,6 +9,7 @@
 | E2E | Critical dashboard flows | Playwright |
 
 - Coverage of **80 % or more** on `backend/internal/` domain packages, enforced in CI.
-- Tests are deterministic: no real network, fixed clock and seeds.
+- Tests are deterministic: no real network, fixed clock and seeds. Loopback servers (httptest, testcontainers) are fine.
+- **Database tests** call `testutil.NewDatabase(t)`: one Postgres container per test binary (the image pinned in `deploy/compose`), migrated once into a template; each test gets its own clone, so tests run in parallel without sharing state. Docker must be running.
 - Shared fixtures go in `testutil/` and `test/fixtures/` ([R2](../workflow/dry.md)).
 - A bug fix comes with a test that fails without the fix.

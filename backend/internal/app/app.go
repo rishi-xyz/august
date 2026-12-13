@@ -20,6 +20,7 @@ import (
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/httpx"
 	"github.com/august-dev/august/backend/internal/ops"
+	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
 )
 
@@ -41,6 +42,8 @@ type Deps struct {
 	Config    config.Config
 	Log       *slog.Logger
 	Telemetry *telemetry.Telemetry
+	// Store is the database; it is checked by /readyz.
+	Store *store.Store
 	// OpsAddr is the ops server's bound address (useful when configured with port 0).
 	OpsAddr net.Addr
 }
@@ -61,8 +64,8 @@ func Main(service string, body Body) int {
 	return 0
 }
 
-// Run loads configuration, sets up logging and telemetry, serves the ops
-// endpoints and runs body. It returns when ctx is canceled or when body or the
+// Run loads configuration, sets up logging and telemetry, opens the database,
+// serves the ops endpoints and runs body. It returns when ctx is canceled or when body or the
 // ops server stops, after shutting everything down.
 func Run(ctx context.Context, opts Options, body Body) (err error) {
 	cfg, err := config.Load(opts.Getenv)
@@ -83,16 +86,23 @@ func Run(ctx context.Context, opts Options, body Body) (err error) {
 		err = errors.Join(err, tel.Shutdown(flushCtx))
 	}()
 
+	db, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.OpsAddr)
 	if err != nil {
 		return fmt.Errorf("listen ops %s: %w", cfg.OpsAddr, err)
 	}
 	opsLog := log.With(slog.String("server", "ops"))
-	opsSrv := httpx.NewServer(cfg.OpsAddr, ops.NewHandler(nil, tel.Metrics))
+	checks := []ops.Check{{Name: "postgres", Probe: db.Ping}}
+	opsSrv := httpx.NewServer(cfg.OpsAddr, ops.NewHandler(checks, tel.Metrics))
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	deps := Deps{Config: cfg, Log: log, Telemetry: tel, OpsAddr: ln.Addr()}
+	deps := Deps{Config: cfg, Log: log, Telemetry: tel, Store: db, OpsAddr: ln.Addr()}
 
 	log.InfoContext(ctx, "starting", slog.String("env", string(cfg.Env)), slog.String("version", telemetry.Version()))
 	var g errgroup.Group

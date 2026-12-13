@@ -15,6 +15,7 @@
 ```sh
 scripts/setup.sh        # prerequisites check, git hooks (R6), pnpm install, pinned Go tools
 make services-up        # creates .env if missing, starts Postgres, SeaweedFS (S3), Mailpit
+make migrate            # applies database migrations (api and worker refuse an older schema)
 
 ```
 
@@ -22,6 +23,7 @@ make services-up        # creates .env if missing, starts Postgres, SeaweedFS (S
 | Command | Does |
 |---|---|
 | `make services-up` | Create `.env` if missing, start local services, wait until healthy, create the artifacts bucket |
+| `make migrate` | Apply pending database migrations to the local Postgres ([ADR-0008](../decisions/0008-migrations-goose.md)) |
 | `make services-down` | Stop local services, keep their data |
 | `make services-reset` | Stop local services and delete their data volumes |
 | `make dev` | Phase 2: services plus api, worker and web with live reload (not written yet) |

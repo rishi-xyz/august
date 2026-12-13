@@ -32,6 +32,9 @@ type Config struct {
 	OpsAddr string
 	// LogLevel is the minimum level written to the log.
 	LogLevel slog.Level
+	// DatabaseURL is the Postgres connection URL (required), e.g.
+	// "postgres://user:pass@127.0.0.1:5432/august?sslmode=disable".
+	DatabaseURL string
 	// OTLPEndpoint is the base URL of an OTLP/HTTP collector, e.g.
 	// "http://127.0.0.1:4318". Empty disables trace export (traces are still
 	// created, so logs keep their trace IDs). Read from the standard
@@ -49,7 +52,12 @@ func Load(getenv func(string) string) (Config, error) {
 		Env:          Environment(withDefault(getenv("AUGUST_ENV"), string(EnvLocal))),
 		HTTPAddr:     withDefault(getenv("AUGUST_HTTP_ADDR"), ":8080"),
 		OpsAddr:      withDefault(getenv("AUGUST_OPS_ADDR"), "127.0.0.1:9091"),
+		DatabaseURL:  strings.TrimSpace(getenv("AUGUST_DATABASE_URL")),
 		OTLPEndpoint: strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
+	}
+
+	if cfg.DatabaseURL == "" {
+		return Config{}, fmt.Errorf("%w: AUGUST_DATABASE_URL is required (locally: set -a; . ./.env; set +a)", ErrInvalid)
 	}
 
 	switch cfg.Env {

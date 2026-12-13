@@ -36,7 +36,7 @@
 
 ## Phase 2: Backend core (MVP)
 - [x] 2.1 Config, structured logging, OpenTelemetry, health endpoints
-- [ ] 2.2 DB schema + migrations + sqlc (orgs, users, memberships/roles, repos, runs, flows, steps, findings, artifacts)
+- [x] 2.2 DB schema + migrations + sqlc (orgs, users, memberships/roles, repos, runs, flows, steps, findings, artifacts)
 - [ ] 2.3 Auth: GitHub OAuth + email magic link, sessions
 - [ ] 2.4 RBAC: Owner / Admin / Member / Viewer, enforced in middleware
 - [ ] 2.5 GitHub App: install flow, webhook signature verification, push/PR events

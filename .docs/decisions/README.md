@@ -13,3 +13,4 @@ File name: `NNNN-short-title.md`. Copy [0000-template.md](0000-template.md).
 | [0005](0005-sandbox-providers.md) | Sandbox providers behind one interface; Docker + gVisor first | accepted |
 | [0006](0006-commit-policy.md) | Commit after every task via script, one-line message | accepted |
 | [0007](0007-ai-suggests-never-commits.md) | Product AI suggests fixes, never commits | accepted |
+| [0008](0008-migrations-goose.md) | Schema migrations with goose, run as a separate job | accepted |
