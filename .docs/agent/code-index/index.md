@@ -230,9 +230,7 @@
 | `summary.markdown` | `() string` | markdown is the body shared by the Check Run and the comment. | `backend/internal/githubapp/summary.go:89` | githubapp.summary.checkRun, githubapp.summary.comment |
 | `summary.writeFindings` | `(b *strings.Builder)` | _(no doc comment)_ | `backend/internal/githubapp/summary.go:109` | githubapp.summary.markdown |
 | `summary.annotations` | `() []github.com/august-dev/august/backend/internal/github.Annotation` | annotations marks findings that point at a file and line (static analysis), up to GitHub's per-request limit. | `backend/internal/githubapp/summary.go:136` | githubapp.summary.checkRun |
-| `codeSpan` | `(s string) string` | codeSpan renders untrusted text as one inline code span: no Markdown, mentions, references or links take effect inside it. | `backend/internal/githubapp/summary.go:162` | githubapp.summary.writeFindings |
-| `truncate` | `(s string, n int) string` | truncate cuts s to at most n runes, marking a cut with an ellipsis. | `backend/internal/githubapp/summary.go:172` | githubapp.codeSpan, githubapp.summary.annotations |
-| `plural` | `(n int, word string) string` | _(no doc comment)_ | `backend/internal/githubapp/summary.go:179` | githubapp.summary.title, githubapp.summary.writeFindings |
+| `plural` | `(n int, word string) string` | _(no doc comment)_ | `backend/internal/githubapp/summary.go:160` | githubapp.summary.title, githubapp.summary.writeFindings |
 | `Service.HandleWebhook` | `(ctx context.Context, event string, delivery string, signature string, body []byte) error` | HandleWebhook verifies and processes one delivery. | `backend/internal/githubapp/webhook.go:31` | api.Server.githubWebhook |
 | `handle` | `[E any](ctx context.Context, q *github.com/august-dev/august/backend/internal/store.Tx, log *log/slog.Logger, body []byte, fn func(context.Context, *github.com/august-dev/august/backend/internal/store.Tx, *log/slog.Logger, E) error) error` | handle decodes body into E and calls fn. | `backend/internal/githubapp/webhook.go:70` | githubapp.Service.HandleWebhook |
 | `installation` | `(ctx context.Context, q *github.com/august-dev/august/backend/internal/store.Tx, id int64) (github.com/august-dev/august/backend/internal/store.GithubInstallation, bool, error)` | installation looks up a connected installation; ok is false for one no org has claimed (GitHub sends "created" before the user finishes the flow). | `backend/internal/githubapp/webhook.go:80` | githubapp.Service.onInstallation, githubapp.Service.onInstallationRepositories |
@@ -456,7 +454,6 @@
 | `NewMailpit` | `(t testing.TB) *Mailpit` | NewMailpit starts Mailpit for one test; it is removed when the test ends. | `backend/internal/testutil/mailpit.go:21` | exported API / interface |
 | `Mailpit.Latest` | `(t testing.TB) MailpitMessage` | Latest returns the most recently received message, with its text and headers. | `backend/internal/testutil/mailpit.go:56` | exported API / interface |
 | `Mailpit.get` | `(t testing.TB, path string, out any)` | _(no doc comment)_ | `backend/internal/testutil/mailpit.go:64` | testutil.Mailpit.Latest |
-| `OpenAPIEnum` | `(t testing.TB, schema string) []string` | OpenAPIEnum returns the enum values of components.schemas[schema] in api/openapi.yaml, in order. | `backend/internal/testutil/openapi.go:14` | exported API / interface |
 | `NewDatabase` | `(t testing.TB) string` | NewDatabase returns the URL of a fresh, fully migrated database that is dropped when the test ends. | `backend/internal/testutil/postgres.go:40` | testutil.NewStore |
 | `NewStore` | `(t testing.TB) *github.com/august-dev/august/backend/internal/store.Store` | NewStore opens a store on a fresh database (NewDatabase), closed when the test ends. | `backend/internal/testutil/postgres.go:54` | exported API / interface |
 | `OpenStore` | `(t testing.TB, url string) *github.com/august-dev/august/backend/internal/store.Store` | OpenStore opens a store on the database at url, closed when the test ends. | `backend/internal/testutil/postgres.go:60` | testutil.NewStore |
@@ -478,12 +475,46 @@
 | `New` | `() (string, []byte)` | New returns a random 256-bit token (base64url, 43 characters) and its hash. | `backend/internal/token/token.go:12` | auth.Service.SendMagicLink, auth.Service.startSession, invite.Service.SendEmail |
 | `Hash` | `(t string) []byte` | Hash is the form in which a token is stored and looked up. | `backend/internal/token/token.go:20` | auth.Service.Authenticate, auth.Service.VerifyMagicLink, invite.Service.Accept, token.New |
 
+### `github.com/august-dev/august/runner/apitest`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Enum` | `(t testing.TB, schema string) []string` | Enum returns the enum values of components.schemas[schema] in api/openapi.yaml, in order. | `runner/apitest/apitest.go:16` | exported API / interface |
+
 ### `github.com/august-dev/august/runner/cmd/august`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `runEgress` | `(args []string, stderr io.Writer) int` | runEgress serves the sandbox's egress proxy until SIGTERM. | `runner/cmd/august/egress.go:20` | august.run |
 | `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:25` | entrypoint |
 | `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:30` | august.main |
+
+### `github.com/august-dev/august/runner/config`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:132` | exported API / interface |
+| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:142` | exported API / interface |
+| `Problem.String` | `() string` | _(no doc comment)_ | `runner/config/parse.go:31` | config.Error.Blocker, config.Error.Error |
+| `Error.Error` | `() string` | _(no doc comment)_ | `runner/config/parse.go:49` | exported API / interface |
+| `Error.Blocker` | `() github.com/august-dev/august/runner/result.Blocker` | Blocker turns the problems into the finding that stops the run. | `runner/config/parse.go:61` | exported API / interface |
+| `Load` | `(root io/fs.FS) (*Config, string, error)` | Load reads the config from the repository in root. | `runner/config/parse.go:81` | exported API / interface |
+| `Parse` | `(file string, data []byte) (*Config, error)` | Parse decodes and validates a file. | `runner/config/parse.go:112` | config.Load |
+| `dropExtensions` | `(n *go.yaml.in/yaml/v4.Node)` | dropExtensions removes "x-" keys from every mapping. | `runner/config/parse.go:133` | config.Parse, config.dropExtensions |
+| `lines` | `(root *go.yaml.in/yaml/v4.Node) map[string]int` | lines maps each field path ("app.port", "users[1].email") to its line, so validation problems can point at the source. | `runner/config/parse.go:150` | config.Parse |
+| `join` | `(path string, key string) string` | _(no doc comment)_ | `runner/config/parse.go:179` | config.lines |
+| `syntaxProblem` | `(err error) Problem` | _(no doc comment)_ | `runner/config/parse.go:188` | config.Parse, config.decodeProblems |
+| `decodeProblems` | `(err error) []Problem` | decodeProblems splits a decode error into one problem per field. | `runner/config/parse.go:198` | config.Parse |
+| `checker.add` | `(field string, format string, a ...any)` | _(no doc comment)_ | `runner/config/validate.go:46` | config.Config.validate, config.checker.app, config.checker.build, config.checker.flows, +7 more |
+| `Config.validate` | `(lines map[string]int) []Problem` | validate returns every problem with c; lines maps fields to lines. | `runner/config/validate.go:51` | config.Parse |
+| `checker.app` | `(a App)` | _(no doc comment)_ | `runner/config/validate.go:82` | config.Config.validate |
+| `checker.build` | `(b Build)` | _(no doc comment)_ | `runner/config/validate.go:108` | config.checker.app |
+| `checker.services` | `(svcs map[string]Service)` | _(no doc comment)_ | `runner/config/validate.go:128` | config.Config.validate |
+| `checker.users` | `(users []User)` | _(no doc comment)_ | `runner/config/validate.go:139` | config.Config.validate |
+| `checker.auth` | `(a Auth)` | _(no doc comment)_ | `runner/config/validate.go:161` | config.Config.validate |
+| `checker.suites` | `(suites []Suite)` | _(no doc comment)_ | `runner/config/validate.go:168` | config.Config.validate |
+| `checker.flows` | `(f Flows)` | _(no doc comment)_ | `runner/config/validate.go:191` | config.Config.validate |
+| `checker.security` | `(s Security)` | _(no doc comment)_ | `runner/config/validate.go:205` | config.Config.validate |
+| `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:214` | config.checker.app, config.checker.auth, config.checker.users |
+| `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:221` | config.checker.build, config.checker.suites |
+| `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:231` | config.checker.app, config.checker.auth, config.checker.flows |
 
 ### `github.com/august-dev/august/runner/egress`
 | Name | Signature | Description | Defined in | Used by |
@@ -500,6 +531,14 @@
 | `Proxy.deny` | `(w net/http.ResponseWriter, r *net/http.Request, dest string, err error)` | _(no doc comment)_ | `runner/egress/egress.go:231` | egress.Proxy.connect, egress.Proxy.forward |
 | `closeWrite` | `(c net.Conn)` | _(no doc comment)_ | `runner/egress/egress.go:242` | egress.Proxy.connect |
 
+### `github.com/august-dev/august/runner/result`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Blocker.Fingerprint` | `() string` | Fingerprint identifies the blocker across runs, so the same failure on the next push is recognized as pre-existing. | `runner/result/blocker.go:41` | exported API / interface |
+| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:47` | exported API / interface |
+| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | config.Error.Blocker, githubapp.summary.writeFindings |
+| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | githubapp.summary.annotations, result.CodeSpan |
+
 ### `github.com/august-dev/august/runner/sandbox`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
@@ -511,7 +550,7 @@
 | `orShare` | `[T float64 \| int64](want T, total T) T` | orShare returns want, or DefaultShare of total when want is zero. | `runner/sandbox/budget.go:92` | sandbox.Budget.Reserve |
 | `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:73` | docker.Provider.Create |
 | `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:86` | docker.Provider.Create |
-| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:111` | egress.NewPolicy, sandbox.Spec.Validate |
+| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:111` | config.Config.validate, egress.NewPolicy, sandbox.Spec.Validate |
 | `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:154` | docker.box.Start |
 | `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:173` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
 

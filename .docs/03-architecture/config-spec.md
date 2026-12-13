@@ -1,6 +1,6 @@
 # `august.yml` specification (v1)
 
-> **TL;DR:** an optional file at the repo root (or `.github/august.yml`) that tells August how to build, boot and test the app. Everything has detection-based defaults; the file is an escape hatch. It's validated against a JSON Schema generated from the Go types in `runner/config` ([R2](../rules/workflow/dry.md)). Secrets are referenced by name, never inlined.
+> **TL;DR:** an optional file at the repo root (or `.github/august.yml`) that tells August how to build, boot and test the app. Everything has detection-based defaults; the file is an escape hatch. The parser and validator are the Go types in `runner/config` (built in 3.4); a JSON Schema for editors will be generated from them ([R2](../rules/workflow/dry.md), checklist 3.7). Secrets are referenced by name, never inlined.
 
 ## Full example
 ```yaml
@@ -68,7 +68,11 @@ limits:
 ```
 
 ## Rules
+- **The file lives at `august.yml` or `.github/august.yml`;** both at once is an error. It may be at most 256 KiB.
 - **Unknown keys are an error** (catches typos); there is a `x-` prefix for extensions.
+- **Every problem is reported at once,** with its field and line, as one Blocker finding (step `config`) that stops the run. `TestSpecExample` parses the example above, so it stays valid.
+- **Paths** (`dockerfile`, `compose`, report paths) must stay inside the repository. **Hosts** in `network.allow` follow the sandbox rules: names only, no IP addresses.
+- Values are checked against fixed lists: build presets `node python ruby go`; services `postgres mysql redis mailpit`; report format `junit`; `security.dynamic` `off passive`; `fail_on` uses the API's severities.
 - Durations use Go syntax (`90s`, `15m`).
 - A secret that's referenced but missing → a **Blocker** naming it.
 - When the file is absent, the resolved config (from detection) is shown in the dashboard and can be copied into a new file.

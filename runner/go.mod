@@ -7,6 +7,7 @@ require (
 	github.com/moby/moby/api v1.56.1
 	github.com/moby/moby/client v0.6.2
 	github.com/oapi-codegen/runtime v1.10.0
+	go.yaml.in/yaml/v4 v4.0.0
 )
 
 require (

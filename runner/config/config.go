@@ -1,0 +1,142 @@
+// Package config is the `august.yml` file: how to build, boot and test a
+// repository (.docs/03-architecture/config-spec.md). Every field is
+// optional; detection fills in what the file leaves out. Secrets are named,
+// never inlined.
+package config
+
+import (
+	"fmt"
+	"time"
+)
+
+// Version is the schema version this runner reads.
+const Version = 1
+
+// Config is a parsed `august.yml`.
+type Config struct {
+	Version  int                `yaml:"version"`
+	App      App                `yaml:"app"`
+	Services map[string]Service `yaml:"services"`
+	// Setup commands run in order in the app container once services are healthy.
+	Setup    []string `yaml:"setup"`
+	Users    []User   `yaml:"users"`
+	Auth     Auth     `yaml:"auth"`
+	Tests    []Suite  `yaml:"tests"`
+	Flows    Flows    `yaml:"flows"`
+	Security Security `yaml:"security"`
+	Network  Network  `yaml:"network"`
+	Limits   Limits   `yaml:"limits"`
+}
+
+// App is how to build and start the application under test.
+type App struct {
+	Build Build `yaml:"build"`
+	// Start overrides the image's command.
+	Start  string            `yaml:"start"`
+	Port   int               `yaml:"port"`
+	Health Health            `yaml:"health"`
+	Env    map[string]string `yaml:"env"`
+	// Secrets names secrets stored in the dashboard, passed as env.
+	Secrets []string `yaml:"secrets"`
+}
+
+// Build names one way to build the app image.
+type Build struct {
+	Dockerfile string `yaml:"dockerfile"`
+	Compose    string `yaml:"compose"`
+	// Service is the app's service in the compose file.
+	Service string `yaml:"service"`
+	// Preset is a stack image: node, python, ruby or go.
+	Preset string `yaml:"preset"`
+}
+
+// Health is the app's readiness check: an HTTP 2xx on Path.
+type Health struct {
+	Path    string   `yaml:"path"`
+	Timeout Duration `yaml:"timeout"`
+}
+
+// Service is a preset dependency (postgres, mysql, redis, mailpit).
+type Service struct {
+	Version string `yaml:"version"`
+}
+
+// User is a test account for one role.
+type User struct {
+	Role  string `yaml:"role"`
+	Email string `yaml:"email"`
+	// PasswordSecret names the secret holding the password.
+	PasswordSecret string `yaml:"password_secret"`
+}
+
+// Auth gives the agent hints for signing in.
+type Auth struct {
+	LoginURL string `yaml:"login_url"`
+	// TOTPSecret names the secret holding a TOTP seed.
+	TOTPSecret string `yaml:"totp_secret"`
+}
+
+// Suite is an existing test suite to run.
+type Suite struct {
+	Name   string `yaml:"name"`
+	Run    string `yaml:"run"`
+	Report Report `yaml:"report"`
+}
+
+// Report is where a suite writes its results.
+type Report struct {
+	Format string `yaml:"format"`
+	Path   string `yaml:"path"`
+}
+
+// Flows configures the AI test agent.
+type Flows struct {
+	// Impact tests the flows a change touches; nil means true.
+	Impact        *bool    `yaml:"impact"`
+	Smoke         []string `yaml:"smoke"`
+	Explore       Explore  `yaml:"explore"`
+	MaskSelectors []string `yaml:"mask_selectors"`
+}
+
+// Explore configures exploration beyond known flows.
+type Explore struct {
+	Enabled     *bool    `yaml:"enabled"`
+	MaxFlows    int      `yaml:"max_flows"`
+	IgnorePaths []string `yaml:"ignore_paths"`
+}
+
+// Security configures the security phases.
+type Security struct {
+	// Static runs semgrep, osv-scanner and gitleaks; nil means true.
+	Static *bool `yaml:"static"`
+	// Dynamic is "off" or "passive" (ZAP baseline).
+	Dynamic string `yaml:"dynamic"`
+	// FailOn is the lowest new severity that fails the check.
+	FailOn string `yaml:"fail_on"`
+}
+
+// Network is the runtime egress allowlist.
+type Network struct {
+	Allow []string `yaml:"allow"`
+}
+
+// Limits bounds the run.
+type Limits struct {
+	Timeout Duration `yaml:"timeout"`
+}
+
+// Duration is a time.Duration written in Go syntax ("90s", "15m").
+type Duration time.Duration
+
+// UnmarshalText parses Go duration syntax.
+func (d *Duration) UnmarshalText(b []byte) error {
+	v, err := time.ParseDuration(string(b))
+	if err != nil {
+		return fmt.Errorf("%q is not a duration such as 90s or 15m", b)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+// MarshalText writes Go duration syntax.
+func (d Duration) MarshalText() ([]byte, error) { return []byte(time.Duration(d).String()), nil }

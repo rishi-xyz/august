@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/store"
+	"github.com/august-dev/august/runner/result"
 )
 
 // CheckName is the name of August's Check Run.
@@ -123,7 +123,7 @@ func (s summary) writeFindings(b *strings.Builder) {
 	}
 	fmt.Fprintf(b, "%s: %s.\n\n", plural(len(s.findings), "finding"), strings.Join(parts, ", "))
 	for _, f := range s.findings[:min(topFindings, len(s.findings))] {
-		fmt.Fprintf(b, "- **%s** %s: %s\n", f.Severity, f.Kind, codeSpan(f.Title))
+		fmt.Fprintf(b, "- **%s** %s: %s\n", f.Severity, f.Kind, result.CodeSpan(f.Title, maxSpan))
 	}
 	if n := len(s.findings) - topFindings; n > 0 {
 		fmt.Fprintf(b, "- and %d more\n", n)
@@ -145,7 +145,7 @@ func (s summary) annotations() []github.Annotation {
 		}
 		out = append(out, github.Annotation{
 			Path: loc.File, StartLine: loc.Line, EndLine: loc.Line, Level: annotationLevels[f.Severity],
-			Title: truncate(f.Title, maxSpan), Message: fmt.Sprintf("%s %s: %s", f.Severity, f.Kind, truncate(f.Title, maxSpan)),
+			Title: result.Truncate(f.Title, maxSpan), Message: fmt.Sprintf("%s %s: %s", f.Severity, f.Kind, result.Truncate(f.Title, maxSpan)),
 		})
 		if len(out) == github.MaxAnnotations {
 			break
@@ -156,25 +156,6 @@ func (s summary) annotations() []github.Annotation {
 
 // maxSpan bounds untrusted text in a summary.
 const maxSpan = 120
-
-// codeSpan renders untrusted text as one inline code span: no Markdown,
-// mentions, references or links take effect inside it.
-func codeSpan(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	s = strings.ReplaceAll(truncate(s, maxSpan), "`", "'")
-	if s == "" {
-		s = "(untitled)"
-	}
-	return "`" + s + "`"
-}
-
-// truncate cuts s to at most n runes, marking a cut with an ellipsis.
-func truncate(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n-1]) + "…"
-}
 
 func plural(n int, word string) string {
 	if n == 1 {

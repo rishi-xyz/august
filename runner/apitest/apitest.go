@@ -1,4 +1,6 @@
-package testutil
+// Package apitest holds test helpers for the API contract, api/openapi.yaml,
+// shared by the backend and runner modules.
+package apitest
 
 import (
 	"os"
@@ -6,15 +8,15 @@ import (
 	"runtime"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
-// OpenAPIEnum returns the enum values of components.schemas[schema] in
+// Enum returns the enum values of components.schemas[schema] in
 // api/openapi.yaml, in order. Drift tests compare Go and SQL enums with it.
-func OpenAPIEnum(t testing.TB, schema string) []string {
+func Enum(t testing.TB, schema string) []string {
 	t.Helper()
 	_, self, _, _ := runtime.Caller(0)
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(self), "..", "..", "..", "api", "openapi.yaml"))
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(self), "..", "..", "api", "openapi.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

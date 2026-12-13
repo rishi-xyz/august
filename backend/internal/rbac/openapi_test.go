@@ -5,7 +5,8 @@ import (
 	"testing"
 
 	"github.com/august-dev/august/backend/internal/rbac"
-	"github.com/august-dev/august/backend/internal/testutil"
+
+	"github.com/august-dev/august/runner/apitest"
 )
 
 // TestCapabilitiesMatchOpenAPI keeps rbac's capabilities and the Capability
@@ -16,7 +17,7 @@ func TestCapabilitiesMatchOpenAPI(t *testing.T) {
 	for _, c := range rbac.All() {
 		got = append(got, string(c))
 	}
-	if want := testutil.OpenAPIEnum(t, "Capability"); !slices.Equal(got, want) {
+	if want := apitest.Enum(t, "Capability"); !slices.Equal(got, want) {
 		t.Errorf("rbac.All() = %v, OpenAPI Capability = %v", got, want)
 	}
 }

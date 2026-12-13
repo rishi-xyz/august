@@ -60,7 +60,4 @@ func TestSummaryLimits(t *testing.T) {
 	if strings.Contains(md, "View the run") {
 		t.Error("a run link without a dashboard URL")
 	}
-	if got := codeSpan(" \n "); got != "`(untitled)`" {
-		t.Errorf("codeSpan(blank) = %s", got)
-	}
 }

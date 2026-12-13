@@ -5,7 +5,8 @@ import (
 	"testing"
 
 	"github.com/august-dev/august/backend/internal/store"
-	"github.com/august-dev/august/backend/internal/testutil"
+
+	"github.com/august-dev/august/runner/apitest"
 )
 
 // TestEnumsMatchOpenAPI keeps Postgres enum types and the OpenAPI contract in
@@ -32,7 +33,7 @@ func TestEnumsMatchOpenAPI(t *testing.T) {
 		t.Run(tt.schema, func(t *testing.T) {
 			t.Parallel()
 			// Order matters too: the DB sorts by enum order (e.g. severity).
-			if api := testutil.OpenAPIEnum(t, tt.schema); !slices.Equal(api, tt.db) {
+			if api := apitest.Enum(t, tt.schema); !slices.Equal(api, tt.db) {
 				t.Errorf("OpenAPI %s = %v, Postgres = %v", tt.schema, api, tt.db)
 			}
 		})
