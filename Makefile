@@ -24,7 +24,7 @@ SCAN_TOOLS := github.com/zricethezav/gitleaks/v8 golang.org/x/vuln/cmd/govulnche
 	github.com/google/osv-scanner/v2/cmd/osv-scanner
 # Generated from api/openapi.yaml and the store's SQL; committed, never edited by hand.
 GENERATED := backend/internal/api/api.gen.go runner/client/client.gen.go packages/shared/src/api/schema.d.ts \
-	backend/internal/store/*.gen.go
+	backend/internal/store/*.gen.go apps/web/public/schemas/august.json
 
 .PHONY: help
 help: ## List targets
@@ -105,11 +105,13 @@ node_modules: pnpm-lock.yaml
 ## ---- code generation ----------------------------------------------------
 
 .PHONY: gen
-gen: tools node_modules ## Regenerate code from api/openapi.yaml and the store's SQL
+gen: tools node_modules ## Regenerate code from api/openapi.yaml, the store's SQL and runner/config
 	cd backend/internal/api && $(OAPI) -config oapi-codegen.yaml ../../../api/openapi.yaml
 	cd backend/internal/store && $(SQLC) generate && $(SQLC) vet
 	cd runner/client && $(OAPI) -config oapi-codegen.yaml ../../api/openapi.yaml
 	pnpm --filter @august/shared gen
+	mkdir -p apps/web/public/schemas
+	cd runner && go run ./config/cmd/schemagen config ../apps/web/public/schemas/august.json
 
 .PHONY: gen-check
 gen-check: gen ## Fail if generated code is stale

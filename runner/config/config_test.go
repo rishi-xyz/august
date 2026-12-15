@@ -15,8 +15,9 @@ import (
 
 // TestSpecExample parses the full example in config-spec.md, so the
 // documentation cannot drift from the parser.
-func TestSpecExample(t *testing.T) {
-	t.Parallel()
+// specExample is the full example in config-spec.md.
+func specExample(t *testing.T) []byte {
+	t.Helper()
 	doc, err := os.ReadFile("../../.docs/03-architecture/config-spec.md")
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +26,12 @@ func TestSpecExample(t *testing.T) {
 	if m == nil {
 		t.Fatal("no yaml example in config-spec.md")
 	}
-	c, err := Parse("august.yml", m[1])
+	return m[1]
+}
+
+func TestSpecExample(t *testing.T) {
+	t.Parallel()
+	c, err := Parse("august.yml", specExample(t))
 	if err != nil {
 		t.Fatalf("the documented example does not parse: %v", err)
 	}

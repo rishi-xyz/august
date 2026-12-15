@@ -602,9 +602,15 @@
 | `Parse` | `(file string, data []byte) (*Config, error)` | Parse decodes and validates a file. | `runner/config/parse.go:112` | config.Load |
 | `dropExtensions` | `(n *go.yaml.in/yaml/v4.Node)` | dropExtensions removes "x-" keys from every mapping. | `runner/config/parse.go:133` | config.Parse, config.dropExtensions |
 | `lines` | `(root *go.yaml.in/yaml/v4.Node) map[string]int` | lines maps each field path ("app.port", "users[1].email") to its line, so validation problems can point at the source. | `runner/config/parse.go:150` | config.Parse |
-| `join` | `(path string, key string) string` | _(no doc comment)_ | `runner/config/parse.go:179` | config.lines |
+| `join` | `(path string, key string) string` | _(no doc comment)_ | `runner/config/parse.go:179` | config.lines, config.schemaGen.object |
 | `syntaxProblem` | `(err error) Problem` | _(no doc comment)_ | `runner/config/parse.go:188` | config.Parse, config.decodeProblems |
 | `decodeProblems` | `(err error) []Problem` | decodeProblems splits a decode error into one problem per field. | `runner/config/parse.go:198` | config.Parse |
+| `Schema` | `(docs Docs) map[string]any` | Schema returns a JSON Schema of `august.yml` for editors (checklist 3.7). | `runner/config/schema.go:30` | schemagen.run |
+| `schemaGen.schema` | `(t reflect.Type, path string) object` | _(no doc comment)_ | `runner/config/schema.go:54` | config.Schema, config.schemaGen.object, config.schemaGen.schema |
+| `schemaGen.object` | `(t reflect.Type, path string) object` | object is a struct: its YAML fields, no others but "x-" extensions. | `runner/config/schema.go:84` | config.schemaGen.schema |
+| `extensions` | `() object` | extensions allows "x-" keys anywhere, which Parse ignores. | `runner/config/schema.go:102` | config.schemaGen.object, config.schemaGen.schema |
+| `names` | `(s object) object` | names lets a map key match s or be an "x-" extension. | `runner/config/schema.go:105` | config.schemaRules |
+| `schemaRules` | `() map[string]object` | schemaRules are the checks of validate.go that JSON Schema can state, by YAML path. | `runner/config/schema.go:109` | config.Schema |
 | `checker.add` | `(field string, format string, a ...any)` | _(no doc comment)_ | `runner/config/validate.go:46` | config.Config.validate, config.checker.app, config.checker.build, config.checker.flows, +7 more |
 | `Config.Validate` | `() []Problem` | Validate returns every problem with c, for a config that did not come from a file (such as a resolved one); the problems have no line numbers. | `runner/config/validate.go:52` | exported API / interface |
 | `Config.validate` | `(lines map[string]int) []Problem` | validate returns every problem with c; lines maps fields to lines. | `runner/config/validate.go:55` | config.Config.Validate, config.Parse |
@@ -619,6 +625,15 @@
 | `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:221` | config.checker.app, config.checker.auth, config.checker.users |
 | `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:228` | config.checker.build, config.checker.suites |
 | `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:238` | config.checker.app, config.checker.auth, config.checker.flows |
+
+### `github.com/august-dev/august/runner/config/cmd/schemagen`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `main` | `()` | _(no doc comment)_ | `runner/config/cmd/schemagen/main.go:21` | entrypoint |
+| `run` | `(dir string, out string) error` | _(no doc comment)_ | `runner/config/cmd/schemagen/main.go:32` | schemagen.main |
+| `readDocs` | `(dir string) (github.com/august-dev/august/runner/config.Docs, error)` | readDocs collects the doc comments of the package's types and their fields, keyed as config.Docs expects. | `runner/config/cmd/schemagen/main.go:46` | schemagen.run |
+| `typeDoc` | `(name string, text string) string` | typeDoc drops the Go convention "Name is" from a type's comment: "App is how to build…" describes the field as "How to build…". | `runner/config/cmd/schemagen/main.go:87` | schemagen.readDocs |
+| `oneLine` | `(s string) string` | oneLine joins a comment's lines. | `runner/config/cmd/schemagen/main.go:96` | schemagen.readDocs, schemagen.typeDoc |
 
 ### `github.com/august-dev/august/runner/detect`
 | Name | Signature | Description | Defined in | Used by |
@@ -726,12 +741,12 @@
 | `Budget.Remaining` | `() Limits` | Remaining is what is left to reserve. | `runner/sandbox/budget.go:76` | exported API / interface |
 | `Budget.remaining` | `() Limits` | _(no doc comment)_ | `runner/sandbox/budget.go:82` | sandbox.Budget.Remaining, sandbox.Budget.Reserve |
 | `orShare` | `[T float64 \| int64](want T, total T) T` | orShare returns want, or DefaultShare of total when want is zero. | `runner/sandbox/budget.go:92` | sandbox.Budget.Reserve |
-| `ValidName` | `(name string) bool` | ValidName reports whether name can be a container's host name on the sandbox network. | `runner/sandbox/spec.go:77` | compose.File.service |
-| `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:80` | docker.Provider.Create |
-| `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:97` | docker.Provider.Create |
-| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:122` | config.Config.validate, egress.NewPolicy, sandbox.Spec.Validate |
-| `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:180` | docker.box.Start |
-| `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:199` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
+| `ValidName` | `(name string) bool` | ValidName reports whether name can be a container's host name on the sandbox network. | `runner/sandbox/spec.go:81` | compose.File.service |
+| `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:84` | docker.Provider.Create |
+| `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:101` | docker.Provider.Create |
+| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:126` | config.Config.validate, egress.NewPolicy, sandbox.Spec.Validate |
+| `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:184` | docker.box.Start |
+| `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:203` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
 
 ### `github.com/august-dev/august/runner/sandbox/docker`
 | Name | Signature | Description | Defined in | Used by |

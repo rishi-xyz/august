@@ -64,11 +64,15 @@ type Spec struct {
 	Labels map[string]string
 }
 
+// HostPattern is what an egress host name must match (ValidateHost also
+// refuses IP addresses and names over 253 bytes).
+const HostPattern = `^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`
+
 var (
 	runIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	// nameRe is a DNS label: the container's host name on the network.
 	nameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`)
-	hostRe  = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+	hostRe  = regexp.MustCompile(HostPattern)
 	labelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]{0,127}$`)
 )
 

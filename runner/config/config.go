@@ -57,7 +57,7 @@ type Health struct {
 	Timeout Duration `yaml:"timeout"`
 }
 
-// Service is a preset dependency (postgres, mysql, redis, mailpit).
+// Service is a preset dependency; its key in services names the kind.
 type Service struct {
 	Version string `yaml:"version"`
 }
@@ -92,7 +92,7 @@ type Report struct {
 
 // Flows configures the AI test agent.
 type Flows struct {
-	// Impact tests the flows a change touches; nil means true.
+	// Impact tests the flows a change touches (default true).
 	Impact        *bool    `yaml:"impact"`
 	Smoke         []string `yaml:"smoke"`
 	Explore       Explore  `yaml:"explore"`
@@ -108,7 +108,7 @@ type Explore struct {
 
 // Security configures the security phases.
 type Security struct {
-	// Static runs semgrep, osv-scanner and gitleaks; nil means true.
+	// Static runs semgrep, osv-scanner and gitleaks (default true).
 	Static *bool `yaml:"static"`
 	// Dynamic is "off" or "passive" (ZAP baseline).
 	Dynamic string `yaml:"dynamic"`

@@ -54,7 +54,7 @@
 - [x] 3.4 `august.yml` parser + validation + "blocker" reporting when the app won't boot
 - [x] 3.5 Third-party stubs: Mailpit, mock OAuth IdP, Stripe test mode, egress allowlist
 - [x] 3.6 Runner protocol: per-run tokens (scoped to one run, TTL), config / events / artifacts (+ complete) / results endpoints, `Idempotency-Key`
-- [ ] 3.7 JSON Schema for `august.yml` generated from `runner/config`, published for editor validation
+- [x] 3.7 JSON Schema for `august.yml` generated from `runner/config`, published for editor validation
 - [ ] 3.8 Read `devcontainer.json` in detection (image or Dockerfile, `forwardPorts`, `postCreateCommand` as setup). Low priority: it describes an editing environment, not how to start the app.
 
 ## Phase 4: AI test agent
