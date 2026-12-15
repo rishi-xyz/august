@@ -17,6 +17,7 @@ import (
 	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
+	"github.com/august-dev/august/backend/internal/token"
 )
 
 const (
@@ -189,16 +190,18 @@ func TestCancel(t *testing.T) {
 
 // launcher records launches and fails with err.
 type launcher struct {
-	mu   sync.Mutex
-	runs []uuid.UUID
-	err  error
-	done chan struct{}
+	mu     sync.Mutex
+	runs   []uuid.UUID
+	tokens []string
+	err    error
+	done   chan struct{}
 }
 
-func (l *launcher) Launch(_ context.Context, run store.Run) error {
+func (l *launcher) Launch(_ context.Context, run store.Run, tok string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.runs = append(l.runs, run.ID)
+	l.tokens = append(l.tokens, tok)
 	if l.done != nil && len(l.runs) == 1 {
 		close(l.done)
 	}
@@ -214,7 +217,7 @@ func TestOrchestrateWorker(t *testing.T) {
 	e := newEnv(t)
 	log, _ := testutil.NewLogger()
 	l := &launcher{}
-	w := &orchestrator.OrchestrateWorker{Store: e.store, Jobs: e.jobs, Launcher: l, Log: log}
+	w := &orchestrator.OrchestrateWorker{Store: e.store, Jobs: e.jobs, Launcher: l, RunTimeout: time.Hour, Log: log}
 	work := func(r store.Run) error {
 		return w.Work(t.Context(), job(jobs.OrchestrateRun{OrgID: r.OrgID, RunID: r.ID}))
 	}
@@ -225,6 +228,12 @@ func TestOrchestrateWorker(t *testing.T) {
 	}
 	if err := work(run); err != nil || len(l.runs) != 2 {
 		t.Errorf("a retry after a crash must launch again: err %v, launches %d", err, len(l.runs))
+	}
+	if _, err := e.store.GetRunByToken(t.Context(), token.Hash(l.tokens[0])); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a relaunch must revoke the first token: %v", err)
+	}
+	if got, err := e.store.GetRunByToken(t.Context(), token.Hash(l.tokens[1])); err != nil || got.ID != run.ID {
+		t.Errorf("the launched token must name its run: %v %v", got.ID, err)
 	}
 
 	gone := e.create(t, 0)

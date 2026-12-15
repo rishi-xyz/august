@@ -70,6 +70,7 @@ type Service struct {
 	api       *github.Client
 	secret    []byte
 	dashboard *url.URL
+	web       *url.URL // GitHub's web URL; nil means github.com
 }
 
 // New returns a Service; without an App configured, every method but
@@ -80,6 +81,7 @@ func New(o Options) *Service {
 		return s
 	}
 	gh, app := o.GitHub, o.GitHub.App
+	s.web = gh.WebURL
 	s.api = github.NewClient(gh.APIURL, o.HTTPClient)
 	s.app = github.NewApp(app.ID, app.Slug, app.PrivateKey, gh.WebURL, s.api)
 	s.oauth = github.NewOAuth(gh.ClientID, gh.ClientSecret, gh.WebURL, o.HTTPClient, o.CallbackURL)

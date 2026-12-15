@@ -586,6 +586,131 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/runner/runs/{run_id}/config": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    /**
+     * What the runner needs to start the run
+     * @description The run, where to clone it from with a token that can only read that repository, and the repository's secrets. A run from a fork gets no secrets.
+     */
+    get: operations["getRunnerConfig"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/events": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Report phase progress
+     * @description A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+     */
+    post: operations["postRunnerEvents"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/artifacts": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Get upload URLs for a batch of artifacts
+     * @description PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+     */
+    post: operations["prepareRunnerArtifacts"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/artifacts/{artifact_id}/complete": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+        artifact_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Confirm an artifact's upload */
+    post: operations["completeRunnerArtifact"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/results": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Report the run's findings and finish it
+     * @description Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+     */
+    post: operations["postRunnerResults"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -816,6 +941,79 @@ export interface components {
       flow_id?: string;
       step_index?: number;
     };
+    RunnerConfig: {
+      run: components["schemas"]["Run"];
+      /** @description owner/name on GitHub. */
+      repo: string;
+      /** @description HTTPS URL to fetch head_sha from. */
+      clone_url: string;
+      /** @description Read-only token for this repository only; absent when the GitHub App is not configured. */
+      clone_token?: string;
+      /** @description The repository's secrets by name. Empty for a run from a fork. */
+      secrets: {
+        [key: string]: string;
+      };
+    };
+    /** @enum {string} */
+    PhaseStatus: "pending" | "running" | "passed" | "failed" | "skipped";
+    RunnerEvent: {
+      phase: components["schemas"]["Phase"];
+      status: components["schemas"]["PhaseStatus"];
+      /** @description Phase counts for the dashboard. */
+      summary?: {
+        [key: string]: unknown;
+      };
+    };
+    RunnerEvents: {
+      events: components["schemas"]["RunnerEvent"][];
+    };
+    ArtifactSpec: {
+      kind: components["schemas"]["ArtifactKind"];
+      /** @description A file name */
+      name: string;
+      content_type: string;
+      /** Format: int64 */
+      bytes: number;
+      sha256: string;
+    };
+    PrepareArtifacts: {
+      artifacts: components["schemas"]["ArtifactSpec"][];
+    };
+    PreparedArtifact: {
+      artifact: components["schemas"]["Artifact"];
+      url: string;
+      headers: {
+        [key: string]: string;
+      };
+      /** Format: date-time */
+      expires_at: string;
+    };
+    PreparedArtifacts: {
+      uploads: components["schemas"]["PreparedArtifact"][];
+    };
+    /** @description A finding as the runner reports it; the API assigns id, status and is_new. */
+    NewFinding: {
+      phase: components["schemas"]["Phase"];
+      kind: components["schemas"]["FindingKind"];
+      severity: components["schemas"]["Severity"];
+      title: string;
+      detail?: string;
+      fingerprint: string;
+      location?: components["schemas"]["FindingLocation"];
+      evidence?: string[];
+      repro_steps?: string[];
+      suggested_fix?: string;
+      confidence: number;
+    };
+    RunnerResults: {
+      findings: components["schemas"]["NewFinding"][];
+      fail_on?: components["schemas"]["Severity"];
+    };
+    RunnerOutcome: {
+      status: components["schemas"]["RunStatus"];
+      findings: number;
+      new_findings: number;
+    };
     /** @description Normalized result shared by every phase (.docs/03-architecture/test-phases.md). */
     Finding: {
       /** Format: uuid */
@@ -863,6 +1061,10 @@ export interface components {
     };
   };
   parameters: {
+    /** @description Must be the run the bearer's run token belongs to. */
+    RunnerRunID: string;
+    /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+    IdempotencyKey: string;
     /** @description GitHub's authorization code. */
     OAuthCode: string;
     /** @description Must match the flow's state cookie. */
@@ -1684,6 +1886,164 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Problem"];
       404: components["responses"]["Problem"];
+    };
+  };
+  getRunnerConfig: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The run's configuration. */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunnerConfig"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+    };
+  };
+  postRunnerEvents: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RunnerEvents"];
+      };
+    };
+    responses: {
+      /** @description Recorded. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  prepareRunnerArtifacts: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PrepareArtifacts"];
+      };
+    };
+    responses: {
+      /** @description One upload per artifact, in order. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PreparedArtifacts"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  completeRunnerArtifact: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+        artifact_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The uploaded artifact. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Artifact"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  postRunnerResults: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RunnerResults"];
+      };
+    };
+    responses: {
+      /** @description The run as it ended. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunnerOutcome"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
     };
   };
 }

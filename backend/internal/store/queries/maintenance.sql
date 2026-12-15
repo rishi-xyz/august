@@ -17,3 +17,10 @@ DELETE FROM login_tokens WHERE expires_at < @before;
 -- name: DeleteWebhookDeliveriesBefore :execrows
 -- GitHub redelivers for a few days at most; older IDs cannot repeat.
 DELETE FROM webhook_deliveries WHERE received_at < @before;
+
+-- name: DeleteRunTokensExpiredBefore :execrows
+DELETE FROM run_tokens WHERE expires_at < @before;
+
+-- name: DeleteRunnerRequestsBefore :execrows
+-- A runner retries for minutes, not days; older keys cannot repeat.
+DELETE FROM runner_requests WHERE created_at < @before;

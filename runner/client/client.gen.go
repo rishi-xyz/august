@@ -82,6 +82,36 @@ func (e Capability) Valid() bool {
 	}
 }
 
+// Defines values for FindingKind.
+const (
+	FindingKindBlocker  FindingKind = "blocker"
+	FindingKindBug      FindingKind = "bug"
+	FindingKindFlaky    FindingKind = "flaky"
+	FindingKindInfo     FindingKind = "info"
+	FindingKindQuality  FindingKind = "quality"
+	FindingKindSecurity FindingKind = "security"
+)
+
+// Valid indicates whether the value is a known member of the FindingKind enum.
+func (e FindingKind) Valid() bool {
+	switch e {
+	case FindingKindBlocker:
+		return true
+	case FindingKindBug:
+		return true
+	case FindingKindFlaky:
+		return true
+	case FindingKindInfo:
+		return true
+	case FindingKindQuality:
+		return true
+	case FindingKindSecurity:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok HealthStatus = "ok"
@@ -142,6 +172,63 @@ func (e OrgPlan) Valid() bool {
 	}
 }
 
+// Defines values for Phase.
+const (
+	PhaseBoot            Phase = "boot"
+	PhaseFlows           Phase = "flows"
+	PhaseQuality         Phase = "quality"
+	PhaseSecurityDynamic Phase = "security_dynamic"
+	PhaseSecurityStatic  Phase = "security_static"
+	PhaseTests           Phase = "tests"
+)
+
+// Valid indicates whether the value is a known member of the Phase enum.
+func (e Phase) Valid() bool {
+	switch e {
+	case PhaseBoot:
+		return true
+	case PhaseFlows:
+		return true
+	case PhaseQuality:
+		return true
+	case PhaseSecurityDynamic:
+		return true
+	case PhaseSecurityStatic:
+		return true
+	case PhaseTests:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseStatus.
+const (
+	PhaseStatusFailed  PhaseStatus = "failed"
+	PhaseStatusPassed  PhaseStatus = "passed"
+	PhaseStatusPending PhaseStatus = "pending"
+	PhaseStatusRunning PhaseStatus = "running"
+	PhaseStatusSkipped PhaseStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the PhaseStatus enum.
+func (e PhaseStatus) Valid() bool {
+	switch e {
+	case PhaseStatusFailed:
+		return true
+	case PhaseStatusPassed:
+		return true
+	case PhaseStatusPending:
+		return true
+	case PhaseStatusRunning:
+		return true
+	case PhaseStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunMode.
 const (
 	Cloud      RunMode = "cloud"
@@ -162,40 +249,40 @@ func (e RunMode) Valid() bool {
 
 // Defines values for RunStatus.
 const (
-	Blocked   RunStatus = "blocked"
-	Booting   RunStatus = "booting"
-	Canceled  RunStatus = "canceled"
-	Failed    RunStatus = "failed"
-	Passed    RunStatus = "passed"
-	Queued    RunStatus = "queued"
-	Reporting RunStatus = "reporting"
-	Testing   RunStatus = "testing"
-	TimedOut  RunStatus = "timed_out"
-	Triaging  RunStatus = "triaging"
+	RunStatusBlocked   RunStatus = "blocked"
+	RunStatusBooting   RunStatus = "booting"
+	RunStatusCanceled  RunStatus = "canceled"
+	RunStatusFailed    RunStatus = "failed"
+	RunStatusPassed    RunStatus = "passed"
+	RunStatusQueued    RunStatus = "queued"
+	RunStatusReporting RunStatus = "reporting"
+	RunStatusTesting   RunStatus = "testing"
+	RunStatusTimedOut  RunStatus = "timed_out"
+	RunStatusTriaging  RunStatus = "triaging"
 )
 
 // Valid indicates whether the value is a known member of the RunStatus enum.
 func (e RunStatus) Valid() bool {
 	switch e {
-	case Blocked:
+	case RunStatusBlocked:
 		return true
-	case Booting:
+	case RunStatusBooting:
 		return true
-	case Canceled:
+	case RunStatusCanceled:
 		return true
-	case Failed:
+	case RunStatusFailed:
 		return true
-	case Passed:
+	case RunStatusPassed:
 		return true
-	case Queued:
+	case RunStatusQueued:
 		return true
-	case Reporting:
+	case RunStatusReporting:
 		return true
-	case Testing:
+	case RunStatusTesting:
 		return true
-	case TimedOut:
+	case RunStatusTimedOut:
 		return true
-	case Triaging:
+	case RunStatusTriaging:
 		return true
 	default:
 		return false
@@ -217,6 +304,33 @@ func (e RunTrigger) Valid() bool {
 	case PullRequest:
 		return true
 	case Push:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Severity.
+const (
+	SeverityCritical Severity = "critical"
+	SeverityHigh     Severity = "high"
+	SeverityInfo     Severity = "info"
+	SeverityLow      Severity = "low"
+	SeverityMedium   Severity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the Severity enum.
+func (e Severity) Valid() bool {
+	switch e {
+	case SeverityCritical:
+		return true
+	case SeverityHigh:
+		return true
+	case SeverityInfo:
+		return true
+	case SeverityLow:
+		return true
+	case SeverityMedium:
 		return true
 	default:
 		return false
@@ -245,6 +359,17 @@ type Artifact struct {
 // ArtifactKind defines model for ArtifactKind.
 type ArtifactKind string
 
+// ArtifactSpec defines model for ArtifactSpec.
+type ArtifactSpec struct {
+	Bytes       int64        `json:"bytes"`
+	ContentType string       `json:"content_type"`
+	Kind        ArtifactKind `json:"kind"`
+
+	// Name A file name
+	Name   string `json:"name"`
+	Sha256 string `json:"sha256"`
+}
+
 // Capability Something a role may do in an org (backend/internal/rbac).
 type Capability string
 
@@ -260,6 +385,18 @@ type CreateOrg struct {
 
 	// Slug URL name: a–z, 0–9 and '-'.
 	Slug string `json:"slug"`
+}
+
+// FindingKind defines model for FindingKind.
+type FindingKind string
+
+// FindingLocation defines model for FindingLocation.
+type FindingLocation struct {
+	File      *string             `json:"file,omitempty"`
+	FlowId    *openapi_types.UUID `json:"flow_id,omitempty"`
+	Line      *int                `json:"line,omitempty"`
+	StepIndex *int                `json:"step_index,omitempty"`
+	Url       *string             `json:"url,omitempty"`
 }
 
 // GitHubInstallation defines model for GitHubInstallation.
@@ -318,6 +455,21 @@ type Member struct {
 // MemberRole defines model for MemberRole.
 type MemberRole string
 
+// NewFinding A finding as the runner reports it; the API assigns id, status and is_new.
+type NewFinding struct {
+	Confidence   float32               `json:"confidence"`
+	Detail       *string               `json:"detail,omitempty"`
+	Evidence     *[]openapi_types.UUID `json:"evidence,omitempty"`
+	Fingerprint  string                `json:"fingerprint"`
+	Kind         FindingKind           `json:"kind"`
+	Location     *FindingLocation      `json:"location,omitempty"`
+	Phase        Phase                 `json:"phase"`
+	ReproSteps   *[]string             `json:"repro_steps,omitempty"`
+	Severity     Severity              `json:"severity"`
+	SuggestedFix *string               `json:"suggested_fix,omitempty"`
+	Title        string                `json:"title"`
+}
+
 // Org defines model for Org.
 type Org struct {
 	Capabilities []Capability       `json:"capabilities"`
@@ -330,6 +482,30 @@ type Org struct {
 
 // OrgPlan defines model for OrgPlan.
 type OrgPlan string
+
+// Phase defines model for Phase.
+type Phase string
+
+// PhaseStatus defines model for PhaseStatus.
+type PhaseStatus string
+
+// PrepareArtifacts defines model for PrepareArtifacts.
+type PrepareArtifacts struct {
+	Artifacts []ArtifactSpec `json:"artifacts"`
+}
+
+// PreparedArtifact defines model for PreparedArtifact.
+type PreparedArtifact struct {
+	Artifact  Artifact          `json:"artifact"`
+	ExpiresAt time.Time         `json:"expires_at"`
+	Headers   map[string]string `json:"headers"`
+	Url       string            `json:"url"`
+}
+
+// PreparedArtifacts defines model for PreparedArtifacts.
+type PreparedArtifacts struct {
+	Uploads []PreparedArtifact `json:"uploads"`
+}
 
 // Problem RFC 9457 problem details, used for every error response.
 type Problem struct {
@@ -398,6 +574,51 @@ type RunStatus string
 // RunTrigger defines model for RunTrigger.
 type RunTrigger string
 
+// RunnerConfig defines model for RunnerConfig.
+type RunnerConfig struct {
+	// CloneToken Read-only token for this repository only; absent when the GitHub App is not configured.
+	CloneToken *string `json:"clone_token,omitempty"`
+
+	// CloneUrl HTTPS URL to fetch head_sha from.
+	CloneUrl string `json:"clone_url"`
+
+	// Repo owner/name on GitHub.
+	Repo string `json:"repo"`
+	Run  Run    `json:"run"`
+
+	// Secrets The repository's secrets by name. Empty for a run from a fork.
+	Secrets map[string]string `json:"secrets"`
+}
+
+// RunnerEvent defines model for RunnerEvent.
+type RunnerEvent struct {
+	Phase  Phase       `json:"phase"`
+	Status PhaseStatus `json:"status"`
+
+	// Summary Phase counts for the dashboard.
+	Summary *map[string]any `json:"summary,omitempty"`
+}
+
+// RunnerEvents defines model for RunnerEvents.
+type RunnerEvents struct {
+	Events []RunnerEvent `json:"events"`
+}
+
+// RunnerOutcome defines model for RunnerOutcome.
+type RunnerOutcome struct {
+	Findings    int `json:"findings"`
+	NewFindings int `json:"new_findings"`
+
+	// Status Run lifecycle state (.docs/03-architecture/control-plane.md).
+	Status RunStatus `json:"status"`
+}
+
+// RunnerResults defines model for RunnerResults.
+type RunnerResults struct {
+	FailOn   *Severity    `json:"fail_on,omitempty"`
+	Findings []NewFinding `json:"findings"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -410,6 +631,9 @@ type Session struct {
 	LastSeenAt time.Time          `json:"last_seen_at"`
 	UserAgent  *string            `json:"user_agent,omitempty"`
 }
+
+// Severity defines model for Severity.
+type Severity string
 
 // StartRun defines model for StartRun.
 type StartRun struct {
@@ -440,6 +664,9 @@ type User struct {
 	Name      string              `json:"name"`
 }
 
+// IdempotencyKey defines model for IdempotencyKey.
+type IdempotencyKey = string
+
 // OAuthCode defines model for OAuthCode.
 type OAuthCode = string
 
@@ -451,6 +678,9 @@ type OAuthState = string
 
 // OrgSlug defines model for OrgSlug.
 type OrgSlug = string
+
+// RunnerRunID defines model for RunnerRunID.
+type RunnerRunID = openapi_types.UUID
 
 // RateLimited RFC 9457 problem details, used for every error response.
 type RateLimited = Problem
@@ -515,6 +745,30 @@ type ListRunsParams struct {
 	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// PrepareRunnerArtifactsParams defines parameters for PrepareRunnerArtifacts.
+type PrepareRunnerArtifactsParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// CompleteRunnerArtifactParams defines parameters for CompleteRunnerArtifact.
+type CompleteRunnerArtifactParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerEventsParams defines parameters for PostRunnerEvents.
+type PostRunnerEventsParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerResultsParams defines parameters for PostRunnerResults.
+type PostRunnerResultsParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // RequestMagicLinkJSONRequestBody defines body for RequestMagicLink for application/json ContentType.
 type RequestMagicLinkJSONRequestBody = MagicLinkRequest
 
@@ -544,6 +798,15 @@ type UpdateRepoJSONRequestBody = UpdateRepo
 
 // StartRunJSONRequestBody defines body for StartRun for application/json ContentType.
 type StartRunJSONRequestBody = StartRun
+
+// PrepareRunnerArtifactsJSONRequestBody defines body for PrepareRunnerArtifacts for application/json ContentType.
+type PrepareRunnerArtifactsJSONRequestBody = PrepareArtifacts
+
+// PostRunnerEventsJSONRequestBody defines body for PostRunnerEvents for application/json ContentType.
+type PostRunnerEventsJSONRequestBody = RunnerEvents
+
+// PostRunnerResultsJSONRequestBody defines body for PostRunnerResults for application/json ContentType.
+type PostRunnerResultsJSONRequestBody = RunnerResults
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -902,6 +1165,72 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/orgs/{org}/runs/{run_id}/cancel (the `CancelRun` operationId).
 	CancelRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PrepareRunnerArtifactsWithBody Get upload URLs for a batch of artifacts
+	//
+	// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+	PrepareRunnerArtifactsWithBody(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PrepareRunnerArtifacts Get upload URLs for a batch of artifacts
+	//
+	// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+	PrepareRunnerArtifacts(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, body PrepareRunnerArtifactsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteRunnerArtifact Confirm an artifact's upload
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/artifacts/{artifact_id}/complete (the `CompleteRunnerArtifact` operationId).
+	CompleteRunnerArtifact(ctx context.Context, runId RunnerRunID, artifactId openapi_types.UUID, params *CompleteRunnerArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRunnerConfig What the runner needs to start the run
+	//
+	// The run, where to clone it from with a token that can only read that repository, and the repository's secrets. A run from a fork gets no secrets.
+	//
+	// Corresponds with GET /v1/runner/runs/{run_id}/config (the `GetRunnerConfig` operationId).
+	GetRunnerConfig(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerEventsWithBody Report phase progress
+	//
+	// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+	PostRunnerEventsWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerEvents Report phase progress
+	//
+	// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+	PostRunnerEvents(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerResultsWithBody Report the run's findings and finish it
+	//
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+	PostRunnerResultsWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerResults Report the run's findings and finish it
+	//
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+	PostRunnerResults(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, body PostRunnerResultsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetHealthz Liveness probe
@@ -1598,6 +1927,152 @@ func (c *Client) ListRunArtifacts(ctx context.Context, org OrgSlug, runId openap
 // Corresponds with POST /v1/orgs/{org}/runs/{run_id}/cancel (the `CancelRun` operationId).
 func (c *Client) CancelRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCancelRunRequest(c.Server, org, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PrepareRunnerArtifactsWithBody Get upload URLs for a batch of artifacts
+//
+// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+func (c *Client) PrepareRunnerArtifactsWithBody(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPrepareRunnerArtifactsRequestWithBody(c.Server, runId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PrepareRunnerArtifacts Get upload URLs for a batch of artifacts
+//
+// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+func (c *Client) PrepareRunnerArtifacts(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, body PrepareRunnerArtifactsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPrepareRunnerArtifactsRequest(c.Server, runId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteRunnerArtifact Confirm an artifact's upload
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/artifacts/{artifact_id}/complete (the `CompleteRunnerArtifact` operationId).
+func (c *Client) CompleteRunnerArtifact(ctx context.Context, runId RunnerRunID, artifactId openapi_types.UUID, params *CompleteRunnerArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteRunnerArtifactRequest(c.Server, runId, artifactId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRunnerConfig What the runner needs to start the run
+//
+// The run, where to clone it from with a token that can only read that repository, and the repository's secrets. A run from a fork gets no secrets.
+//
+// Corresponds with GET /v1/runner/runs/{run_id}/config (the `GetRunnerConfig` operationId).
+func (c *Client) GetRunnerConfig(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRunnerConfigRequest(c.Server, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerEventsWithBody Report phase progress
+//
+// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+func (c *Client) PostRunnerEventsWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerEventsRequestWithBody(c.Server, runId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerEvents Report phase progress
+//
+// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+func (c *Client) PostRunnerEvents(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerEventsRequest(c.Server, runId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerResultsWithBody Report the run's findings and finish it
+//
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+func (c *Client) PostRunnerResultsWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerResultsRequestWithBody(c.Server, runId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerResults Report the run's findings and finish it
+//
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+func (c *Client) PostRunnerResults(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, body PostRunnerResultsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerResultsRequest(c.Server, runId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3111,6 +3586,282 @@ func NewCancelRunRequest(server string, org OrgSlug, runId openapi_types.UUID) (
 	return req, nil
 }
 
+// NewPrepareRunnerArtifactsRequest calls the generic PrepareRunnerArtifacts builder with application/json body
+func NewPrepareRunnerArtifactsRequest(server string, runId RunnerRunID, params *PrepareRunnerArtifactsParams, body PrepareRunnerArtifactsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPrepareRunnerArtifactsRequestWithBody(server, runId, params, "application/json", bodyReader)
+}
+
+// NewPrepareRunnerArtifactsRequestWithBody constructs an http.Request for the PrepareRunnerArtifacts method, with any body, and a specified content type
+func NewPrepareRunnerArtifactsRequestWithBody(server string, runId RunnerRunID, params *PrepareRunnerArtifactsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCompleteRunnerArtifactRequest constructs an http.Request for the CompleteRunnerArtifact method
+func NewCompleteRunnerArtifactRequest(server string, runId RunnerRunID, artifactId openapi_types.UUID, params *CompleteRunnerArtifactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/artifacts/" + pathParam1 + "/complete"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetRunnerConfigRequest constructs an http.Request for the GetRunnerConfig method
+func NewGetRunnerConfigRequest(server string, runId RunnerRunID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/config"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostRunnerEventsRequest calls the generic PostRunnerEvents builder with application/json body
+func NewPostRunnerEventsRequest(server string, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunnerEventsRequestWithBody(server, runId, params, "application/json", bodyReader)
+}
+
+// NewPostRunnerEventsRequestWithBody constructs an http.Request for the PostRunnerEvents method, with any body, and a specified content type
+func NewPostRunnerEventsRequestWithBody(server string, runId RunnerRunID, params *PostRunnerEventsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/events"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewPostRunnerResultsRequest calls the generic PostRunnerResults builder with application/json body
+func NewPostRunnerResultsRequest(server string, runId RunnerRunID, params *PostRunnerResultsParams, body PostRunnerResultsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunnerResultsRequestWithBody(server, runId, params, "application/json", bodyReader)
+}
+
+// NewPostRunnerResultsRequestWithBody constructs an http.Request for the PostRunnerResults method, with any body, and a specified content type
+func NewPostRunnerResultsRequestWithBody(server string, runId RunnerRunID, params *PostRunnerResultsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/results"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -3482,6 +4233,76 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/orgs/{org}/runs/{run_id}/cancel (the `CancelRun` operationId).
 	CancelRunWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelRunResponse, error)
+
+	// PrepareRunnerArtifactsWithBodyWithResponse Get upload URLs for a batch of artifacts
+	//
+	// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+	PrepareRunnerArtifactsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PrepareRunnerArtifactsResponse, error)
+
+	// PrepareRunnerArtifactsWithResponse Get upload URLs for a batch of artifacts
+	//
+	// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+	PrepareRunnerArtifactsWithResponse(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, body PrepareRunnerArtifactsJSONRequestBody, reqEditors ...RequestEditorFn) (*PrepareRunnerArtifactsResponse, error)
+
+	// CompleteRunnerArtifactWithResponse Confirm an artifact's upload
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/artifacts/{artifact_id}/complete (the `CompleteRunnerArtifact` operationId).
+	CompleteRunnerArtifactWithResponse(ctx context.Context, runId RunnerRunID, artifactId openapi_types.UUID, params *CompleteRunnerArtifactParams, reqEditors ...RequestEditorFn) (*CompleteRunnerArtifactResponse, error)
+
+	// GetRunnerConfigWithResponse What the runner needs to start the run
+	//
+	// The run, where to clone it from with a token that can only read that repository, and the repository's secrets. A run from a fork gets no secrets.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/runner/runs/{run_id}/config (the `GetRunnerConfig` operationId).
+	GetRunnerConfigWithResponse(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*GetRunnerConfigResponse, error)
+
+	// PostRunnerEventsWithBodyWithResponse Report phase progress
+	//
+	// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+	PostRunnerEventsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerEventsResponse, error)
+
+	// PostRunnerEventsWithResponse Report phase progress
+	//
+	// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+	PostRunnerEventsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerEventsResponse, error)
+
+	// PostRunnerResultsWithBodyWithResponse Report the run's findings and finish it
+	//
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+	PostRunnerResultsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerResultsResponse, error)
+
+	// PostRunnerResultsWithResponse Report the run's findings and finish it
+	//
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+	PostRunnerResultsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, body PostRunnerResultsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerResultsResponse, error)
 }
 
 type GetHealthzResponse struct {
@@ -5118,6 +5939,344 @@ func (r CancelRunResponse) ContentType() string {
 	return ""
 }
 
+type PrepareRunnerArtifactsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PreparedArtifacts
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PrepareRunnerArtifactsResponse) GetJSON200() *PreparedArtifacts {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PrepareRunnerArtifactsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PrepareRunnerArtifactsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PrepareRunnerArtifactsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PrepareRunnerArtifactsResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r PrepareRunnerArtifactsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PrepareRunnerArtifactsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PrepareRunnerArtifactsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PrepareRunnerArtifactsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CompleteRunnerArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Artifact
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompleteRunnerArtifactResponse) GetJSON200() *Artifact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CompleteRunnerArtifactResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CompleteRunnerArtifactResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CompleteRunnerArtifactResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CompleteRunnerArtifactResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteRunnerArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteRunnerArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteRunnerArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteRunnerArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetRunnerConfigResponse200Headers the declared response headers of an HTTP 200 response for GetRunnerConfig
+type GetRunnerConfigResponse200Headers struct {
+	CacheControl *string
+}
+
+type GetRunnerConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerConfig
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetRunnerConfigResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRunnerConfigResponse) GetJSON200() *RunnerConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetRunnerConfigResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRunnerConfigResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetRunnerConfigResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRunnerConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRunnerConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRunnerConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRunnerConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunnerEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PostRunnerEventsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PostRunnerEventsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PostRunnerEventsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PostRunnerEventsResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunnerEventsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunnerEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunnerEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunnerEventsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunnerResultsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerOutcome
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostRunnerResultsResponse) GetJSON200() *RunnerOutcome {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PostRunnerResultsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PostRunnerResultsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PostRunnerResultsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PostRunnerResultsResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunnerResultsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunnerResultsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunnerResultsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunnerResultsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetHealthzWithResponse Liveness probe
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5696,6 +6855,124 @@ func (c *ClientWithResponses) CancelRunWithResponse(ctx context.Context, org Org
 		return nil, err
 	}
 	return ParseCancelRunResponse(rsp)
+}
+
+// PrepareRunnerArtifactsWithBodyWithResponse Get upload URLs for a batch of artifacts
+//
+// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+func (c *ClientWithResponses) PrepareRunnerArtifactsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PrepareRunnerArtifactsResponse, error) {
+	rsp, err := c.PrepareRunnerArtifactsWithBody(ctx, runId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePrepareRunnerArtifactsResponse(rsp)
+}
+
+// PrepareRunnerArtifactsWithResponse Get upload URLs for a batch of artifacts
+//
+// PUT each file to its URL with the given headers before it expires, then confirm it with complete. The signature pins size and type.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/artifacts (the `PrepareRunnerArtifacts` operationId).
+func (c *ClientWithResponses) PrepareRunnerArtifactsWithResponse(ctx context.Context, runId RunnerRunID, params *PrepareRunnerArtifactsParams, body PrepareRunnerArtifactsJSONRequestBody, reqEditors ...RequestEditorFn) (*PrepareRunnerArtifactsResponse, error) {
+	rsp, err := c.PrepareRunnerArtifacts(ctx, runId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePrepareRunnerArtifactsResponse(rsp)
+}
+
+// CompleteRunnerArtifactWithResponse Confirm an artifact's upload
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/artifacts/{artifact_id}/complete (the `CompleteRunnerArtifact` operationId).
+func (c *ClientWithResponses) CompleteRunnerArtifactWithResponse(ctx context.Context, runId RunnerRunID, artifactId openapi_types.UUID, params *CompleteRunnerArtifactParams, reqEditors ...RequestEditorFn) (*CompleteRunnerArtifactResponse, error) {
+	rsp, err := c.CompleteRunnerArtifact(ctx, runId, artifactId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteRunnerArtifactResponse(rsp)
+}
+
+// GetRunnerConfigWithResponse What the runner needs to start the run
+//
+// The run, where to clone it from with a token that can only read that repository, and the repository's secrets. A run from a fork gets no secrets.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/runner/runs/{run_id}/config (the `GetRunnerConfig` operationId).
+func (c *ClientWithResponses) GetRunnerConfigWithResponse(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*GetRunnerConfigResponse, error) {
+	rsp, err := c.GetRunnerConfig(ctx, runId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRunnerConfigResponse(rsp)
+}
+
+// PostRunnerEventsWithBodyWithResponse Report phase progress
+//
+// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+func (c *ClientWithResponses) PostRunnerEventsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerEventsResponse, error) {
+	rsp, err := c.PostRunnerEventsWithBody(ctx, runId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerEventsResponse(rsp)
+}
+
+// PostRunnerEventsWithResponse Report phase progress
+//
+// A batch of phase updates, applied in order. The boot phase passing moves the run from booting to testing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
+func (c *ClientWithResponses) PostRunnerEventsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerEventsResponse, error) {
+	rsp, err := c.PostRunnerEvents(ctx, runId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerEventsResponse(rsp)
+}
+
+// PostRunnerResultsWithBodyWithResponse Report the run's findings and finish it
+//
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+func (c *ClientWithResponses) PostRunnerResultsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerResultsResponse, error) {
+	rsp, err := c.PostRunnerResultsWithBody(ctx, runId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerResultsResponse(rsp)
+}
+
+// PostRunnerResultsWithResponse Report the run's findings and finish it
+//
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/results (the `PostRunnerResults` operationId).
+func (c *ClientWithResponses) PostRunnerResultsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerResultsParams, body PostRunnerResultsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerResultsResponse, error) {
+	rsp, err := c.PostRunnerResults(ctx, runId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerResultsResponse(rsp)
 }
 
 // ParseGetHealthzResponse parses an HTTP response from a GetHealthzWithResponse call
@@ -6912,6 +8189,278 @@ func ParseCancelRunResponse(rsp *http.Response) (*CancelRunResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePrepareRunnerArtifactsResponse parses an HTTP response from a PrepareRunnerArtifactsWithResponse call
+func ParsePrepareRunnerArtifactsResponse(rsp *http.Response) (*PrepareRunnerArtifactsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PrepareRunnerArtifactsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PreparedArtifacts
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteRunnerArtifactResponse parses an HTTP response from a CompleteRunnerArtifactWithResponse call
+func ParseCompleteRunnerArtifactResponse(rsp *http.Response) (*CompleteRunnerArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteRunnerArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Artifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRunnerConfigResponse parses an HTTP response from a GetRunnerConfigWithResponse call
+func ParseGetRunnerConfigResponse(rsp *http.Response) (*GetRunnerConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRunnerConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetRunnerConfigResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParsePostRunnerEventsResponse parses an HTTP response from a PostRunnerEventsWithResponse call
+func ParsePostRunnerEventsResponse(rsp *http.Response) (*PostRunnerEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunnerEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostRunnerResultsResponse parses an HTTP response from a PostRunnerResultsWithResponse call
+func ParsePostRunnerResultsResponse(rsp *http.Response) (*PostRunnerResultsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunnerResultsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerOutcome
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	}
 

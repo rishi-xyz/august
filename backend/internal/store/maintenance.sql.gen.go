@@ -34,6 +34,31 @@ func (q *Queries) DeleteRateLimitsBefore(ctx context.Context, before time.Time) 
 	return result.RowsAffected(), nil
 }
 
+const deleteRunTokensExpiredBefore = `-- name: DeleteRunTokensExpiredBefore :execrows
+DELETE FROM run_tokens WHERE expires_at < $1
+`
+
+func (q *Queries) DeleteRunTokensExpiredBefore(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRunTokensExpiredBefore, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteRunnerRequestsBefore = `-- name: DeleteRunnerRequestsBefore :execrows
+DELETE FROM runner_requests WHERE created_at < $1
+`
+
+// A runner retries for minutes, not days; older keys cannot repeat.
+func (q *Queries) DeleteRunnerRequestsBefore(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRunnerRequestsBefore, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSessionsExpiredBefore = `-- name: DeleteSessionsExpiredBefore :execrows
 DELETE FROM sessions WHERE expires_at < $1
 `

@@ -11,7 +11,7 @@
 River workers, one per job kind (`backend/internal/jobs` defines the kinds and the client). Each job is **idempotent**: re-running it after a crash must be safe. Arguments carry IDs only. Jobs are inserted in the same transaction as the rows they act on (`store.Tx`, ADR-0004).
 
 Built in 2.6:
-- **`run.orchestrate`:** unique per run, 5 attempts. It moves the run queued → booting and calls a `Launcher`.
+- **`run.orchestrate`:** unique per run, 5 attempts. It moves the run queued → booting, mints the run token (replacing any earlier one) and calls a `Launcher` with it.
   - Until sandbox providers exist (3.1), the launcher is `NoSandbox`. The job is cancelled, not retried, and the reaper later times the run out.
   - A retry finding the run already booting launches again, so `Launch` must be idempotent.
 - **`run.reap`:** runs every minute and on start. It times out runs booting or testing longer than `AUGUST_RUN_TIMEOUT` (default 30m, the sandbox TTL).

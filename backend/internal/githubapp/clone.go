@@ -1,0 +1,48 @@
+package githubapp
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/august-dev/august/backend/internal/store"
+)
+
+// Clone is where a run's sandbox fetches the repository from.
+type Clone struct {
+	// Repo is owner/name.
+	Repo string
+	// URL is the HTTPS URL to fetch from.
+	URL string
+	// Token can only read this repository's contents; "" when no App is
+	// configured.
+	Token string
+}
+
+// CloneSource returns run's repository with a token narrowed to reading
+// that one repository: the only GitHub credential a sandbox ever gets.
+func (s *Service) CloneSource(ctx context.Context, run store.Run) (Clone, error) {
+	src, err := s.store.GetCloneSource(ctx, store.GetCloneSourceParams{OrgID: run.OrgID, RunID: run.ID})
+	if err != nil {
+		return Clone{}, fmt.Errorf("load the run's repository: %w", err)
+	}
+	web := &url.URL{Scheme: "https", Host: "github.com"}
+	if s.web != nil {
+		web = s.web
+	}
+	owner, name, ok := strings.Cut(src.FullName, "/")
+	if !ok {
+		return Clone{}, fmt.Errorf("repository name %q is not owner/name", src.FullName)
+	}
+	c := Clone{Repo: src.FullName, URL: web.JoinPath(url.PathEscape(owner), url.PathEscape(name)+".git").String()}
+	if s.app == nil {
+		return c, nil
+	}
+	tok, err := s.app.CloneToken(ctx, src.GithubInstallationID, src.GithubRepoID)
+	if err != nil {
+		return Clone{}, fmt.Errorf("mint a clone token: %w", err)
+	}
+	c.Token = tok.Token
+	return c, nil
+}

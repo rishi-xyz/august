@@ -545,8 +545,141 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/config:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+    get:
+      operationId: getRunnerConfig
+      summary: What the runner needs to start the run
+      description: >
+        The run, where to clone it from with a token that can only read that
+        repository, and the repository's secrets. A run from a fork gets no
+        secrets.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      responses:
+        "200":
+          description: The run's configuration.
+          headers: { Cache-Control: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunnerConfig" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/events:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: postRunnerEvents
+      summary: Report phase progress
+      description: >
+        A batch of phase updates, applied in order. The boot phase passing
+        moves the run from booting to testing.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunnerEvents" }
+      responses:
+        "204": { description: Recorded. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/artifacts:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: prepareRunnerArtifacts
+      summary: Get upload URLs for a batch of artifacts
+      description: >
+        PUT each file to its URL with the given headers before it expires,
+        then confirm it with complete. The signature pins size and type.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrepareArtifacts" }
+      responses:
+        "200":
+          description: One upload per artifact, in order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PreparedArtifacts" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/artifacts/{artifact_id}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+      - { name: artifact_id, in: path, required: true, schema: { type: string, format: uuid } }
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: completeRunnerArtifact
+      summary: Confirm an artifact's upload
+      tags: [runner]
+      security: [{ runToken: [] }]
+      responses:
+        "200":
+          description: The uploaded artifact.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Artifact" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/results:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: postRunnerResults
+      summary: Report the run's findings and finish it
+      description: >
+        Sent once. A blocker finding ends a booting run as blocked. Otherwise
+        the run is triaged and reported: until AI triage exists (phase 5), it
+        fails when a new finding is at least as severe as fail_on.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunnerResults" }
+      responses:
+        "200":
+          description: The run as it ended.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunnerOutcome" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
 components:
   parameters:
+    RunnerRunID:
+      name: run_id
+      in: path
+      required: true
+      description: Must be the run the bearer's run token belongs to.
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: >
+        Retries with the same key get the first response again; the same key
+        with a different body is refused (422). Keys are kept for 7 days.
+      schema: { type: string, minLength: 1, maxLength: 200 }
     OAuthCode: { name: code, in: query, description: GitHub's authorization code., schema: { type: string } }
     OAuthState: { name: state, in: query, description: Must match the flow's state cookie., schema: { type: string } }
     OAuthError: { name: error, in: query, description: Set by GitHub when the user denies access., schema: { type: string } }
@@ -559,6 +692,12 @@ components:
         they need in x-august-capability (see backend/internal/rbac); non-members get 404.
       schema: { type: string }
   securitySchemes:
+    runToken:
+      description: >
+        A run token: random, one run, minted when the run launches and valid
+        while it is booting or testing, until its TTL.
+      type: http
+      scheme: bearer
     session:
       description: >
         Opaque session token in an HttpOnly cookie. Mutating requests must also
@@ -805,6 +944,113 @@ components:
         url: { type: string }
         flow_id: { type: string, format: uuid }
         step_index: { type: integer }
+    RunnerConfig:
+      type: object
+      required: [run, repo, clone_url, secrets]
+      properties:
+        run: { $ref: "#/components/schemas/Run" }
+        repo: { type: string, description: owner/name on GitHub. }
+        clone_url: { type: string, description: HTTPS URL to fetch head_sha from. }
+        clone_token:
+          type: string
+          description: Read-only token for this repository only; absent when the GitHub App is not configured.
+        secrets:
+          type: object
+          additionalProperties: { type: string }
+          description: The repository's secrets by name. Empty for a run from a fork.
+    PhaseStatus:
+      type: string
+      enum: [pending, running, passed, failed, skipped]
+    RunnerEvent:
+      type: object
+      required: [phase, status]
+      properties:
+        phase: { $ref: "#/components/schemas/Phase" }
+        status: { $ref: "#/components/schemas/PhaseStatus" }
+        summary: { type: object, additionalProperties: true, description: Phase counts for the dashboard. }
+    RunnerEvents:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/RunnerEvent" }
+    ArtifactSpec:
+      type: object
+      required: [kind, name, content_type, bytes, sha256]
+      properties:
+        kind: { $ref: "#/components/schemas/ArtifactKind" }
+        name: { type: string, minLength: 1, maxLength: 200, description: A file name, no directories. }
+        content_type: { type: string }
+        bytes: { type: integer, format: int64, minimum: 1 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+    PrepareArtifacts:
+      type: object
+      required: [artifacts]
+      properties:
+        artifacts:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ArtifactSpec" }
+    PreparedArtifact:
+      type: object
+      required: [artifact, url, headers, expires_at]
+      properties:
+        artifact: { $ref: "#/components/schemas/Artifact" }
+        url: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        expires_at: { type: string, format: date-time }
+    PreparedArtifacts:
+      type: object
+      required: [uploads]
+      properties:
+        uploads:
+          type: array
+          items: { $ref: "#/components/schemas/PreparedArtifact" }
+    NewFinding:
+      description: A finding as the runner reports it; the API assigns id, status and is_new.
+      type: object
+      required: [phase, kind, severity, title, fingerprint, confidence]
+      properties:
+        phase: { $ref: "#/components/schemas/Phase" }
+        kind: { $ref: "#/components/schemas/FindingKind" }
+        severity: { $ref: "#/components/schemas/Severity" }
+        title: { type: string, minLength: 1, maxLength: 300 }
+        detail: { type: string, maxLength: 20000 }
+        fingerprint: { type: string, minLength: 1, maxLength: 200 }
+        location: { $ref: "#/components/schemas/FindingLocation" }
+        evidence:
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid, description: An uploaded artifact of this run. }
+        repro_steps:
+          type: array
+          maxItems: 50
+          items: { type: string, maxLength: 1000 }
+        suggested_fix: { type: string, maxLength: 20000 }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+    RunnerResults:
+      type: object
+      required: [findings]
+      properties:
+        findings:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/NewFinding" }
+        fail_on:
+          $ref: "#/components/schemas/Severity"
+    RunnerOutcome:
+      type: object
+      required: [status, findings, new_findings]
+      properties:
+        status: { $ref: "#/components/schemas/RunStatus" }
+        findings: { type: integer }
+        new_findings: { type: integer }
     Finding:
       description: Normalized result shared by every phase (.docs/03-architecture/test-phases.md).
       type: object

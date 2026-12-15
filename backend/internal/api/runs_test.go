@@ -46,7 +46,7 @@ func TestStartRun(t *testing.T) {
 	t.Parallel()
 	e := newRunsEnv(t)
 	code, run := e.start(t, e.owner, e.web, `{}`)
-	if code != http.StatusCreated || run.Status != Queued || run.Trigger != Manual || run.Branch != "main" ||
+	if code != http.StatusCreated || run.Status != RunStatusQueued || run.Trigger != Manual || run.Branch != "main" ||
 		run.HeadSha != testutil.TestSHA || run.RepoFullName != "acme-gh/web" || run.CostUsd != "0.000000" {
 		t.Fatalf("start = %d %+v", code, run)
 	}
@@ -126,7 +126,7 @@ func TestCancelRun(t *testing.T) {
 	}
 	rec := e.do(t, req{method: cancel.method, path: cancel.path, session: e.owner.session, csrf: e.owner.csrf})
 	var canceled Run
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &canceled) != nil || canceled.Status != Canceled || canceled.FinishedAt == nil {
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &canceled) != nil || canceled.Status != RunStatusCanceled || canceled.FinishedAt == nil {
 		t.Fatalf("cancel: %d %s", rec.Code, rec.Body)
 	}
 	if got := e.as(t, e.owner, cancel); got != http.StatusConflict {

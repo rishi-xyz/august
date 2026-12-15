@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"net/http"
 
@@ -27,10 +26,7 @@ func (s *Server) ListRunArtifacts(ctx context.Context, req ListRunArtifactsReque
 	}
 	out := make(ListRunArtifacts200JSONResponse, len(rows))
 	for i, r := range rows {
-		out[i] = Artifact{
-			Id: r.ID, RunId: r.RunID, Kind: ArtifactKind(r.Kind), Name: r.Name, ContentType: r.ContentType,
-			Bytes: r.Bytes, Sha256: hex.EncodeToString(r.Sha256), CreatedAt: r.CreatedAt,
-		}
+		out[i] = toArtifact(r)
 	}
 	return out, nil
 }

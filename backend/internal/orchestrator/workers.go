@@ -11,13 +11,15 @@ import (
 
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/store"
+	"github.com/august-dev/august/backend/internal/token"
 )
 
 // Launcher creates a run's sandbox and starts the runner in it (phase 3,
-// .docs/03-architecture/sandbox.md). Launch must be idempotent: after a
-// crash it may be called again for the same run.
+// .docs/03-architecture/sandbox.md), handing it token for the runner API.
+// Launch must be idempotent: after a crash it may be called again for the
+// same run, with a new token that replaces the old one.
 type Launcher interface {
-	Launch(ctx context.Context, run store.Run) error
+	Launch(ctx context.Context, run store.Run, token string) error
 }
 
 // ErrNoSandbox is returned by NoSandbox.
@@ -28,16 +30,24 @@ var ErrNoSandbox = errors.New("no sandbox provider is configured")
 type NoSandbox struct{}
 
 // Launch always fails with ErrNoSandbox.
-func (NoSandbox) Launch(context.Context, store.Run) error { return ErrNoSandbox }
+func (NoSandbox) Launch(context.Context, store.Run, string) error { return ErrNoSandbox }
 
-// OrchestrateWorker starts a queued run: it moves it to booting and hands it
-// to the Launcher. A run canceled meanwhile is left alone.
+// tokenMargin is how long a run token outlives RunTimeout, so a run's last
+// reports are accepted while the reaper catches up.
+const tokenMargin = 10 * time.Minute
+
+// OrchestrateWorker starts a queued run: it moves it to booting, mints the
+// run's token and hands both to the Launcher. A run canceled meanwhile is
+// left alone.
 type OrchestrateWorker struct {
 	river.WorkerDefaults[jobs.OrchestrateRun]
 	Store    *store.Store
 	Jobs     jobs.Enqueuer
 	Launcher Launcher
-	Log      *slog.Logger
+	// RunTimeout bounds the run (config.Config.RunTimeout); its token lasts
+	// that long plus tokenMargin.
+	RunTimeout time.Duration
+	Log        *slog.Logger
 }
 
 // Work runs one job.
@@ -63,7 +73,13 @@ func (w *OrchestrateWorker) Work(ctx context.Context, job *river.Job[jobs.Orches
 		return err
 	}
 	log := w.Log.With("run", run.ID, "org", run.OrgID)
-	if err := w.Launcher.Launch(ctx, run); err != nil {
+	tok, hash := token.New()
+	if err := w.Store.ReplaceRunToken(ctx, store.ReplaceRunTokenParams{
+		TokenHash: hash, OrgID: run.OrgID, RunID: run.ID, ExpiresAt: time.Now().Add(w.RunTimeout + tokenMargin),
+	}); err != nil {
+		return fmt.Errorf("store run token: %w", err)
+	}
+	if err := w.Launcher.Launch(ctx, run, tok); err != nil {
 		if errors.Is(err, ErrNoSandbox) {
 			log.WarnContext(ctx, "run not started: no sandbox provider; the reaper will time it out")
 			return river.JobCancel(err)

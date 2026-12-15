@@ -1229,6 +1229,25 @@ type RunPhase struct {
 	Summary    []byte
 }
 
+type RunToken struct {
+	TokenHash []byte
+	OrgID     uuid.UUID
+	RunID     uuid.UUID
+	ExpiresAt time.Time
+	CreatedAt time.Time
+}
+
+type RunnerRequest struct {
+	OrgID       uuid.UUID
+	RunID       uuid.UUID
+	Key         string
+	RequestHash []byte
+	Status      int32
+	ContentType string
+	Body        []byte
+	CreatedAt   time.Time
+}
+
 type Session struct {
 	ID         uuid.UUID
 	UserID     uuid.UUID

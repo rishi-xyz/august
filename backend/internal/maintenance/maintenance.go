@@ -24,7 +24,10 @@ const (
 	// inviteRetention keeps unaccepted invites a while after expiry, so
 	// admins can see who never joined. Accepted invites are kept.
 	inviteRetention = 30 * 24 * time.Hour
-	cleanupEvery    = time.Hour
+	// runnerRequestRetention is how long Idempotency-Key replies are kept
+	// (api/openapi.yaml, IdempotencyKey).
+	runnerRequestRetention = 7 * 24 * time.Hour
+	cleanupEvery           = time.Hour
 )
 
 // CleanupWorker works jobs.Cleanup.
@@ -49,6 +52,8 @@ func (w *CleanupWorker) Work(ctx context.Context, _ *river.Job[jobs.Cleanup]) er
 		{"old webhook deliveries", w.Store.DeleteWebhookDeliveriesBefore, now.Add(-webhookDeliveryRetention)},
 		{"old rate-limit windows", w.Store.DeleteRateLimitsBefore, now.Add(-rateLimitRetention)},
 		{"long-expired invites", w.Store.DeleteInvitesExpiredBefore, now.Add(-inviteRetention)},
+		{"expired run tokens", w.Store.DeleteRunTokensExpiredBefore, now},
+		{"old runner requests", w.Store.DeleteRunnerRequestsBefore, now.Add(-runnerRequestRetention)},
 	}
 	for _, s := range steps {
 		n, err := s.delete(ctx, s.before)

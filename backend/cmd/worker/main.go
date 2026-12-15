@@ -45,7 +45,7 @@ func work(ctx context.Context, d app.Deps) error {
 	workers := river.NewWorkers()
 	// Sandbox providers arrive in checklist 3.1; until then runs stay
 	// booting and the reaper times them out.
-	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: d.Store, Jobs: inserter, Launcher: orchestrator.NoSandbox{}, Log: d.Log})
+	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: d.Store, Jobs: inserter, Launcher: orchestrator.NoSandbox{}, RunTimeout: d.Config.RunTimeout, Log: d.Log})
 	river.AddWorker(workers, &orchestrator.ReapWorker{Store: d.Store, Jobs: inserter, RunTimeout: d.Config.RunTimeout, Log: d.Log})
 	river.AddWorker(workers, &githubapp.SyncWorker{Service: gh})
 	river.AddWorker(workers, &githubapp.SyncAllWorker{Service: gh})

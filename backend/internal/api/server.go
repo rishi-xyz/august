@@ -26,6 +26,7 @@ import (
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/ratelimit"
+	"github.com/august-dev/august/backend/internal/results"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
 )
@@ -64,7 +65,8 @@ func New(o Options) (http.Handler, error) {
 	})
 	inv := invite.New(invite.Options{Store: o.Store, Jobs: q, PublicURL: o.PublicURL, Log: o.Log})
 	return newHandler(&Server{
-		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)), Jobs: q, Store: o.Store, Log: o.Log,
+		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)),
+		Results: results.New(o.Store, q), Jobs: q, Store: o.Store, Log: o.Log,
 	}, o.PublicURL)
 }
 
@@ -75,6 +77,7 @@ type Server struct {
 	Invites   *invite.Service
 	GitHub    *githubapp.Service
 	Artifacts *artifact.Service
+	Results   *results.Service
 	Jobs      jobs.Enqueuer
 	Store     *store.Store
 	Log       *slog.Logger
@@ -107,9 +110,11 @@ func newHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
 			WriteProblem(w, r, http.StatusInternalServerError, "")
 		},
 	})
+	api := http.MaxBytesHandler(HandlerWithOptions(strict, StdHTTPServerOptions{ErrorHandlerFunc: badRequest}), maxBodyBytes)
 	mux := http.NewServeMux()
 	mux.Handle("POST /v1/github/webhook", http.MaxBytesHandler(http.HandlerFunc(s.githubWebhook), github.MaxWebhookBody))
-	mux.Handle("/", http.MaxBytesHandler(HandlerWithOptions(strict, StdHTTPServerOptions{ErrorHandlerFunc: badRequest}), maxBodyBytes))
+	mux.Handle(runnerPrefix+"{run_id}/", http.MaxBytesHandler(s.runnerAuth(api), maxBodyBytes))
+	mux.Handle("/", api)
 	return mux, nil
 }
 

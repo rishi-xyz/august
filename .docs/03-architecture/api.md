@@ -6,7 +6,7 @@
 | Caller | Credential | Scope |
 |---|---|---|
 | Dashboard | `HttpOnly; Secure; SameSite=Lax` session cookie, plus a CSRF token on mutations | User's memberships + role ([RBAC](../04-frontend/auth-and-rbac.md)) |
-| Cloud runner | **Run token**: signed, one run, expires at TTL | Only that run's runner endpoints |
+| Cloud runner | **Run token**: random, stored hashed, one run, expires at TTL | Only that run's runner endpoints, while it is booting or testing |
 | Self-hosted runner | **Org API token** (`aug_…`, stored hashed) | Create runs and upload results for that org's repos |
 | GitHub | HMAC-SHA256 webhook signature | `POST /v1/github/webhook` only |
 
@@ -51,11 +51,22 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | Method & path | Purpose |
 |---|---|
 | `POST /v1/runner/runs` | (self-hosted) register a run: repo, SHA, PR → returns run ID + run token |
-| `GET /v1/runner/runs/{run}/config` | Resolved config + secrets (cloud mode; fetched once over TLS, never logged) |
-| `POST /v1/runner/runs/{run}/events` | Phase started / finished, progress (batched) |
-| `POST /v1/runner/runs/{run}/artifacts` · `POST …/artifacts/{id}/complete` | Request presigned PUT URLs for a batch of artifacts (≤ 100), then confirm each upload. The service behind both is built (`internal/artifact`, 2.7); the endpoints arrive with run tokens (3.6) |
-| `POST /v1/runner/runs/{run}/results` | Final normalized results ([test-phases](test-phases.md#normalized-result-shared-schema-in-apiopenapiyaml)) |
+| `GET /v1/runner/runs/{run}/config` | The run, its clone URL with a **clone token** (GitHub installation token narrowed to this one repository, `contents: read`), and secrets (`Cache-Control: no-store`; never logged). A run from a fork gets no secrets. Built in 3.6; secrets are empty until the secrets store (5.7) |
+| `POST /v1/runner/runs/{run}/events` | Phase updates, ≤ 100 per batch. The boot phase passing moves the run booting → testing. Built in 3.6 |
+| `POST /v1/runner/runs/{run}/artifacts` · `POST …/artifacts/{id}/complete` | Request presigned PUT URLs for a batch of artifacts (≤ 100), then confirm each upload (`internal/artifact`, 2.7). A runner completes only its own run's artifacts. Built in 3.6 |
+| `POST /v1/runner/runs/{run}/results` | Final normalized results ([test-phases](test-phases.md#normalized-result-shared-schema-in-apiopenapiyaml)), sent once; evidence must be the run's own artifacts. A blocker ends a booting run as **blocked**. Otherwise the run goes testing → triaging → reporting → **failed** if a new finding is at least `fail_on` (default `high`), else **passed**: a stand-in until AI triage (phase 5). Built in 3.6 (`internal/results`) |
 | `POST /v1/runner/llm/messages` | (cloud) LLM proxy: budget-checked, cost-logged |
+
+### Run tokens and retries (built in 3.6)
+- **Minting:** the orchestrate job mints a token just before it launches the sandbox. Only its SHA-256 is stored, one per run; a relaunch replaces it, so the old one stops working. It lasts `AUGUST_RUN_TIMEOUT` + 10 minutes.
+- **Random, not signed:** a lookup per request is cheap, a token can be revoked by deleting its row, and there is no signing key to manage or rotate.
+- **Checks, in order** (`runnerAuth`, at the HTTP level before the generated router):
+  1. The bearer must be an unexpired run token.
+  2. The path's run must be the token's run; another run's path answers 404.
+  3. A repeated `Idempotency-Key` replays the first response (`Idempotent-Replayed: true`), even once the run has finished. The same key with a different body (or path) gets 422.
+  4. The run must be booting or testing (409 otherwise).
+- **Replies kept:** every non-5xx response to a keyed POST is stored per run for 7 days. A 5xx is not stored, so a retry runs again. Two concurrent requests with one key both run; the runner sends a key's retries one at a time.
+- A session cookie never opens these endpoints, and the guard refuses a run-token operation that `runnerAuth` did not authenticate.
 
 ### Artifact storage (built in 2.7)
 - **Keys are IDs only:** `orgs/<org>/runs/<run>/<artifact>`. A file name is stored as data and sent back in `Content-Disposition`; it never reaches a storage path.

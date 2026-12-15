@@ -80,6 +80,7 @@ type FakeGitHub struct {
 	appKey        *rsa.PrivateKey   // nil until EnableApp
 	installations map[int64]FakeInstallation
 	instTokens    map[string]int64 // installation token → installation ID
+	scopes        map[string]FakeTokenScope
 	checkRuns     map[int64]*FakeCheckRun
 	comments      map[int64]*FakeComment
 	lastID        int64
@@ -91,7 +92,7 @@ func NewFakeGitHub(t testing.TB, user GitHubUser) *FakeGitHub {
 	g := &FakeGitHub{
 		ClientID: "client-id", ClientSecret: "client-secret", user: user,
 		codes: map[string]string{}, tokens: map[string]bool{},
-		installations: map[int64]FakeInstallation{}, instTokens: map[string]int64{},
+		installations: map[int64]FakeInstallation{}, instTokens: map[string]int64{}, scopes: map[string]FakeTokenScope{},
 		checkRuns: map[int64]*FakeCheckRun{}, comments: map[int64]*FakeComment{},
 	}
 	mux := http.NewServeMux()
@@ -233,7 +234,7 @@ func (g *FakeGitHub) userInstallations() any {
 
 // appAPI wraps an endpoint that needs a valid App JWT; fn gets the
 // installation named in the path, or answers 404 itself.
-func (g *FakeGitHub) appAPI(fn func(w http.ResponseWriter, inst FakeInstallation)) http.HandlerFunc {
+func (g *FakeGitHub) appAPI(fn func(w http.ResponseWriter, r *http.Request, inst FakeInstallation)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -247,17 +248,33 @@ func (g *FakeGitHub) appAPI(fn func(w http.ResponseWriter, inst FakeInstallation
 			http.NotFound(w, r)
 			return
 		}
-		fn(w, inst)
+		fn(w, r, inst)
 	}
 }
 
-func (g *FakeGitHub) installation(w http.ResponseWriter, inst FakeInstallation) {
+func (g *FakeGitHub) installation(w http.ResponseWriter, _ *http.Request, inst FakeInstallation) {
 	writeJSON(w, map[string]any{"id": inst.ID, "account": map[string]string{"login": inst.Account}})
 }
 
-func (g *FakeGitHub) installationToken(w http.ResponseWriter, inst FakeInstallation) {
+// FakeTokenScope is what an installation token was asked to be narrowed to.
+type FakeTokenScope struct {
+	RepositoryIDs []int64           `json:"repository_ids"`
+	Permissions   map[string]string `json:"permissions"`
+}
+
+// TokenScope returns the scope requested for an installation token.
+func (g *FakeGitHub) TokenScope(token string) FakeTokenScope {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.scopes[token]
+}
+
+func (g *FakeGitHub) installationToken(w http.ResponseWriter, r *http.Request, inst FakeInstallation) {
+	var scope FakeTokenScope
+	_ = json.NewDecoder(r.Body).Decode(&scope)
 	tok := "ghs_" + rand.Text()
 	g.instTokens[tok] = inst.ID
+	g.scopes[tok] = scope
 	w.WriteHeader(http.StatusCreated)
 	writeJSON(w, map[string]any{"token": tok, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
 }

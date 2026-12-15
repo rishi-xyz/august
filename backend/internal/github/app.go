@@ -92,15 +92,26 @@ type InstallationToken struct {
 }
 
 // InstallationToken mints a token for an installation with the App's full
-// permissions. Tokens handed to a sandbox must be narrowed to one repository
-// and read-only contents (phase 3).
+// permissions, for August's own calls. A sandbox gets CloneToken's instead.
 func (a *App) InstallationToken(ctx context.Context, installationID int64) (InstallationToken, error) {
+	return a.mint(ctx, installationID, struct{}{})
+}
+
+// CloneToken mints a token for one repository of an installation that can
+// only read its contents: the token handed to a run's sandbox to clone.
+func (a *App) CloneToken(ctx context.Context, installationID, repoID int64) (InstallationToken, error) {
+	return a.mint(ctx, installationID, map[string]any{"repository_ids": []int64{repoID}, "permissions": map[string]string{"contents": "read"}})
+}
+
+// mint creates an installation token; scope narrows it (empty: the App's
+// full permissions on every repository of the installation).
+func (a *App) mint(ctx context.Context, installationID int64, scope any) (InstallationToken, error) {
 	jwt, err := a.jwt()
 	if err != nil {
 		return InstallationToken{}, err
 	}
 	var tok InstallationToken
-	err = a.client.do(ctx, http.MethodPost, jwt, fmt.Sprintf("/app/installations/%d/access_tokens", installationID), struct{}{}, &tok)
+	err = a.client.do(ctx, http.MethodPost, jwt, fmt.Sprintf("/app/installations/%d/access_tokens", installationID), scope, &tok)
 	return tok, err
 }
 

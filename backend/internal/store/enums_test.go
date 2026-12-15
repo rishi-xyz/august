@@ -20,6 +20,7 @@ func TestEnumsMatchOpenAPI(t *testing.T) {
 	}{
 		{"RunStatus", values(store.AllRunStatusValues())},
 		{"Phase", values(store.AllPhaseValues())},
+		{"PhaseStatus", values(store.AllPhaseStatusValues())},
 		{"FindingKind", values(store.AllFindingKindValues())},
 		{"Severity", values(store.AllSeverityValues())},
 		{"FindingStatus", values(store.AllFindingStatusValues())},
