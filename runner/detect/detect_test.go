@@ -1,7 +1,9 @@
 package detect
 
 import (
+	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -69,6 +71,30 @@ func TestDetect(t *testing.T) {
 				"docker-compose.yml": "services:\n  db:\n    image: postgres\n    ports: [\"5432:5432\"]\n  web:\n    build: .\n    ports: [\"8080:3000/tcp\"]\n",
 			},
 			build: config.Build{Compose: "docker-compose.yml", Service: "web"}, port: 3000,
+		},
+		{
+			name: "devcontainer: forwarded port and databases beside the editor",
+			files: map[string]string{
+				"package.json": `{"dependencies":{"left-pad":"1"}}`,
+				".devcontainer/devcontainer.json": `{
+  // JSON with comments, as VS Code writes it
+  "dockerComposeFile": "compose.yml",
+  "service": "app",
+  "forwardPorts": ["db:5432", 4000, 5432,], /* the app first */
+  "postCreateCommand": "npm install",
+}`,
+				".devcontainer/compose.yml": "services:\n  app:\n    image: mcr.microsoft.com/devcontainers/javascript-node\n  db:\n    image: postgres:16\n  cache:\n    image: docker.io/library/redis:7-alpine\n  mail:\n    image: axllent/mailpit\n  search:\n    image: elasticsearch:8\n",
+			},
+			build: config.Build{Preset: "node"}, port: 4000, start: "",
+			services: []string{"mailpit", "postgres", "redis"},
+		},
+		{
+			name: "devcontainer: the stack's own port wins",
+			files: map[string]string{
+				"package.json":       `{"scripts":{"dev":"vite"},"devDependencies":{"vite":"7"}}`,
+				".devcontainer.json": `{"forwardPorts": [3000]}`,
+			},
+			build: config.Build{Preset: "node"}, port: 5173, start: "npm run dev",
 		},
 		{name: "nothing recognizable", files: map[string]string{"README.md": "hi"}},
 		{name: "broken package.json", files: map[string]string{"package.json": "{"}, build: config.Build{Preset: "node"}},
@@ -180,5 +206,34 @@ func TestPresetDockerfile(t *testing.T) {
 	noStart, _ := Resolve(Detect(files(map[string]string{"package.json": `{}`})), nil)
 	if _, err := Dockerfile(files(map[string]string{"package.json": `{}`}), noStart); !errors.Is(err, ErrNoStart) {
 		t.Errorf("no start command: %v", err)
+	}
+}
+
+func TestJSONC(t *testing.T) {
+	t.Parallel()
+	in := `{"a": "// not a comment", "b": "/* nor this */", "c": "quote \" and , ]", // gone
+  "d": [1, 2,], /* gone
+  too */ "e": {"f": 1,},
+}`
+	want := map[string]any{
+		"a": "// not a comment", "b": "/* nor this */", "c": `quote " and , ]`,
+		"d": []any{1.0, 2.0}, "e": map[string]any{"f": 1.0},
+	}
+	var got map[string]any
+	if err := json.Unmarshal(jsonc([]byte(in)), &got); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("jsonc = %v (%v), want %v", got, err, want)
+	}
+}
+
+func TestImageKind(t *testing.T) {
+	t.Parallel()
+	for image, want := range map[string]string{
+		"postgres": "postgres", "postgres:16": "postgres", "docker.io/library/postgres:16-alpine": "postgres",
+		"localhost:5000/redis": "redis", "axllent/mailpit@sha256:abc": "mailpit", "mysql:8.4": "mysql",
+		"elasticsearch:8": "", "oidc": "", "postgis/postgis:16": "",
+	} {
+		if got := imageKind(image); got != want {
+			t.Errorf("imageKind(%q) = %q, want %q", image, got, want)
+		}
 	}
 }

@@ -574,7 +574,7 @@
 ### `github.com/august-dev/august/runner/compose`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Parse` | `(b []byte, dir string, env map[string]string) (*File, error)` | Parse reads a compose file. dir is the file's directory in the repository (build contexts are relative to it), and env answers ${VAR} interpolation; unset variables take their default or "". | `runner/compose/compose.go:79` | boot.readCompose, detect.detector.compose |
+| `Parse` | `(b []byte, dir string, env map[string]string) (*File, error)` | Parse reads a compose file. dir is the file's directory in the repository (build contexts are relative to it), and env answers ${VAR} interpolation; unset variables take their default or "". | `runner/compose/compose.go:79` | boot.readCompose, detect.detector.compose, detect.detector.devServices |
 | `File.service` | `(name string, m map[string]any, dir string, env map[string]string) (*Service, error)` | service reads one service; nil when its profiles keep it out of a default `docker compose up`. | `runner/compose/compose.go:112` | compose.Parse |
 | `File.checkDependencies` | `() error` | checkDependencies refuses unknown services and cycles. | `runner/compose/compose.go:150` | compose.Parse |
 | `File.Order` | `() ([]string, error)` | Order returns the service names so that each comes after its dependencies, alphabetical where the order is free. | `runner/compose/compose.go:157` | boot.split, compose.File.checkDependencies |
@@ -638,19 +638,27 @@
 ### `github.com/august-dev/august/runner/detect`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `detector.set` | `(field string, value string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:56` | detect.detector.compose, detect.detector.containers, detect.detector.service, detect.detector.setup, +1 more |
+| `detector.set` | `(field string, value string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:56` | detect.detector.compose, detect.detector.containers, detect.detector.devcontainer, detect.detector.service, +2 more |
 | `detector.exists` | `(name string) bool` | _(no doc comment)_ | `runner/detect/detect.go:60` | detect.Detect, detect.detector.packageManager, detect.detector.python, detect.detector.pythonSteps |
-| `detector.read` | `(name string) []byte` | read returns a file's content, or nil if it is missing or too large. | `runner/detect/detect.go:66` | detect.detector.containers, detect.detector.golang, detect.detector.node, detect.detector.nodeServices, +3 more |
+| `detector.read` | `(name string) []byte` | read returns a file's content, or nil if it is missing or too large. | `runner/detect/detect.go:66` | detect.detector.containers, detect.detector.devServices, detect.detector.devcontainer, detect.detector.golang, +5 more |
 | `Detect` | `(fsys io/fs.FS) Result` | Detect inspects the repository in fsys. | `runner/detect/detect.go:79` | exported API / interface |
-| `detector.stack` | `(preset string, port int, start string, evidence string)` | stack records a preset with its port, start command and evidence. | `runner/detect/detect.go:97` | detect.detector.golang, detect.detector.node, detect.detector.python, detect.detector.ruby |
-| `detector.service` | `(name string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:111` | detect.detector.depServices, detect.detector.nodeServices |
-| `detector.setup` | `(cmd string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:121` | detect.detector.nodeServices, detect.detector.python, detect.detector.ruby |
-| `detector.containers` | `()` | containers prefers the repository's own Dockerfile or compose file over a preset, keeping the detected port unless the file names one. | `runner/detect/detect.go:129` | detect.Detect |
-| `detector.compose` | `(file string, b []byte)` | compose picks the service that is built from the repository and publishes a port. | `runner/detect/detect.go:155` | detect.detector.containers |
-| `exposed` | `(dockerfile []byte) int` | exposed is the first port a Dockerfile exposes. | `runner/detect/detect.go:179` | detect.detector.containers |
-| `containerPort` | `(mapping string) int` | containerPort reads the container side of a compose port mapping such as "8080:3000" or "127.0.0.1:8080:3000/tcp". | `runner/detect/detect.go:192` | detect.detector.compose |
-| `packageJSON.has` | `(dep string) bool` | _(no doc comment)_ | `runner/detect/detect.go:209` | detect.detector.node, detect.detector.nodeServices |
-| `parseJSON` | `(b []byte, v any) bool` | _(no doc comment)_ | `runner/detect/detect.go:215` | detect.detector.node, detect.detector.nodeSteps |
+| `detector.stack` | `(preset string, port int, start string, evidence string)` | stack records a preset with its port, start command and evidence. | `runner/detect/detect.go:98` | detect.detector.golang, detect.detector.node, detect.detector.python, detect.detector.ruby |
+| `detector.service` | `(name string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:112` | detect.detector.depServices, detect.detector.devServices, detect.detector.nodeServices |
+| `detector.setup` | `(cmd string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:122` | detect.detector.nodeServices, detect.detector.python, detect.detector.ruby |
+| `detector.containers` | `()` | containers prefers the repository's own Dockerfile or compose file over a preset, keeping the detected port unless the file names one. | `runner/detect/detect.go:130` | detect.Detect |
+| `detector.compose` | `(file string, b []byte)` | compose picks the service that is built from the repository and publishes a port. | `runner/detect/detect.go:156` | detect.detector.containers |
+| `exposed` | `(dockerfile []byte) int` | exposed is the first port a Dockerfile exposes. | `runner/detect/detect.go:180` | detect.detector.containers |
+| `containerPort` | `(mapping string) int` | containerPort reads the container side of a compose port mapping such as "8080:3000" or "127.0.0.1:8080:3000/tcp". | `runner/detect/detect.go:193` | detect.detector.compose |
+| `packageJSON.has` | `(dep string) bool` | _(no doc comment)_ | `runner/detect/detect.go:210` | detect.detector.node, detect.detector.nodeServices |
+| `parseJSON` | `(b []byte, v any) bool` | _(no doc comment)_ | `runner/detect/detect.go:216` | detect.detector.devcontainer, detect.detector.node, detect.detector.nodeSteps |
+| `detector.devcontainer` | `()` | devcontainer fills in what the repository's own files left unknown. | `runner/detect/devcontainer.go:32` | detect.Detect |
+| `detector.devServices` | `(file string, self string)` | devServices adds the preset services that the dev container's compose file runs beside the editing container (self). | `runner/detect/devcontainer.go:57` | detect.detector.devcontainer |
+| `imageKind` | `(image string) string` | imageKind is the preset service an image runs, or "": "postgres:16" and "docker.io/library/postgres" are postgres, "axllent/mailpit" is mailpit. | `runner/detect/devcontainer.go:75` | detect.detector.devServices |
+| `firstPort` | `(ports []any) int` | firstPort is the first numeric forwarded port. | `runner/detect/devcontainer.go:88` | detect.detector.devcontainer |
+| `composeFiles` | `(raw encoding/json.RawMessage) []string` | composeFiles reads dockerComposeFile: one path or a list. | `runner/detect/devcontainer.go:98` | detect.detector.devcontainer |
+| `jsonc` | `(b []byte) []byte` | jsonc turns JSON with comments and trailing commas (devcontainer.json's dialect) into JSON. | `runner/detect/devcontainer.go:110` | detect.detector.devcontainer |
+| `stringEnd` | `(b []byte, start int) int` | stringEnd is the index just past the JSON string starting at b[start]. | `runner/detect/devcontainer.go:140` | detect.jsonc |
+| `trimComma` | `(out []byte) []byte` | trimComma drops a trailing comma (and the space after it) before a closing bracket. | `runner/detect/devcontainer.go:154` | detect.jsonc |
 | `Dockerfile` | `(fsys io/fs.FS, c github.com/august-dev/august/runner/config.Config) (string, error)` | Dockerfile writes the Dockerfile that builds a preset app, so presets build in the sandbox exactly like repositories with their own Dockerfile: the repository copied in, dependencies installed, the app built, and c.App.Start as the command. | `runner/detect/dockerfile.go:30` | build.Prepare |
 | `detector.nodeSteps` | `() (string, []string)` | nodeSteps installs with the lockfile's package manager and runs the build script; bun needs its own image. | `runner/detect/dockerfile.go:65` | detect.Dockerfile |
 | `detector.pythonSteps` | `() []string` | _(no doc comment)_ | `runner/detect/dockerfile.go:91` | detect.Dockerfile |

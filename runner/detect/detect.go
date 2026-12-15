@@ -90,6 +90,7 @@ func Detect(fsys fs.FS) Result {
 		d.golang()
 	}
 	d.containers()
+	d.devcontainer()
 	return d.r
 }
 

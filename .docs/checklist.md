@@ -55,7 +55,7 @@
 - [x] 3.5 Third-party stubs: Mailpit, mock OAuth IdP, Stripe test mode, egress allowlist
 - [x] 3.6 Runner protocol: per-run tokens (scoped to one run, TTL), config / events / artifacts (+ complete) / results endpoints, `Idempotency-Key`
 - [x] 3.7 JSON Schema for `august.yml` generated from `runner/config`, published for editor validation
-- [ ] 3.8 Read `devcontainer.json` in detection (image or Dockerfile, `forwardPorts`, `postCreateCommand` as setup). Low priority: it describes an editing environment, not how to start the app.
+- [x] 3.8 Read `devcontainer.json` in detection: `forwardPorts` and the databases in its compose file fill gaps. Its image, Dockerfile and `postCreateCommand` are deliberately not used (an editing environment, not how to start the app; see sandbox.md)
 
 ## Phase 4: AI test agent
 - [ ] 4.1 LLM gateway (provider-agnostic, Claude default), token budgets, cost logging
