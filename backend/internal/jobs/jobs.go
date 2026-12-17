@@ -81,6 +81,23 @@ type ReportRun struct {
 // Kind names the job.
 func (ReportRun) Kind() string { return "github.report" }
 
+// TriageRun triages a run's findings and concludes it (checklist 4.8).
+// orchestrator.Transition enqueues it whenever a run enters triaging.
+type TriageRun struct {
+	OrgID uuid.UUID `json:"org_id"`
+	RunID uuid.UUID `json:"run_id"`
+}
+
+// Kind names the job.
+func (TriageRun) Kind() string { return "run.triage" }
+
+// InsertOpts makes the job unique per run and bounds retries. Only
+// database errors fail it: model calls that fail just leave a finding
+// without a suggested fix.
+func (TriageRun) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 10, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
 // SendMagicLink creates a sign-in token for Email and emails the link. The
 // worker creates the token, so the raw token never sits in the job table.
 type SendMagicLink struct {

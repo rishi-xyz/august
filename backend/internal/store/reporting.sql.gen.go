@@ -13,7 +13,7 @@ import (
 )
 
 const getRunReport = `-- name: GetRunReport :one
-SELECT runs.id, runs.org_id, runs.repo_id, runs.trigger, runs.pr_number, runs.head_sha, runs.base_sha, runs.branch, runs.mode, runs.status, runs.check_run_id, runs.comment_id, runs.cost_usd, runs.created_at, runs.started_at, runs.finished_at, runs.from_fork, repos.full_name AS repo_full_name, orgs.slug AS org_slug,
+SELECT runs.id, runs.org_id, runs.repo_id, runs.trigger, runs.pr_number, runs.head_sha, runs.base_sha, runs.branch, runs.mode, runs.status, runs.check_run_id, runs.comment_id, runs.cost_usd, runs.created_at, runs.started_at, runs.finished_at, runs.from_fork, runs.fail_on, repos.full_name AS repo_full_name, orgs.slug AS org_slug,
        gi.github_installation_id, gi.suspended_at AS installation_suspended_at,
        gi.deleted_at AS installation_deleted_at
 FROM runs
@@ -59,6 +59,7 @@ func (q *Queries) GetRunReport(ctx context.Context, arg GetRunReportParams) (Get
 		&i.Run.StartedAt,
 		&i.Run.FinishedAt,
 		&i.Run.FromFork,
+		&i.Run.FailOn,
 		&i.RepoFullName,
 		&i.OrgSlug,
 		&i.GithubInstallationID,
@@ -89,7 +90,7 @@ func (q *Queries) LatestPRRunID(ctx context.Context, arg LatestPRRunIDParams) (u
 }
 
 const latestRunForSHA = `-- name: LatestRunForSHA :one
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on FROM runs
 WHERE org_id = $1 AND repo_id = $2 AND head_sha = $3
 ORDER BY id DESC
 LIMIT 1
@@ -123,6 +124,7 @@ func (q *Queries) LatestRunForSHA(ctx context.Context, arg LatestRunForSHAParams
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.FromFork,
+		&i.FailOn,
 	)
 	return i, err
 }

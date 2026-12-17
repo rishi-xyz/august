@@ -54,7 +54,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET /v1/runner/runs/{run}/config` | The run, its clone URL with a **clone token** (GitHub installation token narrowed to this one repository, `contents: read`), and secrets (`Cache-Control: no-store`; never logged). A run from a fork gets no secrets. Built in 3.6; secrets are empty until the secrets store (5.7) |
 | `POST /v1/runner/runs/{run}/events` | Phase updates, ≤ 100 per batch. The boot phase passing moves the run booting → testing. Built in 3.6 |
 | `POST /v1/runner/runs/{run}/artifacts` · `POST …/artifacts/{id}/complete` | Request presigned PUT URLs for a batch of artifacts (≤ 100), then confirm each upload (`internal/artifact`, 2.7). A runner completes only its own run's artifacts. Built in 3.6 |
-| `POST /v1/runner/runs/{run}/results` | Final normalized results ([test-phases](test-phases.md#normalized-result-shared-schema-in-apiopenapiyaml)), sent once; evidence must be the run's own artifacts. A blocker ends a booting run as **blocked**. Otherwise the run goes testing → triaging → reporting → **failed** if a new finding is at least `fail_on` (default `high`), else **passed**: a stand-in until AI triage (phase 5). Built in 3.6 (`internal/results`) |
+| `POST /v1/runner/runs/{run}/results` | Final normalized results ([test-phases](test-phases.md#normalized-result-shared-schema-in-apiopenapiyaml)), sent once; evidence must be the run's own artifacts. A blocker ends a booting run as **blocked**. Otherwise the run moves to **triaging** (the response's status), keeping `fail_on` (default `high`); the `run.triage` job concludes it ([triage rules](test-phases.md#triage-rules)). Findings are kept one per fingerprint; a finding may carry `reproduction` (the runner's replays). Built in 3.6 (`internal/results`); triage in 4.8 |
 | `POST /v1/runner/runs/{run}/llm/v1/messages` | The LLM gateway: Anthropic's Messages API, budget-checked and cost-logged, with `X-August-Purpose`. Built in 4.1; see below |
 
 ### Run tokens and retries (built in 3.6)
@@ -75,6 +75,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Budget:** a run may spend `AUGUST_LLM_RUN_BUDGET_USD` (default 5). The gateway checks `runs.cost_usd` before forwarding and answers 403 once it is spent. Calls in flight together can each overshoot by their own cost.
 - **Accounting:** each call adds a row to `llm_calls` (tokens by kind, cost, latency) and its cost to `runs.cost_usd`, in one statement. Cost uses the price table in `runner/llm/prices.go`, checked against Anthropic's pricing page; Haiku 5.5 prompts over 100,000 tokens use its higher prices.
 - **Errors:** the provider's own errors pass through with their status, except a refused key (401/403), which becomes 502: the gateway's key is wrong, not the run's token. No key configured: 503.
+- **In-process (built in 4.8):** the triage job calls `gateway.Service.Call` directly with purpose `triage`, under the same policy, budget and accounting as the route.
 - **Self-hosted (phase 6):** the runner will serve the same route from `runner/llm` with the customer's key and an in-memory budget, so the agent has one code path.
 
 ### Artifact storage (built in 2.7)

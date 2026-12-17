@@ -52,3 +52,7 @@ UPDATE runs SET
                      THEN now() ELSE finished_at END
 WHERE org_id = @org_id AND id = @id AND status = @from_status::run_status
 RETURNING *;
+
+-- name: SetRunFailOn :exec
+-- Keeps the least severe new finding that fails the run, for triage.
+UPDATE runs SET fail_on = @fail_on::severity WHERE org_id = @org_id AND id = @id;

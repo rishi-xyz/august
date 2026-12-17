@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -90,6 +91,18 @@ func (s *Store) WithTx(ctx context.Context, fn func(tx *Tx) error) error {
 		return fmt.Errorf("transaction: %w", err)
 	}
 	return nil
+}
+
+// WithLockedRun runs fn in a transaction holding the run's row lock, with
+// the run as it is now. A missing run is ErrNotFound.
+func (s *Store) WithLockedRun(ctx context.Context, orgID, id uuid.UUID, fn func(*Tx, Run) error) error {
+	return s.WithTx(ctx, func(tx *Tx) error {
+		r, err := tx.LockRun(ctx, LockRunParams{OrgID: orgID, ID: id})
+		if err != nil {
+			return fmt.Errorf("lock run: %w", err)
+		}
+		return fn(tx, r)
+	})
 }
 
 // RiverDriver returns the River driver over the store's pool, for the job

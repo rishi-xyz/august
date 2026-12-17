@@ -31,29 +31,32 @@ func (q *Queries) AddFindingEvidence(ctx context.Context, arg AddFindingEvidence
 const createFinding = `-- name: CreateFinding :one
 INSERT INTO findings (
   org_id, repo_id, run_id, phase, kind, severity, title, detail, fingerprint,
-  location, repro_steps, suggested_fix, confidence, is_new
+  location, repro_steps, suggested_fix, confidence, is_new, repro_attempts, repro_failures
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9,
-  $10, $11, $12, $13, $14
+  $10, $11, $12, $13, $14,
+  $15, $16
 )
-RETURNING id, org_id, repo_id, run_id, phase, kind, severity, title, detail, fingerprint, location, repro_steps, suggested_fix, confidence, status, is_new, created_at
+RETURNING id, org_id, repo_id, run_id, phase, kind, severity, title, detail, fingerprint, location, repro_steps, suggested_fix, confidence, status, is_new, created_at, repro_attempts, repro_failures, fix_confidence, suppression_id
 `
 
 type CreateFindingParams struct {
-	OrgID        uuid.UUID
-	RepoID       uuid.UUID
-	RunID        uuid.UUID
-	Phase        Phase
-	Kind         FindingKind
-	Severity     Severity
-	Title        string
-	Detail       string
-	Fingerprint  string
-	Location     []byte
-	ReproSteps   []string
-	SuggestedFix *string
-	Confidence   float32
-	IsNew        bool
+	OrgID         uuid.UUID
+	RepoID        uuid.UUID
+	RunID         uuid.UUID
+	Phase         Phase
+	Kind          FindingKind
+	Severity      Severity
+	Title         string
+	Detail        string
+	Fingerprint   string
+	Location      []byte
+	ReproSteps    []string
+	SuggestedFix  *string
+	Confidence    float32
+	IsNew         bool
+	ReproAttempts *int32
+	ReproFailures *int32
 }
 
 func (q *Queries) CreateFinding(ctx context.Context, arg CreateFindingParams) (Finding, error) {
@@ -72,6 +75,8 @@ func (q *Queries) CreateFinding(ctx context.Context, arg CreateFindingParams) (F
 		arg.SuggestedFix,
 		arg.Confidence,
 		arg.IsNew,
+		arg.ReproAttempts,
+		arg.ReproFailures,
 	)
 	var i Finding
 	err := row.Scan(
@@ -92,30 +97,89 @@ func (q *Queries) CreateFinding(ctx context.Context, arg CreateFindingParams) (F
 		&i.Status,
 		&i.IsNew,
 		&i.CreatedAt,
+		&i.ReproAttempts,
+		&i.ReproFailures,
+		&i.FixConfidence,
+		&i.SuppressionID,
 	)
 	return i, err
 }
 
-const fingerprintSeenBefore = `-- name: FingerprintSeenBefore :one
+const createSuppression = `-- name: CreateSuppression :one
+INSERT INTO suppressions (org_id, repo_id, scope, fingerprint, flow_id, path_glob, reason, created_by)
+VALUES (
+  $1, $2, $3, $4, $5,
+  $6, $7, $8
+)
+RETURNING id, org_id, repo_id, scope, fingerprint, flow_id, path_glob, reason, created_by, created_at
+`
+
+type CreateSuppressionParams struct {
+	OrgID       uuid.UUID
+	RepoID      *uuid.UUID
+	Scope       SuppressionScope
+	Fingerprint *string
+	FlowID      *uuid.UUID
+	PathGlob    *string
+	Reason      string
+	CreatedBy   *uuid.UUID
+}
+
+func (q *Queries) CreateSuppression(ctx context.Context, arg CreateSuppressionParams) (Suppression, error) {
+	row := q.db.QueryRow(ctx, createSuppression,
+		arg.OrgID,
+		arg.RepoID,
+		arg.Scope,
+		arg.Fingerprint,
+		arg.FlowID,
+		arg.PathGlob,
+		arg.Reason,
+		arg.CreatedBy,
+	)
+	var i Suppression
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.Scope,
+		&i.Fingerprint,
+		&i.FlowID,
+		&i.PathGlob,
+		&i.Reason,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const fingerprintInBaseline = `-- name: FingerprintInBaseline :one
 SELECT EXISTS (
-  SELECT 1 FROM findings
-  WHERE org_id = $1 AND repo_id = $2 AND fingerprint = $3 AND run_id <> $4
+  SELECT 1 FROM findings f
+  WHERE f.org_id = $1 AND f.fingerprint = $2 AND f.run_id = (
+    SELECT b.id FROM runs b
+    WHERE b.org_id = $1 AND b.repo_id = $3 AND b.trigger = 'push'
+      AND b.status IN ('passed', 'failed') AND b.id <> $4
+    ORDER BY b.id DESC
+    LIMIT 1
+  )
 )
 `
 
-type FingerprintSeenBeforeParams struct {
+type FingerprintInBaselineParams struct {
 	OrgID       uuid.UUID
-	RepoID      uuid.UUID
 	Fingerprint string
+	RepoID      uuid.UUID
 	RunID       uuid.UUID
 }
 
-// Whether the repo has this finding from an earlier run (dedupe: new vs pre-existing).
-func (q *Queries) FingerprintSeenBefore(ctx context.Context, arg FingerprintSeenBeforeParams) (bool, error) {
-	row := q.db.QueryRow(ctx, fingerprintSeenBefore,
+// Whether the repo's newest baseline (a push to the default branch whose run
+// passed or failed), other than run_id, has this finding: then the finding
+// is pre-existing, not new. Retention always keeps that baseline.
+func (q *Queries) FingerprintInBaseline(ctx context.Context, arg FingerprintInBaselineParams) (bool, error) {
+	row := q.db.QueryRow(ctx, fingerprintInBaseline,
 		arg.OrgID,
-		arg.RepoID,
 		arg.Fingerprint,
+		arg.RepoID,
 		arg.RunID,
 	)
 	var exists bool
@@ -124,7 +188,7 @@ func (q *Queries) FingerprintSeenBefore(ctx context.Context, arg FingerprintSeen
 }
 
 const listFindingsByRun = `-- name: ListFindingsByRun :many
-SELECT id, org_id, repo_id, run_id, phase, kind, severity, title, detail, fingerprint, location, repro_steps, suggested_fix, confidence, status, is_new, created_at FROM findings
+SELECT id, org_id, repo_id, run_id, phase, kind, severity, title, detail, fingerprint, location, repro_steps, suggested_fix, confidence, status, is_new, created_at, repro_attempts, repro_failures, fix_confidence, suppression_id FROM findings
 WHERE org_id = $1 AND run_id = $2
 ORDER BY severity, id
 `
@@ -162,6 +226,10 @@ func (q *Queries) ListFindingsByRun(ctx context.Context, arg ListFindingsByRunPa
 			&i.Status,
 			&i.IsNew,
 			&i.CreatedAt,
+			&i.ReproAttempts,
+			&i.ReproFailures,
+			&i.FixConfidence,
+			&i.SuppressionID,
 		); err != nil {
 			return nil, err
 		}
@@ -171,4 +239,102 @@ func (q *Queries) ListFindingsByRun(ctx context.Context, arg ListFindingsByRunPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const listSuppressions = `-- name: ListSuppressions :many
+SELECT id, org_id, repo_id, scope, fingerprint, flow_id, path_glob, reason, created_by, created_at FROM suppressions
+WHERE org_id = $1 AND (repo_id IS NULL OR repo_id = $2::uuid)
+ORDER BY id
+`
+
+type ListSuppressionsParams struct {
+	OrgID  uuid.UUID
+	RepoID uuid.UUID
+}
+
+// The suppressions that apply to a repository: its own and the org's.
+func (q *Queries) ListSuppressions(ctx context.Context, arg ListSuppressionsParams) ([]Suppression, error) {
+	rows, err := q.db.Query(ctx, listSuppressions, arg.OrgID, arg.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Suppression{}
+	for rows.Next() {
+		var i Suppression
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.RepoID,
+			&i.Scope,
+			&i.Fingerprint,
+			&i.FlowID,
+			&i.PathGlob,
+			&i.Reason,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const suggestFix = `-- name: SuggestFix :exec
+UPDATE findings SET suggested_fix = $1, fix_confidence = $2
+WHERE org_id = $3 AND id = $4 AND suggested_fix IS NULL
+`
+
+type SuggestFixParams struct {
+	SuggestedFix  *string
+	FixConfidence *float32
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+}
+
+// Stores a suggested fix (text only, never applied) unless the finding
+// already has one, so a retried triage never overwrites it.
+func (q *Queries) SuggestFix(ctx context.Context, arg SuggestFixParams) error {
+	_, err := q.db.Exec(ctx, suggestFix,
+		arg.SuggestedFix,
+		arg.FixConfidence,
+		arg.OrgID,
+		arg.ID,
+	)
+	return err
+}
+
+const triageFinding = `-- name: TriageFinding :exec
+UPDATE findings SET
+  kind = $1, severity = $2, is_new = $3, status = $4,
+  suppression_id = $5
+WHERE org_id = $6 AND id = $7
+`
+
+type TriageFindingParams struct {
+	Kind          FindingKind
+	Severity      Severity
+	IsNew         bool
+	Status        FindingStatus
+	SuppressionID *uuid.UUID
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+}
+
+// Stores triage's verdict on a finding of a run being triaged.
+func (q *Queries) TriageFinding(ctx context.Context, arg TriageFindingParams) error {
+	_, err := q.db.Exec(ctx, triageFinding,
+		arg.Kind,
+		arg.Severity,
+		arg.IsNew,
+		arg.Status,
+		arg.SuppressionID,
+		arg.OrgID,
+		arg.ID,
+	)
+	return err
 }

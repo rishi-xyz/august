@@ -1125,6 +1125,67 @@ func AllStepStatusValues() []StepStatus {
 	}
 }
 
+type SuppressionScope string
+
+const (
+	SuppressionScopeFingerprint SuppressionScope = "fingerprint"
+	SuppressionScopeFlow        SuppressionScope = "flow"
+	SuppressionScopePath        SuppressionScope = "path"
+)
+
+func (e *SuppressionScope) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SuppressionScope(s)
+	case string:
+		*e = SuppressionScope(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SuppressionScope: %T", src)
+	}
+	return nil
+}
+
+type NullSuppressionScope struct {
+	SuppressionScope SuppressionScope
+	Valid            bool // Valid is true if SuppressionScope is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSuppressionScope) Scan(value interface{}) error {
+	if value == nil {
+		ns.SuppressionScope, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SuppressionScope.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSuppressionScope) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SuppressionScope), nil
+}
+
+func (e SuppressionScope) Valid() bool {
+	switch e {
+	case SuppressionScopeFingerprint,
+		SuppressionScopeFlow,
+		SuppressionScopePath:
+		return true
+	}
+	return false
+}
+
+func AllSuppressionScopeValues() []SuppressionScope {
+	return []SuppressionScope{
+		SuppressionScopeFingerprint,
+		SuppressionScopeFlow,
+		SuppressionScopePath,
+	}
+}
+
 type Artifact struct {
 	ID          uuid.UUID
 	OrgID       uuid.UUID
@@ -1140,23 +1201,27 @@ type Artifact struct {
 }
 
 type Finding struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	RepoID       uuid.UUID
-	RunID        uuid.UUID
-	Phase        Phase
-	Kind         FindingKind
-	Severity     Severity
-	Title        string
-	Detail       string
-	Fingerprint  string
-	Location     []byte
-	ReproSteps   []string
-	SuggestedFix *string
-	Confidence   float32
-	Status       FindingStatus
-	IsNew        bool
-	CreatedAt    time.Time
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	RepoID        uuid.UUID
+	RunID         uuid.UUID
+	Phase         Phase
+	Kind          FindingKind
+	Severity      Severity
+	Title         string
+	Detail        string
+	Fingerprint   string
+	Location      []byte
+	ReproSteps    []string
+	SuggestedFix  *string
+	Confidence    float32
+	Status        FindingStatus
+	IsNew         bool
+	CreatedAt     time.Time
+	ReproAttempts *int32
+	ReproFailures *int32
+	FixConfidence *float32
+	SuppressionID *uuid.UUID
 }
 
 type FindingEvidence struct {
@@ -1296,6 +1361,7 @@ type Run struct {
 	StartedAt  *time.Time
 	FinishedAt *time.Time
 	FromFork   bool
+	FailOn     *Severity
 }
 
 type RunPhase struct {
@@ -1348,6 +1414,19 @@ type Step struct {
 	ScreenshotArtifactID *uuid.UUID
 	DurationMs           *int32
 	Error                *string
+}
+
+type Suppression struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	RepoID      *uuid.UUID
+	Scope       SuppressionScope
+	Fingerprint *string
+	FlowID      *uuid.UUID
+	PathGlob    *string
+	Reason      string
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
 }
 
 type User struct {

@@ -42,6 +42,7 @@ func Finished(s store.RunStatus) bool { return len(moves[s]) == 0 }
 
 // Transition moves run to status to, if the move is legal and the run is
 // still in the status it was read with, and enqueues a report of the change.
+// A run entering triaging also gets its triage job.
 func Transition(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Run, to store.RunStatus) (store.Run, error) {
 	if !Legal(run.Status, to) {
 		return run, fmt.Errorf("%w: %s → %s", ErrIllegal, run.Status, to)
@@ -54,6 +55,11 @@ func Transition(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Ru
 	}
 	if err != nil {
 		return run, fmt.Errorf("transition run: %w", err)
+	}
+	if to == store.RunStatusTriaging {
+		if err := q.Enqueue(ctx, tx, jobs.TriageRun{OrgID: moved.OrgID, RunID: moved.ID}); err != nil {
+			return run, err
+		}
 	}
 	return moved, report(ctx, tx, q, moved)
 }

@@ -65,7 +65,7 @@
 - [ ] 4.5 Impact mode: diff → affected flows
 - [ ] 4.6 Existing test runner (JUnit/TAP parsing)
 - [ ] 4.7 Baseline security: Semgrep, osv-scanner, gitleaks, ZAP baseline against the sandbox only
-- [ ] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
+- [x] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
 
 ## Phase 5: Dashboard and landing page
 - [x] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)

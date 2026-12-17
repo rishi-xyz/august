@@ -492,17 +492,20 @@ type MemberRole string
 
 // NewFinding A finding as the runner reports it; the API assigns id, status and is_new.
 type NewFinding struct {
-	Confidence   float32               `json:"confidence"`
-	Detail       *string               `json:"detail,omitempty"`
-	Evidence     *[]openapi_types.UUID `json:"evidence,omitempty"`
-	Fingerprint  string                `json:"fingerprint"`
-	Kind         FindingKind           `json:"kind"`
-	Location     *FindingLocation      `json:"location,omitempty"`
-	Phase        Phase                 `json:"phase"`
-	ReproSteps   *[]string             `json:"repro_steps,omitempty"`
-	Severity     Severity              `json:"severity"`
-	SuggestedFix *string               `json:"suggested_fix,omitempty"`
-	Title        string                `json:"title"`
+	Confidence  float32               `json:"confidence"`
+	Detail      *string               `json:"detail,omitempty"`
+	Evidence    *[]openapi_types.UUID `json:"evidence,omitempty"`
+	Fingerprint string                `json:"fingerprint"`
+	Kind        FindingKind           `json:"kind"`
+	Location    *FindingLocation      `json:"location,omitempty"`
+	Phase       Phase                 `json:"phase"`
+	ReproSteps  *[]string             `json:"repro_steps,omitempty"`
+
+	// Reproduction How often the runner replayed a failure after it first failed, and how many of those replays failed the same way (reproduce before report). A bug that failed on none of its replays is triaged as flaky. Absent when the runner did not replay it.
+	Reproduction *Reproduction `json:"reproduction,omitempty"`
+	Severity     Severity      `json:"severity"`
+	SuggestedFix *string       `json:"suggested_fix,omitempty"`
+	Title        string        `json:"title"`
 }
 
 // Org defines model for Org.
@@ -564,6 +567,14 @@ type Repo struct {
 	// FullName owner/name
 	FullName string             `json:"full_name"`
 	Id       openapi_types.UUID `json:"id"`
+}
+
+// Reproduction How often the runner replayed a failure after it first failed, and how many of those replays failed the same way (reproduce before report). A bug that failed on none of its replays is triaged as flaky. Absent when the runner did not replay it.
+type Reproduction struct {
+	Attempts int `json:"attempts"`
+
+	// Failures At most attempts.
+	Failures int `json:"failures"`
 }
 
 // Run defines model for Run.
@@ -644,7 +655,10 @@ type RunnerEvents struct {
 
 // RunnerOutcome defines model for RunnerOutcome.
 type RunnerOutcome struct {
-	Findings    int `json:"findings"`
+	// Findings Findings stored
+	Findings int `json:"findings"`
+
+	// NewFindings Findings the repository's baseline does not have; triage counts again.
 	NewFindings int `json:"new_findings"`
 
 	// Status Run lifecycle state (.docs/03-architecture/control-plane.md).
@@ -1283,7 +1297,7 @@ type ClientInterface interface {
 
 	// PostRunnerResultsWithBody Report the run's findings and finish it
 	//
-	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1292,7 +1306,7 @@ type ClientInterface interface {
 
 	// PostRunnerResults Report the run's findings and finish it
 	//
-	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2152,7 +2166,7 @@ func (c *Client) LlmMessages(ctx context.Context, runId RunnerRunID, params *Llm
 
 // PostRunnerResultsWithBody Report the run's findings and finish it
 //
-// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 //
 // Takes any type of body and a specified content type.
 //
@@ -2171,7 +2185,7 @@ func (c *Client) PostRunnerResultsWithBody(ctx context.Context, runId RunnerRunI
 
 // PostRunnerResults Report the run's findings and finish it
 //
-// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -4471,7 +4485,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunnerResultsWithBodyWithResponse Report the run's findings and finish it
 	//
-	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -4480,7 +4494,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunnerResultsWithResponse Report the run's findings and finish it
 	//
-	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+	// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7257,7 +7271,7 @@ func (c *ClientWithResponses) LlmMessagesWithResponse(ctx context.Context, runId
 
 // PostRunnerResultsWithBodyWithResponse Report the run's findings and finish it
 //
-// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -7272,7 +7286,7 @@ func (c *ClientWithResponses) PostRunnerResultsWithBodyWithResponse(ctx context.
 
 // PostRunnerResultsWithResponse Report the run's findings and finish it
 //
-// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+// Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

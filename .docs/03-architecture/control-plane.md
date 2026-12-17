@@ -24,14 +24,18 @@ Built in 2.9:
 - **`maintenance.cleanup`** (hourly, and on start): deletes expired sessions and sign-in tokens, webhook delivery IDs older than 7 days, and rate-limit windows older than a day.
 - **`maintenance.retention`** (daily): prunes runs by plan and abandoned uploads, deleting their S3 objects ([retention](data-model.md)).
 
-The other jobs arrive with their phases: `run.phase_event` (3.x), `run.triage` (4.8). The sandbox-destroying half of `run.reap` arrives in 3.2.
+Built in 4.8:
+- **`run.triage`:** unique per run, 10 attempts, 30-minute timeout. `orchestrator.Transition` enqueues it in the same transaction that moves a run to triaging, which the runner's results do. In one transaction it stores each finding's verdict: new vs baseline, reproduce-before-report, suppressions and severity. Outside any transaction it asks the gateway for text-only fixes. In a last transaction it concludes the run by its `fail_on` (`runs.fail_on`, kept with the results), triaging → reporting → passed / failed. Only database errors fail the job; a model call that fails or is over budget just leaves no suggestion. Rules: [test-phases](test-phases.md#triage-rules).
+  - A run whose triage job is discarded after its attempts stays triaging. The reaper does not time triaging runs out yet; see the open question in the 4.8 session note.
+
+The other jobs arrive with their phases: `run.phase_event` (3.x). The sandbox-destroying half of `run.reap` arrives in 3.2.
 
 | Job | Does | Next |
 |---|---|---|
 | `run.orchestrate` | Mint run token, create sandbox (cloud mode), start the runner | waits for runner events |
 | `github.report` | Sync the Check Run and, once a PR run finishes, the PR comment | — (reports every state) |
 | `run.phase_event` | Record phase start/finish, artifacts, partial results | advances state |
-| `run.triage` | Dedupe vs history, reproduce check, severity, LLM summary and fix suggestions | moves the run to reporting, then passed / failed |
+| `run.triage` | Dedupe vs the baseline, reproduce check, suppressions, severity, text-only fix suggestions | moves the run to reporting, then passed / failed |
 | `run.reap` (periodic) | Destroy sandboxes past TTL; time out stuck runs | — |
 | `github.sync` (+ periodic `github.sync_all`) | Reconcile installations and repos | — |
 

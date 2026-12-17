@@ -1,74 +1,22 @@
 package api
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/shopspring/decimal"
 
-	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/store"
+	"github.com/august-dev/august/backend/internal/testutil"
 
 	"github.com/august-dev/august/runner/apitest"
 )
 
-// fakeAnthropic is the Messages API: it checks the gateway's key (the Go
-// SDK sends API keys as a bearer token), keeps the
-// bodies it gets, and answers with status and reply.
-type fakeAnthropic struct {
-	URL    *url.URL
-	mu     sync.Mutex
-	bodies []string
-	status int
-	reply  string
-}
-
-const fakeKey = "sk-ant-test"
-
-// fakeReply is a message whose usage costs 0.0072 USD on claude-sonnet-5-5.
-const fakeReply = `{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-5",` +
-	`"content":[{"type":"text","text":"click #checkout"}],"stop_reason":"end_turn",` +
-	`"usage":{"input_tokens":1000,"output_tokens":500,"cache_creation_input_tokens":0,"cache_read_input_tokens":2000}}`
-
-func newFakeAnthropic(t *testing.T) *fakeAnthropic {
-	t.Helper()
-	f := &fakeAnthropic{status: http.StatusOK, reply: fakeReply}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" || r.Header.Get("Authorization") != "Bearer "+fakeKey {
-			http.Error(w, `{"type":"error","error":{"type":"authentication_error","message":"bad key"}}`, http.StatusUnauthorized)
-			return
-		}
-		b, _ := io.ReadAll(r.Body)
-		f.mu.Lock()
-		f.bodies = append(f.bodies, string(b))
-		status, reply := f.status, f.reply
-		f.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		_, _ = io.WriteString(w, reply)
-	}))
-	t.Cleanup(srv.Close)
-	f.URL, _ = url.Parse(srv.URL)
-	return f
-}
-
-func (f *fakeAnthropic) set(status int, reply string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.status, f.reply = status, reply
-}
-
-func (f *fakeAnthropic) calls() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.bodies...)
-}
+// fakeReply is the fake provider's default answer.
+var fakeReply = testutil.AnthropicReply("click #checkout")
 
 // message is a Messages request; extra is spliced in before the messages.
 func message(model, extra string) string {
@@ -77,12 +25,11 @@ func message(model, extra string) string {
 
 // newLLMEnv is a runner env whose gateway calls a fake Anthropic and lets a
 // run spend budget USD; ask sends a Messages request as run a's agent.
-func newLLMEnv(t *testing.T, budget string) (*fakeAnthropic, runnerEnv, func(body, purpose string) *httptest.ResponseRecorder) {
+func newLLMEnv(t *testing.T, budget string) (*testutil.FakeAnthropic, runnerEnv, func(body, purpose string) *httptest.ResponseRecorder) {
 	t.Helper()
-	f := newFakeAnthropic(t)
-	e := newRunnerEnv(t, func(o *Options) {
-		o.LLM = config.LLM{AnthropicAPIKey: fakeKey, AnthropicBaseURL: f.URL, RunBudgetUSD: decimal.RequireFromString(budget)}
-	})
+	f := testutil.NewFakeAnthropic(t)
+	f.Set(http.StatusOK, fakeReply)
+	e := newRunnerEnv(t, func(o *Options) { o.LLM = f.LLM(budget) })
 	return f, e, func(body, purpose string) *httptest.ResponseRecorder {
 		return e.callWith(t, e.tokA, e.a, "POST", "/llm/v1/messages", body, map[string]string{PurposeHeader: purpose})
 	}
@@ -97,7 +44,7 @@ func TestLLMGateway(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != fakeReply {
 		t.Fatalf("call: %d %s", rec.Code, rec.Body)
 	}
-	if got := f.calls(); len(got) != 1 || got[0] != body {
+	if got := f.Calls(); len(got) != 1 || got[0] != body {
 		t.Fatalf("the provider must get the request byte for byte: %q", got)
 	}
 	calls, err := e.db.ListLLMCalls(t.Context(), store.ListLLMCallsParams{OrgID: e.a.OrgID, RunID: e.a.ID})
@@ -110,7 +57,7 @@ func TestLLMGateway(t *testing.T) {
 		t.Errorf("the agent's own tool: %d %s", rec.Code, rec.Body)
 	}
 	// Spent 0.0144 of 0.01: the next call is refused before the provider.
-	if rec := ask(body, "explore"); rec.Code != http.StatusForbidden || len(f.calls()) != 2 {
+	if rec := ask(body, "explore"); rec.Code != http.StatusForbidden || len(f.Calls()) != 2 {
 		t.Errorf("over budget: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -132,7 +79,7 @@ func TestLLMGatewayRefuses(t *testing.T) {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
 		}
 	}
-	if n := len(f.calls()); n != 0 {
+	if n := len(f.Calls()); n != 0 {
 		t.Errorf("refused requests reached the provider: %d calls", n)
 	}
 }
@@ -142,11 +89,11 @@ func TestLLMGatewayUpstream(t *testing.T) {
 	f, e, send := newLLMEnv(t, "5")
 	ask := func() *httptest.ResponseRecorder { return send(message("claude-opus-5-5", ""), "triage") }
 	bad := `{"type":"error","error":{"type":"invalid_request_error","message":"messages: empty"}}`
-	f.set(http.StatusBadRequest, bad)
+	f.Set(http.StatusBadRequest, bad)
 	if rec := ask(); rec.Code != http.StatusBadRequest || rec.Body.String() != bad {
 		t.Errorf("a provider 400 passes through: %d %s", rec.Code, rec.Body)
 	}
-	f.set(http.StatusUnauthorized, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
+	f.Set(http.StatusUnauthorized, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
 	if rec := ask(); rec.Code != http.StatusBadGateway {
 		t.Errorf("the gateway's bad key is not the agent's 401: %d", rec.Code)
 	}

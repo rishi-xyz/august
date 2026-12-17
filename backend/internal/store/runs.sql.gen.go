@@ -15,7 +15,7 @@ import (
 const createRun = `-- name: CreateRun :one
 INSERT INTO runs (org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, from_fork)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork
+RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on
 `
 
 type CreateRunParams struct {
@@ -61,12 +61,13 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, erro
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.FromFork,
+		&i.FailOn,
 	)
 	return i, err
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs WHERE org_id = $1 AND id = $2
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on FROM runs WHERE org_id = $1 AND id = $2
 `
 
 type GetRunParams struct {
@@ -95,12 +96,13 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (Run, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.FromFork,
+		&i.FailOn,
 	)
 	return i, err
 }
 
 const getRunView = `-- name: GetRunView :one
-SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, p.full_name AS repo_full_name FROM runs r
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = $1 AND r.id = $2
 `
@@ -137,13 +139,14 @@ func (q *Queries) GetRunView(ctx context.Context, arg GetRunViewParams) (GetRunV
 		&i.Run.StartedAt,
 		&i.Run.FinishedAt,
 		&i.Run.FromFork,
+		&i.Run.FailOn,
 		&i.RepoFullName,
 	)
 	return i, err
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, p.full_name AS repo_full_name FROM runs r
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = $1
   AND ($2::uuid IS NULL OR r.repo_id = $2::uuid)
@@ -198,6 +201,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 			&i.Run.StartedAt,
 			&i.Run.FinishedAt,
 			&i.Run.FromFork,
+			&i.Run.FailOn,
 			&i.RepoFullName,
 		); err != nil {
 			return nil, err
@@ -249,7 +253,7 @@ func (q *Queries) ListStuckRuns(ctx context.Context, arg ListStuckRunsParams) ([
 }
 
 const lockActivePRRuns = `-- name: LockActivePRRuns :many
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on FROM runs
 WHERE repo_id = $1 AND pr_number = $2 AND status IN ('queued', 'booting', 'testing')
 ORDER BY id
 FOR UPDATE
@@ -288,6 +292,7 @@ func (q *Queries) LockActivePRRuns(ctx context.Context, arg LockActivePRRunsPara
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.FromFork,
+			&i.FailOn,
 		); err != nil {
 			return nil, err
 		}
@@ -300,7 +305,7 @@ func (q *Queries) LockActivePRRuns(ctx context.Context, arg LockActivePRRunsPara
 }
 
 const lockRun = `-- name: LockRun :one
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork FROM runs WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on FROM runs WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockRunParams struct {
@@ -330,8 +335,25 @@ func (q *Queries) LockRun(ctx context.Context, arg LockRunParams) (Run, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.FromFork,
+		&i.FailOn,
 	)
 	return i, err
+}
+
+const setRunFailOn = `-- name: SetRunFailOn :exec
+UPDATE runs SET fail_on = $1::severity WHERE org_id = $2 AND id = $3
+`
+
+type SetRunFailOnParams struct {
+	FailOn Severity
+	OrgID  uuid.UUID
+	ID     uuid.UUID
+}
+
+// Keeps the least severe new finding that fails the run, for triage.
+func (q *Queries) SetRunFailOn(ctx context.Context, arg SetRunFailOnParams) error {
+	_, err := q.db.Exec(ctx, setRunFailOn, arg.FailOn, arg.OrgID, arg.ID)
+	return err
 }
 
 const transitionRunStatus = `-- name: TransitionRunStatus :one
@@ -341,7 +363,7 @@ UPDATE runs SET
   finished_at = CASE WHEN $1::run_status IN ('passed', 'failed', 'blocked', 'canceled', 'timed_out')
                      THEN now() ELSE finished_at END
 WHERE org_id = $2 AND id = $3 AND status = $4::run_status
-RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork
+RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on
 `
 
 type TransitionRunStatusParams struct {
@@ -380,6 +402,7 @@ func (q *Queries) TransitionRunStatus(ctx context.Context, arg TransitionRunStat
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.FromFork,
+		&i.FailOn,
 	)
 	return i, err
 }

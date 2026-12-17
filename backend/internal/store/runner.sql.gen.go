@@ -56,7 +56,7 @@ func (q *Queries) GetCloneSource(ctx context.Context, arg GetCloneSourceParams) 
 }
 
 const getRunByToken = `-- name: GetRunByToken :one
-SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork FROM run_tokens t
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on FROM run_tokens t
 JOIN runs r ON r.org_id = t.org_id AND r.id = t.run_id
 WHERE t.token_hash = $1 AND t.expires_at > now()
 `
@@ -83,6 +83,7 @@ func (q *Queries) GetRunByToken(ctx context.Context, tokenHash []byte) (Run, err
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.FromFork,
+		&i.FailOn,
 	)
 	return i, err
 }

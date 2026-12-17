@@ -10,7 +10,7 @@
 | 4 | **Static security** | Semgrep (SAST), osv-scanner (SCA), gitleaks (secrets) | SARIF; only findings **new in the diff** become `security` findings | on |
 | 5 | **Dynamic security** | OWASP ZAP baseline against `http://app:<port>` **only** | SARIF-like alerts → `security` findings | on (passive) |
 | 6 | **Quality** | axe-core during flows (a11y); Lighthouse on key pages (web vitals) | `info` / `quality` findings with thresholds | on, non-blocking |
-| 7 | **Triage** | worker: dedupe, reproduce, severity, LLM summary and text fix | final findings, run conclusion | always |
+| 7 | **Triage** | worker (`run.triage`): dedupe, reproduce, suppressions, severity, LLM text fix ([rules](#triage-rules)) | final findings, run conclusion | always |
 
 Phases 2, 4 and 5 run in parallel once boot succeeds. Phase 3 runs alongside 2 but is serialized per browser context.
 
@@ -29,13 +29,19 @@ Finding:
   evidence: [ArtifactRef]       # screenshot, video, trace, log, sarif
   repro_steps: [string]
   suggested_fix: markdown?      # text only, never applied automatically
+  fix_confidence: 0..1?         # set when triage's model wrote suggested_fix
+  reproduction: { attempts, failures }?  # the runner's replays of a failure
   confidence: 0..1
   status: open | acknowledged | not_a_bug | fixed
 ```
 
 ## Triage rules
-1. **Fingerprint** = hash(kind, rule/selector, normalized location). A finding seen on `main` already is marked *pre-existing*, not *new*.
-2. **Reproduce before report:** a flow failure is replayed once more deterministically. If it doesn't reproduce, its kind becomes `flaky`.
-3. **Suppressions:** "not a bug" with a scope (run / flow / rule / path glob) hides matching fingerprints in future runs.
-4. **Conclusion:** `failed` if any open `blocker`, `bug`, or `security` finding at **high** or above is *new*. Otherwise `passed`. Thresholds are configurable.
-5. **PR comment:** the top 5 findings by severity, then counts per kind, plus a link. Upserted (one comment per PR).
+Built in 4.8 (`backend/internal/triage`, River job `run.triage`). Results move a testing run to triaging; `orchestrator.Transition` enqueues the job with that move, so a triaging run always has one. The job is idempotent: it only acts on a run still triaging, and applying the rules again to their own output changes nothing.
+
+1. **Fingerprint** = hash(kind, rule/selector, normalized location), computed by the runner. Results keep **one finding per fingerprint per run** (the most severe report wins and gains the others' evidence; a unique index enforces it). A finding whose fingerprint is in the repo's **newest baseline** (a push to the default branch whose run passed or failed) is *pre-existing*, not *new*. Earlier pull request runs do not count: a bug pushed twice to a PR is still new on the second push. Retention always keeps that baseline.
+2. **Reproduce before report:** the runner replays a failure and reports `reproduction: {attempts, failures}` (`NewFinding`). A `bug` that failed on none of its replays becomes `flaky`. A bug with no replays keeps its kind, because no runner replays yet. **Left for the runner:** the agent replays a failed flow once more deterministically (4.4), and the tests phase may rerun a failed test (4.6). Both report the counts.
+3. **Suppressions** (`suppressions` table): "not a bug" with a scope hides matching findings in later runs: `fingerprint` (that finding), `flow` (`location.flow_id`), or `path` (a glob on `location.file`; `**` spans directories). A suppression applies to one repo, or to every repo of the org when `repo_id` is empty. A hidden finding is stored with status `not_a_bug` and the suppression's ID. A rule scope arrives once security findings carry their rule ID (4.7). Creating suppressions from the dashboard arrives with the findings inbox (5.6). "This run only" needs no suppression: it is the finding's own status.
+4. **Severity:** a `blocker` is always `critical`. `flaky` is capped at `low`, `quality` at `medium`, and `info` is `info`. Other kinds keep the runner's severity.
+5. **Conclusion:** `failed` if any open (not suppressed) **new** `blocker`, `bug` or `security` finding is at least `fail_on` (the runner's `fail_on`, default `high`). Otherwise `passed`. The run goes triaging → reporting → passed / failed.
+6. **Suggested fix (text only):** for up to 5 open new findings of those kinds without a fix, most severe first, triage asks Claude through the LLM gateway in-process. That uses purpose `triage` and the model in `runner/llm.PurposeModels`, and it is budget-checked and cost-logged like the HTTP route. The prompt is versioned at `backend/internal/triage/prompts/suggest_fix_v1.md`, and the reply is constrained by structured outputs. The reply must be exactly `{fix, confidence}` (strict decoding; non-empty text up to 8,000 bytes; confidence 0–1). Anything else is dropped, never repaired. The fix is stored as text in `suggested_fix` with `fix_confidence`, and nothing applies it ([ADR-0007](../decisions/0007-ai-suggests-never-commits.md)). The finding's text comes from the app, so it is untrusted. It reaches the model JSON-encoded inside one `<finding>` tag (`<`, `>` escaped), and the prompt says to treat it as data. The model's answer never changes a finding's kind, severity, status or the conclusion. With no gateway key, a spent run budget or a failed call, triage finishes without suggestions. Self-hosted runs get none from the control plane: their findings stay with the customer's own key (phase 6).
+7. **PR comment:** the top 5 findings by severity, then counts per kind, plus a link. Upserted (one comment per PR).

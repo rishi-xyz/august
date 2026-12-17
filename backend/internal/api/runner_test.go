@@ -82,11 +82,7 @@ func (e runnerEnv) callWith(t *testing.T, tok string, run store.Run, method, pat
 // status is run's status in the database.
 func (e runnerEnv) status(t *testing.T, run store.Run) store.RunStatus {
 	t.Helper()
-	r, err := e.db.GetRun(t.Context(), store.GetRunParams{OrgID: run.OrgID, ID: run.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r.Status
+	return testutil.Reload(t, e.db, run).Status
 }
 
 func TestRunnerAuth(t *testing.T) {
@@ -241,17 +237,32 @@ func TestRunnerResults(t *testing.T) {
 	rec := e.call(t, e.tokA, e.a, "POST", "/results", body, "res-1")
 	var out RunnerOutcome
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil ||
-		out != (RunnerOutcome{Status: RunStatusFailed, Findings: 1, NewFindings: 1}) || e.status(t, e.a) != store.RunStatusFailed {
+		out != (RunnerOutcome{Status: RunStatusTriaging, Findings: 1, NewFindings: 1}) || e.status(t, e.a) != store.RunStatusTriaging {
 		t.Fatalf("results: %d %s", rec.Code, rec.Body)
 	}
 	again := e.call(t, e.tokA, e.a, "POST", "/results", body, "res-1")
 	if again.Code != http.StatusOK || again.Body.String() != rec.Body.String() || again.Header().Get(replayedHeader) != "true" {
-		t.Errorf("a retry of a finished run's results must replay: %d %s", again.Code, again.Body)
+		t.Errorf("a retry of results must replay once the run moved on: %d %s", again.Code, again.Body)
 	}
 	if rec := e.call(t, e.tokA, e.a, "POST", "/results", `{"findings":[]}`, "res-1"); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("reused key, different body: %d", rec.Code)
 	}
 	if rec := e.call(t, e.tokA, e.a, "POST", "/results", `{"findings":[]}`, "res-2"); rec.Code != http.StatusConflict {
-		t.Errorf("results after the run finished: %d", rec.Code)
+		t.Errorf("results once the run moved on: %d", rec.Code)
+	}
+}
+
+// TestRunnerResultsReplays: a finding's replays reach the store, for triage.
+func TestRunnerResultsReplays(t *testing.T) {
+	t.Parallel()
+	e := newRunnerEnv(t)
+	e.passBoot(t)
+	body := `{"findings":[` + bug[:len(bug)-1] + `,"reproduction":{"attempts":2,"failures":1}}]}`
+	if rec := e.call(t, e.tokA, e.a, "POST", "/results", body, ""); rec.Code != http.StatusOK {
+		t.Fatalf("results: %d %s", rec.Code, rec.Body)
+	}
+	f, err := e.db.ListFindingsByRun(t.Context(), store.ListFindingsByRunParams{OrgID: e.a.OrgID, RunID: e.a.ID})
+	if err != nil || len(f) != 1 || f[0].ReproAttempts == nil || *f[0].ReproAttempts != 2 || *f[0].ReproFailures != 1 {
+		t.Errorf("stored with its replays: %+v, %v", f, err)
 	}
 }

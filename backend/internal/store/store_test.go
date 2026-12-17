@@ -41,6 +41,7 @@ func wantViolation(t *testing.T, err error, code string) {
 }
 
 const (
+	uniqueViolation     = "23505"
 	foreignKeyViolation = "23503"
 	checkViolation      = "23514"
 )
@@ -273,14 +274,8 @@ func TestFindings(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].ID != crit.ID {
 		t.Fatalf("ListFindingsByRun = %+v, %v; want critical first", list, err)
 	}
-	for fp, want := range map[string]bool{"fp-1": true, "fp-2": false} {
-		seen, err := s.FingerprintSeenBefore(ctx, store.FingerprintSeenBeforeParams{
-			OrgID: f.Org.ID, RepoID: f.Repo.ID, Fingerprint: fp, RunID: second.ID,
-		})
-		if err != nil || seen != want {
-			t.Errorf("FingerprintSeenBefore(%s) = %v, %v; want %v", fp, seen, err, want)
-		}
-	}
+	_, err = create(second, f.Repo.ID, store.SeverityHigh, "fp-2")
+	wantViolation(t, err, uniqueViolation) // one finding per fingerprint per run
 
 	art := newArtifact(t, s, second)
 	evidence := store.AddFindingEvidenceParams{OrgID: f.Org.ID, FindingID: crit.ID, ArtifactID: art.ID}
@@ -288,6 +283,47 @@ func TestFindings(t *testing.T) {
 		if err := s.AddFindingEvidence(ctx, evidence); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestSuppressions(t *testing.T) {
+	t.Parallel()
+	s := testutil.NewStore(t)
+	fp, glob := "fp-1", "web/**"
+	f, other := newFixture(t, s, "acme", 1), newFixture(t, s, "globex", 2)
+	add := func(org uuid.UUID, repo *uuid.UUID, scope store.SuppressionScope, fingerprint, path *string) (store.Suppression, error) {
+		return s.CreateSuppression(t.Context(), store.CreateSuppressionParams{
+			OrgID: org, RepoID: repo, Scope: scope, Fingerprint: fingerprint, PathGlob: path, Reason: "known",
+		})
+	}
+	orgWide, err := add(f.Org.ID, nil, store.SuppressionScopeFingerprint, &fp, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := add(f.Org.ID, &f.Repo.ID, store.SuppressionScopePath, nil, &glob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := add(other.Org.ID, &other.Repo.ID, store.SuppressionScopeFingerprint, &fp, nil); err != nil {
+		t.Fatal(err)
+	}
+	sibling, err := s.CreateRepo(t.Context(), store.CreateRepoParams{
+		OrgID: f.Org.ID, InstallationID: f.Repo.InstallationID, GithubRepoID: 3, FullName: "acme/api", DefaultBranch: "main",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := add(f.Org.ID, &sibling.ID, store.SuppressionScopePath, nil, &glob); err != nil { // not acme/app's
+		t.Fatal(err)
+	}
+	_, err = add(f.Org.ID, nil, store.SuppressionScopeFingerprint, nil, &glob)
+	wantViolation(t, err, checkViolation) // the scope's own field must be set, and only it
+	_, err = add(f.Org.ID, &other.Repo.ID, store.SuppressionScopeFingerprint, &fp, nil)
+	wantViolation(t, err, foreignKeyViolation) // another org's repo
+
+	got, err := s.ListSuppressions(t.Context(), store.ListSuppressionsParams{OrgID: f.Org.ID, RepoID: f.Repo.ID})
+	if err != nil || len(got) != 2 || got[0].ID != orgWide.ID || got[1].ID != repo.ID {
+		t.Errorf("ListSuppressions = %+v, %v; want the org-wide one and the repo's", got, err)
 	}
 }
 

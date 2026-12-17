@@ -1,7 +1,7 @@
 // Package results takes in what a run's runner reports (checklist 3.6):
-// phase progress while it works, then its findings, which finish the run.
-// Until AI triage exists (phase 5), a run passes or fails on the severity of
-// its new findings alone.
+// phase progress while it works, then its findings. Findings move a testing
+// run to triaging, where the triage job (internal/triage, checklist 4.8)
+// concludes it; a blocker ends a booting run as blocked at once.
 package results
 
 import (
@@ -35,6 +35,7 @@ const (
 	maxTitle       = 300
 	maxFingerprint = 200
 	maxText        = 20000
+	maxReplays     = 10
 )
 
 // DefaultFailOn is the least severe new finding that fails a run when the
@@ -63,9 +64,20 @@ type Finding struct {
 	Confidence   float32
 	// Evidence are artifacts of the same run.
 	Evidence []uuid.UUID
+	// Reproduction is nil when the runner did not replay the failure.
+	Reproduction *Reproduction
 }
 
-// Outcome is how the run ended.
+// Reproduction is how often the runner replayed a failure after it first
+// failed, and how many of those replays failed the same way (reproduce
+// before report, .docs/03-architecture/test-phases.md#triage-rules).
+type Reproduction struct {
+	Attempts int32
+	Failures int32
+}
+
+// Outcome is where the run went: triaging (the triage job concludes it)
+// or blocked.
 type Outcome struct {
 	Status      store.RunStatus
 	Findings    int
@@ -92,7 +104,7 @@ func (s *Service) Progress(ctx context.Context, run store.Run, events []Event) e
 			return fmt.Errorf("%w: event %d: unknown phase %q or status %q", ErrInvalid, i, e.Phase, e.Status)
 		}
 	}
-	return s.locked(ctx, run, func(tx *store.Tx, r store.Run) error {
+	return s.store.WithLockedRun(ctx, run.OrgID, run.ID, func(tx *store.Tx, r store.Run) error {
 		var err error
 		for _, e := range events {
 			summary := e.Summary
@@ -114,9 +126,11 @@ func (s *Service) Progress(ctx context.Context, run store.Run, events []Event) e
 	})
 }
 
-// Record stores the run's findings and finishes it: a blocker ends a booting
-// run as blocked; a testing run passes unless a new finding is at least as
-// severe as failOn. Everything is stored or nothing is.
+// Record stores the run's findings, one per fingerprint, and hands the run
+// on: a blocker ends a booting run as blocked; a testing run moves to
+// triaging, whose job concludes it by failOn. NewFindings counts findings
+// the repository's baseline does not have yet; triage counts again, since
+// the baseline may change meanwhile. Everything is stored or nothing is.
 func (s *Service) Record(ctx context.Context, run store.Run, findings []Finding, failOn store.Severity) (Outcome, error) {
 	if !failOn.Valid() {
 		return Outcome{}, fmt.Errorf("%w: unknown severity %q", ErrInvalid, failOn)
@@ -129,9 +143,13 @@ func (s *Service) Record(ctx context.Context, run store.Run, findings []Finding,
 			return Outcome{}, fmt.Errorf("%w: finding %d: %w", ErrInvalid, i, err)
 		}
 	}
+	findings = merge(findings)
 	var out Outcome
-	err := s.locked(ctx, run, func(tx *store.Tx, r store.Run) error {
-		failing, blocker := false, false
+	err := s.store.WithLockedRun(ctx, run.OrgID, run.ID, func(tx *store.Tx, r store.Run) error {
+		blocker := slices.ContainsFunc(findings, func(f Finding) bool { return f.Kind == store.FindingKindBlocker })
+		if r.Status == store.RunStatusBooting && !blocker {
+			return ErrNotReady
+		}
 		for i, f := range findings {
 			isNew, err := insert(ctx, tx, r, f)
 			if err != nil {
@@ -140,27 +158,13 @@ func (s *Service) Record(ctx context.Context, run store.Run, findings []Finding,
 			out.Findings++
 			if isNew {
 				out.NewFindings++
-				failing = failing || atLeast(f.Severity, failOn)
 			}
-			blocker = blocker || f.Kind == store.FindingKindBlocker
 		}
-		r, err := finish(ctx, tx, s.jobs, r, blocker, failing)
+		r, err := next(ctx, tx, s.jobs, r, failOn)
 		out.Status = r.Status
 		return err
 	})
 	return out, err
-}
-
-// locked runs fn in a transaction holding run's row lock, with the run as
-// it is now.
-func (s *Service) locked(ctx context.Context, run store.Run, fn func(*store.Tx, store.Run) error) error {
-	return s.store.WithTx(ctx, func(tx *store.Tx) error {
-		r, err := tx.LockRun(ctx, store.LockRunParams{OrgID: run.OrgID, ID: run.ID})
-		if err != nil {
-			return fmt.Errorf("lock run: %w", err)
-		}
-		return fn(tx, r)
-	})
 }
 
 // check validates what the database would otherwise refuse with a less
@@ -180,6 +184,14 @@ func check(f Finding) error {
 	case len(f.Detail) > maxText || (f.SuggestedFix != nil && len(*f.SuggestedFix) > maxText):
 		return fmt.Errorf("detail and suggested_fix are at most %d bytes", maxText)
 	}
+	return checkReplays(f.Reproduction)
+}
+
+// checkReplays validates a reproduction, which may be absent.
+func checkReplays(r *Reproduction) error {
+	if r != nil && (r.Attempts < 1 || r.Attempts > maxReplays || r.Failures < 0 || r.Failures > r.Attempts) {
+		return fmt.Errorf("reproduction: 1 to %d attempts, failures at most attempts", maxReplays)
+	}
 	return nil
 }
 
@@ -195,7 +207,7 @@ func insert(ctx context.Context, tx *store.Tx, run store.Run, f Finding) (bool, 
 			return false, fmt.Errorf("load evidence: %w", err)
 		}
 	}
-	seen, err := tx.FingerprintSeenBefore(ctx, store.FingerprintSeenBeforeParams{
+	seen, err := tx.FingerprintInBaseline(ctx, store.FingerprintInBaselineParams{
 		OrgID: run.OrgID, RepoID: run.RepoID, Fingerprint: f.Fingerprint, RunID: run.ID,
 	})
 	if err != nil {
@@ -208,11 +220,15 @@ func insert(ctx context.Context, tx *store.Tx, run store.Run, f Finding) (bool, 
 	if steps == nil {
 		steps = []string{}
 	}
-	row, err := tx.CreateFinding(ctx, store.CreateFindingParams{
+	p := store.CreateFindingParams{
 		OrgID: run.OrgID, RepoID: run.RepoID, RunID: run.ID, Phase: f.Phase, Kind: f.Kind, Severity: f.Severity,
 		Title: f.Title, Detail: f.Detail, Fingerprint: f.Fingerprint, Location: location, ReproSteps: steps,
 		SuggestedFix: f.SuggestedFix, Confidence: f.Confidence, IsNew: !seen,
-	})
+	}
+	if f.Reproduction != nil {
+		p.ReproAttempts, p.ReproFailures = &f.Reproduction.Attempts, &f.Reproduction.Failures
+	}
+	row, err := tx.CreateFinding(ctx, p)
 	if err != nil {
 		return false, fmt.Errorf("store: %w", err)
 	}
@@ -224,30 +240,14 @@ func insert(ctx context.Context, tx *store.Tx, run store.Run, f Finding) (bool, 
 	return !seen, nil
 }
 
-// finish moves the run to its final status.
-func finish(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Run, blocker, failing bool) (store.Run, error) {
+// next moves a booting run (with a blocker) to blocked and a testing run to
+// triaging, keeping failOn for its triage job.
+func next(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Run, failOn store.Severity) (store.Run, error) {
 	if run.Status == store.RunStatusBooting {
-		if !blocker {
-			return run, ErrNotReady
-		}
 		return orchestrator.Transition(ctx, tx, q, run, store.RunStatusBlocked)
 	}
-	final := store.RunStatusPassed
-	if failing {
-		final = store.RunStatusFailed
+	if err := tx.SetRunFailOn(ctx, store.SetRunFailOnParams{OrgID: run.OrgID, ID: run.ID, FailOn: failOn}); err != nil {
+		return run, fmt.Errorf("keep fail_on: %w", err)
 	}
-	var err error
-	for _, to := range []store.RunStatus{store.RunStatusTriaging, store.RunStatusReporting, final} {
-		if run, err = orchestrator.Transition(ctx, tx, q, run, to); err != nil {
-			return run, err
-		}
-	}
-	return run, nil
-}
-
-// atLeast reports whether s is as severe as min or more (the enum lists the
-// most severe first).
-func atLeast(s, minimum store.Severity) bool {
-	all := store.AllSeverityValues()
-	return slices.Index(all, s) <= slices.Index(all, minimum)
+	return orchestrator.Transition(ctx, tx, q, run, store.RunStatusTriaging)
 }

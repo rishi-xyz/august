@@ -122,7 +122,8 @@ func (s *Server) CompleteRunnerArtifact(ctx context.Context, req CompleteRunnerA
 	return CompleteRunnerArtifact200JSONResponse(toArtifact(a)), nil
 }
 
-// PostRunnerResults records the run's findings and finishes it.
+// PostRunnerResults records the run's findings and hands the run to triage
+// (or ends a booting run with a blocker as blocked).
 func (s *Server) PostRunnerResults(ctx context.Context, req PostRunnerResultsRequestObject) (PostRunnerResultsResponseObject, error) {
 	run, err := tokenRun(ctx)
 	if err != nil {
@@ -160,6 +161,9 @@ func toResult(f NewFinding) (results.Finding, error) {
 	if f.Evidence != nil {
 		r.Evidence = make([]uuid.UUID, len(*f.Evidence))
 		copy(r.Evidence, *f.Evidence)
+	}
+	if f.Reproduction != nil {
+		r.Reproduction = &results.Reproduction{Attempts: int32(f.Reproduction.Attempts), Failures: int32(f.Reproduction.Failures)} //nolint:gosec // the contract caps both at 10
 	}
 	if f.Location != nil {
 		loc, err := json.Marshal(f.Location)

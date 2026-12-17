@@ -702,7 +702,7 @@ export interface paths {
     put?: never;
     /**
      * Report the run's findings and finish it
-     * @description Sent once. A blocker finding ends a booting run as blocked. Otherwise the run is triaged and reported: until AI triage exists (phase 5), it fails when a new finding is at least as severe as fail_on.
+     * @description Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
      */
     post: operations["postRunnerResults"];
     delete?: never;
@@ -1040,14 +1040,24 @@ export interface components {
       repro_steps?: string[];
       suggested_fix?: string;
       confidence: number;
+      reproduction?: components["schemas"]["Reproduction"];
+    };
+    /** @description How often the runner replayed a failure after it first failed, and how many of those replays failed the same way (reproduce before report). A bug that failed on none of its replays is triaged as flaky. Absent when the runner did not replay it. */
+    Reproduction: {
+      attempts: number;
+      /** @description At most attempts. */
+      failures: number;
     };
     RunnerResults: {
       findings: components["schemas"]["NewFinding"][];
       fail_on?: components["schemas"]["Severity"];
     };
     RunnerOutcome: {
+      /** @description triaging (the triage job concludes the run) or blocked. */
       status: components["schemas"]["RunStatus"];
+      /** @description Findings stored */
       findings: number;
+      /** @description Findings the repository's baseline does not have; triage counts again. */
       new_findings: number;
     };
     /** @description Normalized result shared by every phase (.docs/03-architecture/test-phases.md). */
@@ -1068,9 +1078,12 @@ export interface components {
       location?: components["schemas"]["FindingLocation"];
       evidence?: string[];
       repro_steps?: string[];
-      /** @description Markdown, text only. Never applied automatically (ADR-0007). */
+      /** @description Text only, from the runner or from triage's model call; never applied automatically (ADR-0007). Untrusted: render it as text. */
       suggested_fix?: string;
+      /** @description How likely triage's model judged its suggested fix to work; absent for the runner's own. */
+      fix_confidence?: number;
       confidence: number;
+      reproduction?: components["schemas"]["Reproduction"];
       status: components["schemas"]["FindingStatus"];
     };
   };

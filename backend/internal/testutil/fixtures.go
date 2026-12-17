@@ -59,3 +59,13 @@ func Move(t testing.TB, s *store.Store, q jobs.Enqueuer, run store.Run, to store
 	})
 	return run, err
 }
+
+// Reload reads run as the database has it now.
+func Reload(t testing.TB, s *store.Store, run store.Run) store.Run {
+	t.Helper()
+	r, err := s.GetRun(t.Context(), store.GetRunParams{OrgID: run.OrgID, ID: run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
