@@ -4,6 +4,13 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+# Git exports GIT_DIR and GIT_INDEX_FILE to hooks; in a linked worktree they are
+# absolute, so tests that run git in a temp dir would act on this repo instead
+# (E-013: commits on the branch, an emptied index, core.bare=true). Drop them;
+# git finds the repo from the working directory again.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 if ! make -s check test; then
   echo "pre-commit: fix the failures above, then commit again" >&2
   exit 1

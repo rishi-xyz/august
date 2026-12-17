@@ -68,7 +68,7 @@
 - [ ] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
 
 ## Phase 5: Dashboard and landing page
-- [ ] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)
+- [x] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)
 - [ ] 5.2 Auth pages, org creation, invites, roles
 - [ ] 5.3 GitHub connect + repo setup wizard (AI-proposed `august.yml`, human approves)
 - [ ] 5.4 Runs list + run detail waterfall (and `GET …/runs/{run}/events` SSE)
