@@ -158,6 +158,7 @@ describe("explore", () => {
         input: { target: { kind: "label", value: "Password" }, value: "{{admin_password}}" },
       },
       { tool: "click", input: { target: role("button", "Sign in") } },
+      { tool: "wait_for", input: { target: { kind: "role", value: "status" } } },
       { tool: "finish_flow", input: { name: "Sign in", description: "An admin signs in." } },
       "DONE",
     ]);

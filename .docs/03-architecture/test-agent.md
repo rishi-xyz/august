@@ -62,3 +62,9 @@ Tool-call arguments are validated with zod. Anything outside the tool set is rej
 
 ## Capture (every flow run)
 Screenshot per step · video (WebM) · Playwright trace (`trace.zip`) · console log · network HAR (bodies redacted) · per-step timing. Secrets are redacted in screenshots by masking inputs of type password and the selectors listed in config.
+
+**Built in 4.3** (`agent/src/run/`, `runFlow`):
+- **Flows run their structured steps** in a fresh browser context, with no model and no generated code. A failed step marks the flow failed and skips the steps after it. Each result has its Playwright code, its status, its duration, a screenshot (taken at the failure too), and a scrubbed error.
+- **Artifacts** use the contract's `ArtifactKind` values: `video.webm`, `trace.zip` (screenshots and DOM snapshots), `network.har` (no response bodies), `console.log` (console messages and page errors), and `step-NNN.png` per step.
+- **Masking:** screenshots mask password inputs and `flows.mask_selectors` (Playwright's `mask`). The video can't be masked after the fact, so an init script blurs the mask selectors on every page; password fields already show dots.
+- **Scrubbing** (`scrub.ts`): before any text artifact leaves the sandbox, test-user variable values are replaced by `{{name}}` in every form they take (as typed, JSON-escaped, URL-encoded, form-posted), so a login request's body in the HAR or trace is safe. Cookie and authorization header values become `[redacted]` in HAR-shaped JSON. In the trace zip, each UTF-8 entry is scrubbed and binary entries (images) are left as they are.

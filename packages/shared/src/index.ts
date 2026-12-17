@@ -19,3 +19,5 @@ export type FindingKind = Schema<"FindingKind">;
 export type Severity = Schema<"Severity">;
 /** RFC 9457 problem details returned by every error response. */
 export type Problem = Schema<"Problem">;
+/** What an artifact is: screenshot, video, trace, log, har, sarif or report. */
+export type ArtifactKind = Schema<"ArtifactKind">;

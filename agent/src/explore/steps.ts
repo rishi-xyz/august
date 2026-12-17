@@ -10,7 +10,7 @@
 import type { Page } from "playwright";
 import { z } from "zod";
 
-import { locate, resolve, Target, targetCode } from "./target";
+import { AmbiguousTarget, locate, resolve, Target, targetCode } from "./target";
 
 const text = (max: number) => z.string().min(1).max(max);
 
@@ -62,8 +62,32 @@ export interface StepContext {
 /** A step that could not run; its message is for the model. */
 export class StepFailed extends Error {}
 
+/**
+ * Whether err means the step failed (the app did not behave), as opposed to
+ * a bug in the agent: a refused step, a target not matching one element, or
+ * Playwright's own errors (timeouts, detached elements).
+ */
+export function isStepError(err: unknown): err is Error {
+  return (
+    err instanceof StepFailed ||
+    err instanceof AmbiguousTarget ||
+    (err instanceof Error && (err.name === "TimeoutError" || /^(locator|page)\./.test(err.message)))
+  );
+}
+
 const VAR = /\{\{(\w+)\}\}/g;
 const HAS_VAR = /\{\{\w+\}\}/;
+
+/**
+ * t with every variable's value replaced by its {{name}}, longest first:
+ * applied to all text that leaves the sandbox (model input, artifacts).
+ */
+export function hideVars(t: string, vars: StepContext["vars"]): string {
+  return Object.entries(vars)
+    .filter(([, v]) => v !== "")
+    .sort(([, a], [, b]) => b.length - a.length)
+    .reduce((out, [name, v]) => out.split(v).join(`{{${name}}}`), t);
+}
 
 /** value with each {{name}} replaced by its variable. */
 function fillIn(value: string, vars: StepContext["vars"]): string {

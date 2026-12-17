@@ -60,7 +60,7 @@
 ## Phase 4: AI test agent
 - [x] 4.1 LLM gateway (provider-agnostic, Claude default), token budgets, cost logging
 - [x] 4.2 App exploration → flow graph
-- [ ] 4.3 Flow execution with Playwright: screenshots, video, trace, console/network capture
+- [x] 4.3 Flow execution with Playwright: screenshots, video, trace, console/network capture
 - [ ] 4.4 Cached deterministic replay + self-healing
 - [ ] 4.5 Impact mode: diff → affected flows
 - [ ] 4.6 Existing test runner (JUnit/TAP parsing)

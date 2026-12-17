@@ -16,16 +16,16 @@ import { z } from "zod";
 import type { LLM } from "../llm/gateway";
 import { GraphBuilder, pageKey, type FlowGraph } from "./graph";
 import {
+  type Action,
   flowScript,
+  hideVars,
+  isStepError,
   runStep,
+  type Step,
   StepArgs,
   stepCode,
-  StepFailed,
-  type Action,
-  type Step,
   type StepContext,
 } from "./steps";
-import { AmbiguousTarget } from "./target";
 
 /** Most model turns (steps) per flow, from the design doc. */
 export const MAX_STEPS = 40;
@@ -263,12 +263,9 @@ async function observe(s: Session): Promise<string> {
   return redact(s, `URL: ${page.url()}\nTitle: ${await page.title()}\n\n${body}`);
 }
 
-/** t with every variable's value replaced by its {{name}}, longest first. */
+/** t with every variable's value replaced by its {{name}}. */
 function redact(s: Session, t: string): string {
-  return Object.entries(s.ctx.vars)
-    .filter(([, v]) => v !== "")
-    .sort(([, a], [, b]) => b.length - a.length)
-    .reduce((out, [name, v]) => out.split(v).join(`{{${name}}}`), t);
+  return hideVars(t, s.ctx.vars);
 }
 
 /** Validates and runs one tool call, returning its result for the model. */
@@ -318,16 +315,9 @@ async function act(
     s.graph.add(from, pageKey(s.o.page.url()), stepCode(recorded));
     return result("ok");
   } catch (err) {
-    if (err instanceof StepFailed || err instanceof AmbiguousTarget || isPlaywrightError(err)) {
-      return result(`step failed: ${(err as Error).message.split("\n")[0] ?? ""}`, true);
+    if (isStepError(err)) {
+      return result(`step failed: ${err.message.split("\n")[0] ?? ""}`, true);
     }
     throw err;
   }
-}
-
-/** Playwright's own errors (timeouts, detached elements) are step failures. */
-function isPlaywrightError(err: unknown): boolean {
-  return (
-    err instanceof Error && (err.name === "TimeoutError" || /^(locator|page)\./.test(err.message))
-  );
 }
