@@ -9,7 +9,7 @@ import (
 func TestSpecDefaultsAndValidate(t *testing.T) {
 	t.Parallel()
 	ok := Spec{RunID: "0190a6a0-0000-7000-8000-000000000001", Egress: []string{"api.stripe.com", "*.example.com"}}.WithDefaults()
-	if ok.Limits != DefaultLimits || ok.TTL != DefaultTTL {
+	if ok.Limits != DefaultLimits || ok.TTL != DefaultTTL || len(ok.ScanEgress) != 1 || ok.ScanEgress[0] != "api.osv.dev" {
 		t.Errorf("defaults = %+v", ok)
 	}
 	if err := ok.Validate(); err != nil {
@@ -27,6 +27,7 @@ func TestSpecDefaultsAndValidate(t *testing.T) {
 		"inner wildcard":       func(s *Spec) { s.Egress = []string{"a.*.example.com"} },
 		"single label":         func(s *Spec) { s.Egress = []string{"localhost"} },
 		"label with space":     func(s *Spec) { s.Labels = map[string]string{"a b": "x"} },
+		"scan egress IP":       func(s *Spec) { s.ScanEgress = []string{"10.0.0.1"} },
 	}
 	for name, mutate := range bad {
 		s := ok.WithDefaults()

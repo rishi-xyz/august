@@ -2,6 +2,7 @@ package repo
 
 import (
 	"archive/tar"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -72,6 +73,18 @@ func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int, extra map
 		return fmt.Errorf("tar checkout: %w", err)
 	}
 	return tw.Close()
+}
+
+// Files is a tar archive of files (name → content) under prefix, owned by
+// uid:gid with mode 0644, for copying August's own files (a Dockerfile,
+// scan rules, a scan plan) into a sandbox container.
+func Files(prefix string, uid, gid int, files map[string]string) io.Reader {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	// Writing to memory cannot fail.
+	_ = writeExtra(tw, prefix, uid, gid, files)
+	_ = tw.Close()
+	return &buf
 }
 
 func writeExtra(tw *tar.Writer, prefix string, uid, gid int, extra map[string]string) error {

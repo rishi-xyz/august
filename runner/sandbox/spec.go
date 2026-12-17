@@ -58,6 +58,9 @@ type Spec struct {
 	// BuildEgress lists the hosts builder containers may reach on top of
 	// Egress; nil means DefaultBuildEgress. App containers never get these.
 	BuildEgress []string
+	// ScanEgress lists the only hosts scanner containers may reach; nil
+	// means DefaultScanEgress. App containers never get these.
+	ScanEgress []string
 	// Runtime is the required runtime; empty means the strongest available.
 	Runtime Runtime
 	// Labels are attached to every resource, for tracing and cleanup.
@@ -93,6 +96,10 @@ func (s Spec) WithDefaults() Spec {
 		s.BuildEgress = DefaultBuildEgress
 	}
 	s.BuildEgress = slices.Clone(s.BuildEgress)
+	if s.ScanEgress == nil {
+		s.ScanEgress = DefaultScanEgress
+	}
+	s.ScanEgress = slices.Clone(s.ScanEgress)
 	s.Labels = maps.Clone(s.Labels)
 	return s
 }
@@ -109,7 +116,7 @@ func (s Spec) Validate() error {
 	case s.Runtime != "" && s.Runtime != RuntimeGVisor && s.Runtime != RuntimeRunc:
 		return invalid("unknown runtime %q", s.Runtime)
 	}
-	for _, h := range slices.Concat(s.Egress, s.BuildEgress) {
+	for _, h := range slices.Concat(s.Egress, s.BuildEgress, s.ScanEgress) {
 		if err := ValidateHost(h); err != nil {
 			return err
 		}
@@ -148,6 +155,10 @@ const (
 	// RoleBuilder builds images from untrusted code (rootless BuildKit,
 	// ADR-0009). It gets the build proxy, which also reaches registries.
 	RoleBuilder Role = "builder"
+	// RoleScanner runs August's security scanners (runner/security) on the
+	// checkout or against the app. It gets the scan proxy, which reaches
+	// ScanEgress only, never the run's allowlist.
+	RoleScanner Role = "scanner"
 )
 
 // DefaultBuildEgress are the image and package registries builds may use.
@@ -161,6 +172,10 @@ var DefaultBuildEgress = []string{
 	"rubygems.org", "index.rubygems.org", "proxy.golang.org", "sum.golang.org", "storage.googleapis.com",
 	"dl-cdn.alpinelinux.org", "deb.debian.org", "security.debian.org", "archive.ubuntu.com", "security.ubuntu.com",
 }
+
+// DefaultScanEgress is what scanners may reach: the OSV vulnerability API,
+// which osv-scanner sends dependency names and versions to (never code).
+var DefaultScanEgress = []string{"api.osv.dev"}
 
 // ContainerSpec describes a container to start.
 type ContainerSpec struct {
@@ -185,7 +200,7 @@ func (c ContainerSpec) Validate() error {
 	switch {
 	case !nameRe.MatchString(c.Name):
 		return invalid("container name %q: use a DNS label (lowercase letters, digits, dashes)", c.Name)
-	case !slices.Contains([]Role{RoleApp, RoleService, RoleAgent, RoleBuilder}, c.Role):
+	case !slices.Contains([]Role{RoleApp, RoleService, RoleAgent, RoleBuilder, RoleScanner}, c.Role):
 		return invalid("container %s: unknown role %q", c.Name, c.Role)
 	case strings.TrimSpace(c.Image) == "":
 		return invalid("container %s: image is required", c.Name)

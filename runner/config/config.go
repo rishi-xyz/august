@@ -123,6 +123,17 @@ type Security struct {
 	FailOn string `yaml:"fail_on"`
 }
 
+// DynamicOff turns the dynamic scan off (security.dynamic).
+const DynamicOff = "off"
+
+// StaticEnabled reports whether the static scans run; they do unless
+// security.static is false.
+func (s Security) StaticEnabled() bool { return s.Static == nil || *s.Static }
+
+// DynamicEnabled reports whether ZAP's passive scan runs; it does unless
+// security.dynamic is off.
+func (s Security) DynamicEnabled() bool { return s.Dynamic != DynamicOff }
+
 // Network is the runtime egress allowlist.
 type Network struct {
 	Allow []string `yaml:"allow"`

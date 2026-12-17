@@ -144,6 +144,12 @@ test: test-go test-ts ## Run all tests
 test-go: ## Go tests with the race detector
 	go test -race $(addprefix ./,$(addsuffix /...,$(GO_MODULES)))
 
+# The security scanners' real images (~3 GB together; osv-scanner also needs
+# api.osv.dev), so they are not part of `make test`. Remove the images after.
+.PHONY: test-scanners
+test-scanners: ## Run the security scanners' images end to end (pulls ~3 GB)
+	AUGUST_TEST_SCANNERS=1 go test -race -count=1 -run 'TestStaticScanners|TestZAP$$' ./runner/security/
+
 .PHONY: test-ts
 test-ts: node_modules browsers ## TS tests (Vitest)
 	pnpm -r --if-present test

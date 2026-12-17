@@ -19,7 +19,7 @@ var (
 	Presets     = []string{"node", "python", "ruby", "go"}
 	ServiceKind = []string{"postgres", "mysql", "redis", "mailpit", "oidc"}
 	Severities  = []string{"critical", "high", "medium", "low", "info"}
-	DynamicScan = []string{"off", "passive"}
+	DynamicScan = []string{DynamicOff, "passive"}
 	ReportKinds = report.Formats
 )
 

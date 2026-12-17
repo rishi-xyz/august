@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [{
+    "tool": {"driver": {"name": "Semgrep OSS", "semanticVersion": "1.189.0", "rules": [{
+      "id": "tmp.rules.august.js.eval",
+      "name": "tmp.rules.august.js.eval",
+      "shortDescription": {"text": "Semgrep Finding: tmp.rules.august.js.eval"},
+      "help": {"text": "Parse data with JSON.parse."},
+      "defaultConfiguration": {"level": "warning"},
+      "properties": {"tags": ["CWE-95"]}
+    }]}},
+    "results": [
+      {"ruleId": "tmp.rules.august.js.eval", "message": {"text": "eval() runs a string as code. Parse data instead."},
+       "fingerprints": {"matchBasedId/v1": "requires login"},
+       "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/app.js", "uriBaseId": "%SRCROOT%"},
+         "region": {"startLine": LINE_A, "startColumn": 3, "endLine": LINE_A, "endColumn": 20, "snippet": {"text": "  eval(req.body.code);"}}}}]},
+      {"ruleId": "tmp.rules.august.js.eval", "message": {"text": "eval() runs a string as code. Parse data instead."},
+       "fingerprints": {"matchBasedId/v1": "requires login"},
+       "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/app.js", "uriBaseId": "%SRCROOT%"},
+         "region": {"startLine": LINE_B, "startColumn": 3, "endLine": LINE_B, "endColumn": 20, "snippet": {"text": "  eval(req.query.code);"}}}}]}
+    ]
+  }]
+}

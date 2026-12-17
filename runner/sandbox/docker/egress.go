@@ -17,7 +17,9 @@ const (
 	egressName = "egress"
 	// buildEgressName is the build proxy's, which also reaches registries.
 	buildEgressName = "egress-build"
-	egressPort      = "3128"
+	// scanEgressName is the scan proxy's, which reaches Spec.ScanEgress only.
+	scanEgressName = "egress-scan"
+	egressPort     = "3128"
 )
 
 // egressLimits are a proxy's own, outside the run's budget: it is August's
@@ -40,36 +42,64 @@ func (s *box) startProxy(ctx context.Context, name string, hosts []string) (stri
 	return s.create(ctx, c, egressLimits, placement{networks: []string{out, s.network}, readOnly: true})
 }
 
-// acquireBuildProxy starts the build proxy for the first builder.
-func (s *box) acquireBuildProxy(ctx context.Context) error {
+// sideProxyName is the proxy of each role that has one of its own, shared
+// by the role's containers and living only while one of them does.
+var sideProxyName = map[sandbox.Role]string{sandbox.RoleBuilder: buildEgressName, sandbox.RoleScanner: scanEgressName}
+
+// sideProxy is a running proxy of a role and how many containers use it.
+type sideProxy struct {
+	id    string
+	users int
+}
+
+// sideHosts is what role's proxy allows: builders reach registries and the
+// run's allowlist; scanners reach their own few hosts and nothing else.
+func (s *box) sideHosts(role sandbox.Role) []string {
+	if role == sandbox.RoleBuilder {
+		return slices.Concat(s.spec.Egress, s.spec.BuildEgress)
+	}
+	return s.spec.ScanEgress
+}
+
+// acquireProxy starts role's proxy for its first container.
+func (s *box) acquireProxy(ctx context.Context, role sandbox.Role) error {
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
-	if s.builders == 0 {
-		id, err := s.startProxy(ctx, buildEgressName, slices.Concat(s.spec.Egress, s.spec.BuildEgress))
+	sp := s.side[role]
+	if sp == nil {
+		id, err := s.startProxy(ctx, sideProxyName[role], s.sideHosts(role))
 		if err != nil {
 			return err
 		}
-		s.buildProxy = id
+		sp = &sideProxy{id: id}
+		if s.side == nil {
+			s.side = map[sandbox.Role]*sideProxy{}
+		}
+		s.side[role] = sp
 	}
-	s.builders++
+	sp.users++
 	return nil
 }
 
-// releaseBuildProxy removes the build proxy with the last builder, so
-// containers started after the build cannot reach registries.
-func (s *box) releaseBuildProxy(ctx context.Context) {
+// releaseProxy removes role's proxy with its last container, so containers
+// started afterwards cannot reach its hosts (registries, after the build).
+func (s *box) releaseProxy(ctx context.Context, role sandbox.Role) {
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
-	if s.builders--; s.builders > 0 || s.buildProxy == "" {
+	sp := s.side[role]
+	if sp == nil {
 		return
 	}
-	_, err := s.p.api.ContainerRemove(ctx, s.buildProxy, client.ContainerRemoveOptions{Force: true})
+	if sp.users--; sp.users > 0 {
+		return
+	}
+	delete(s.side, role)
+	_, err := s.p.api.ContainerRemove(ctx, sp.id, client.ContainerRemoveOptions{Force: true})
 	if err != nil && !cerrdefs.IsNotFound(err) {
 		// Destroy and Sweep remove it later; the app is still kept off it
-		// because only builders are pointed at it.
-		s.p.log.WarnContext(ctx, "sandbox: remove build proxy", "run", s.spec.RunID, "error", err.Error())
+		// because only the role's containers are pointed at it.
+		s.p.log.WarnContext(ctx, "sandbox: remove proxy", "run", s.spec.RunID, "proxy", sideProxyName[role], "error", err.Error())
 	}
-	s.buildProxy = ""
 }
 
 // proxyEnv points c's HTTP clients at the proxy, and lets them reach the

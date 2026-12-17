@@ -64,7 +64,7 @@
 - [ ] 4.4 Cached deterministic replay + self-healing
 - [ ] 4.5 Impact mode: diff → affected flows
 - [x] 4.6 Existing test runner (JUnit/TAP parsing)
-- [ ] 4.7 Baseline security: Semgrep, osv-scanner, gitleaks, ZAP baseline against the sandbox only
+- [x] 4.7 Baseline security: Semgrep, osv-scanner, gitleaks, ZAP baseline against the sandbox only
 - [x] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
 - [ ] 4.9 Run pipeline: `august run` drives one run end to end (config → clone → boot → tests → flows: explore/replay/heal → security → events, artifacts, results), and the cloud `Launcher` starts it in the run's sandbox in place of `NoSandbox`
 

@@ -600,14 +600,14 @@
 ### `github.com/august-dev/august/runner/build`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Error.Error` | `() string` | _(no doc comment)_ | `runner/build/build.go:66` | exported API / interface |
-| `Error.Blocker` | `(dockerfile string) github.com/august-dev/august/runner/result.Blocker` | Blocker explains the failure as the finding that stops the run. | `runner/build/build.go:69` | boot.buildImage, boot.buildService |
-| `Dockerfile` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (string, error)` | Dockerfile builds req in sb and returns the image to start the app from. | `runner/build/build.go:82` | boot.buildImage, boot.buildService, build.Pull |
-| `ready` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) error` | ready waits until BuildKit answers. | `runner/build/build.go:115` | build.Dockerfile |
-| `run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container, file string, dir string, buildArgs map[string]string) error` | run builds the Dockerfile into an image tarball in the builder. | `runner/build/build.go:139` | build.Dockerfile |
-| `failure` | `(log string) string` | failure picks BuildKit's error line out of the log. | `runner/build/build.go:171` | build.run |
-| `load` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) (string, error)` | load copies the image tarball out of the builder and into the provider. | `runner/build/build.go:182` | build.Dockerfile |
-| `Pull` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string) (string, error)` | Pull fetches image through the builder, which pulls it from its registry through the build proxy, and loads it under a sandbox-scoped name. | `runner/build/build.go:208` | boot.serviceImage |
+| `Error.Error` | `() string` | _(no doc comment)_ | `runner/build/build.go:67` | exported API / interface |
+| `Error.Blocker` | `(dockerfile string) github.com/august-dev/august/runner/result.Blocker` | Blocker explains the failure as the finding that stops the run. | `runner/build/build.go:70` | boot.buildImage, boot.buildService |
+| `Dockerfile` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (string, error)` | Dockerfile builds req in sb and returns the image to start the app from. | `runner/build/build.go:83` | boot.buildImage, boot.buildService, build.Pull |
+| `ready` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) error` | ready waits until BuildKit answers. | `runner/build/build.go:116` | build.Dockerfile |
+| `run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container, file string, dir string, buildArgs map[string]string) error` | run builds the Dockerfile into an image tarball in the builder. | `runner/build/build.go:140` | build.Dockerfile |
+| `failure` | `(log string) string` | failure picks BuildKit's error line out of the log. | `runner/build/build.go:172` | build.run |
+| `load` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, b github.com/august-dev/august/runner/sandbox.Container) (string, error)` | load copies the image tarball out of the builder and into the provider. | `runner/build/build.go:183` | build.Dockerfile |
+| `Pull` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, image string) (string, error)` | Pull fetches image through the builder, which pulls it from its registry through the build proxy, and loads it under a sandbox-scoped name. | `runner/build/build.go:209` | boot.serviceImage |
 | `Prepare` | `(root *os.Root, c github.com/august-dev/august/runner/config.Config) (Request, error)` | Prepare makes the build request for the checkout in root: its own Dockerfile, or one generated for its preset, so both build the same way. | `runner/build/prepare.go:17` | boot.buildImage |
 | `ForService` | `(root *os.Root, b github.com/august-dev/august/runner/compose.Build) Request` | ForService makes the build request for a compose service built from the repository. | `runner/build/prepare.go:37` | boot.buildService |
 
@@ -643,8 +643,10 @@
 ### `github.com/august-dev/august/runner/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:140` | exported API / interface |
-| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:150` | exported API / interface |
+| `Security.StaticEnabled` | `() bool` | StaticEnabled reports whether the static scans run; they do unless security.static is false. | `runner/config/config.go:131` | security.Static |
+| `Security.DynamicEnabled` | `() bool` | DynamicEnabled reports whether ZAP's passive scan runs; it does unless security.dynamic is off. | `runner/config/config.go:135` | security.Dynamic |
+| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:151` | exported API / interface |
+| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:161` | exported API / interface |
 | `Problem.String` | `() string` | _(no doc comment)_ | `runner/config/parse.go:31` | config.Error.Blocker, config.Error.Error |
 | `Error.Error` | `() string` | _(no doc comment)_ | `runner/config/parse.go:49` | exported API / interface |
 | `Error.Blocker` | `() github.com/august-dev/august/runner/result.Blocker` | Blocker turns the problems into the finding that stops the run. | `runner/config/parse.go:61` | exported API / interface |
@@ -785,10 +787,11 @@
 | `Clone` | `(ctx context.Context, src Source, dir string) error` | Clone checks out src.SHA into dir, which must not exist or be empty. | `runner/repo/clone.go:44` | exported API / interface |
 | `git` | `(ctx context.Context, src Source, step string, args []string) error` | git runs one git command with the hardened environment. | `runner/repo/clone.go:72` | repo.Clone |
 | `env` | `(src Source) []string` | env is a minimal environment: no user or system git config, no prompts, no hooks, no LFS, and only the allowed transport. | `runner/repo/clone.go:94` | repo.git |
-| `Tar` | `(root *os.Root, prefix string, uid int, gid int, extra map[string]string) io.ReadCloser` | Tar streams the checkout in root as a tar archive under prefix, for copying into a sandbox: every file except .git, symlinks kept as links, all owned by uid:gid, plus the extra files (name → content), which replace checkout files of the same name. | `runner/repo/tar.go:20` | build.ForService, build.Prepare |
-| `writeTar` | `(root *os.Root, w io.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:26` | repo.Tar |
-| `writeExtra` | `(tw *archive/tar.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:77` | repo.writeTar |
-| `copyFile` | `(fsys io/fs.FS, name string, w io.Writer) error` | _(no doc comment)_ | `runner/repo/tar.go:90` | repo.writeTar |
+| `Tar` | `(root *os.Root, prefix string, uid int, gid int, extra map[string]string) io.ReadCloser` | Tar streams the checkout in root as a tar archive under prefix, for copying into a sandbox: every file except .git, symlinks kept as links, all owned by uid:gid, plus the extra files (name → content), which replace checkout files of the same name. | `runner/repo/tar.go:21` | build.ForService, build.Prepare, security.tool.copyIn |
+| `writeTar` | `(root *os.Root, w io.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:27` | repo.Tar |
+| `Files` | `(prefix string, uid int, gid int, files map[string]string) io.Reader` | Files is a tar archive of files (name → content) under prefix, owned by uid:gid with mode 0644, for copying August's own files (a Dockerfile, scan rules, a scan plan) into a sandbox container. | `runner/repo/tar.go:81` | build.Pull, security.tool.copyIn |
+| `writeExtra` | `(tw *archive/tar.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:90` | repo.Files, repo.writeTar |
+| `copyFile` | `(fsys io/fs.FS, name string, w io.Writer) error` | _(no doc comment)_ | `runner/repo/tar.go:103` | repo.writeTar |
 
 ### `github.com/august-dev/august/runner/report`
 | Name | Signature | Description | Defined in | Used by |
@@ -832,14 +835,14 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Blocker.Fingerprint` | `() string` | Fingerprint identifies the blocker across runs, so the same failure on the next push is recognized as pre-existing. | `runner/result/blocker.go:41` | exported API / interface |
-| `Fingerprint` | `(parts ...string) string` | Fingerprint hashes the parts that identify a finding (its kind of check, then what it is about) into a stable ID. | `runner/result/blocker.go:47` | result.Blocker.Fingerprint, suites.finding |
-| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:53` | boot.appFailed, boot.serviceFailed, boot.setupFailed, build.Error.Blocker |
+| `Fingerprint` | `(parts ...string) string` | Fingerprint hashes the parts that identify a finding (its kind of check, then what it is about) into a stable ID. | `runner/result/blocker.go:47` | result.Blocker.Fingerprint, security.tool.failed, security.tool.findings, security.tool.perRuleFindings, +2 more |
+| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:53` | boot.appFailed, boot.serviceFailed, boot.setupFailed, build.Error.Blocker, +1 more |
 | `LogTail.limit` | `() int` | _(no doc comment)_ | `runner/result/logtail.go:15` | result.LogTail.String, result.LogTail.Write |
 | `LogTail.Write` | `(p []byte) (int, error)` | Write implements io.Writer; it never fails. | `runner/result/logtail.go:23` | exported API / interface |
-| `LogTail.String` | `() string` | String is the kept log. | `runner/result/logtail.go:32` | build.run, result.ReadTail, suites.runSuite |
+| `LogTail.String` | `() string` | String is the kept log. | `runner/result/logtail.go:32` | build.run, result.ReadTail, security.tool.run, suites.runSuite |
 | `ReadTail` | `(r io.Reader) string` | ReadTail reads r to its end and returns its last MaxLogBytes; a read error ends it early with what was read. | `runner/result/logtail.go:41` | boot.logs |
-| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.composeFailed, boot.missingSecret, boot.planApp, boot.serviceImage, +11 more |
-| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, boot.composeFailed, githubapp.summary.annotations, result.CodeSpan, +4 more |
+| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.composeFailed, boot.missingSecret, boot.planApp, boot.serviceImage, +16 more |
+| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, boot.composeFailed, githubapp.summary.annotations, result.CodeSpan, +5 more |
 | `CodeBlock` | `(s string, maxRunes int) string` | CodeBlock renders untrusted text, cut to its last maxRunes runes (a failure is at the end of a log), as a fenced code block. | `runner/result/markdown.go:35` | suites.exitFinding, suites.noResults, suites.testFinding |
 
 ### `github.com/august-dev/august/runner/sandbox`
@@ -851,12 +854,12 @@
 | `Budget.Remaining` | `() Limits` | Remaining is what is left to reserve. | `runner/sandbox/budget.go:76` | exported API / interface |
 | `Budget.remaining` | `() Limits` | _(no doc comment)_ | `runner/sandbox/budget.go:82` | sandbox.Budget.Remaining, sandbox.Budget.Reserve |
 | `orShare` | `[T float64 \| int64](want T, total T) T` | orShare returns want, or DefaultShare of total when want is zero. | `runner/sandbox/budget.go:92` | sandbox.Budget.Reserve |
-| `ValidName` | `(name string) bool` | ValidName reports whether name can be a container's host name on the sandbox network. | `runner/sandbox/spec.go:81` | compose.File.service |
-| `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:84` | docker.Provider.Create |
-| `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:101` | docker.Provider.Create |
-| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:126` | config.Config.validate, egress.NewPolicy, sandbox.Spec.Validate |
-| `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:184` | docker.box.Start |
-| `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:203` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
+| `ValidName` | `(name string) bool` | ValidName reports whether name can be a container's host name on the sandbox network. | `runner/sandbox/spec.go:84` | compose.File.service, security.Target.url |
+| `Spec.WithDefaults` | `() Spec` | WithDefaults returns s with zero limits and TTL set to the defaults. | `runner/sandbox/spec.go:87` | docker.Provider.Create |
+| `Spec.Validate` | `() error` | Validate checks a spec after WithDefaults. | `runner/sandbox/spec.go:108` | docker.Provider.Create |
+| `ValidateHost` | `(h string) error` | ValidateHost checks one egress allowlist entry. | `runner/sandbox/spec.go:133` | config.Config.validate, egress.NewPolicy, sandbox.Spec.Validate |
+| `ContainerSpec.Validate` | `() error` | Validate checks a container spec. | `runner/sandbox/spec.go:199` | docker.box.Start |
+| `invalid` | `(format string, a ...any) error` | _(no doc comment)_ | `runner/sandbox/spec.go:218` | sandbox.Budget.Reserve, sandbox.ContainerSpec.Validate, sandbox.Spec.Validate, sandbox.ValidateHost |
 
 ### `github.com/august-dev/august/runner/sandbox/docker`
 | Name | Signature | Description | Defined in | Used by |
@@ -867,19 +870,19 @@
 | `box.has` | `(id string) bool` | _(no doc comment)_ | `runner/sandbox/docker/box.go:75` | docker.box.use |
 | `box.Start` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec) (github.com/august-dev/august/runner/sandbox.Container, error)` | Start creates and starts a container within the sandbox's budget. | `runner/sandbox/docker/box.go:83` | exported API / interface |
 | `box.startMember` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits) (string, error)` | startMember points c at its proxy, if it has one, and starts it. | `runner/sandbox/docker/box.go:112` | docker.box.Start |
-| `box.Remove` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) error` | Remove deletes one container and returns its budget. | `runner/sandbox/docker/box.go:134` | exported API / interface |
-| `box.create` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits, at placement) (string, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:161` | docker.box.startMember, docker.box.startProxy |
-| `box.start` | `(ctx context.Context, id string, name string, more []string) error` | start joins the container to more networks, then starts it. | `runner/sandbox/docker/box.go:203` | docker.box.create |
-| `Provider.ensureImage` | `(ctx context.Context, ref string) error` | ensureImage pulls ref unless the daemon has it. | `runner/sandbox/docker/box.go:216` | docker.box.create |
-| `box.Exec` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, e github.com/august-dev/august/runner/sandbox.ExecSpec) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | Exec runs a command and waits for it. | `runner/sandbox/docker/box.go:238` | exported API / interface |
-| `Provider.exitCode` | `(ctx context.Context, execID string) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | exitCode waits briefly for an exec whose output has ended to be reaped. | `runner/sandbox/docker/box.go:289` | docker.box.Exec |
-| `box.CopyIn` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, dir string, tar io.Reader) error` | CopyIn extracts the tar stream into dir. | `runner/sandbox/docker/box.go:308` | exported API / interface |
-| `box.CopyOut` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, path string) (io.ReadCloser, error)` | CopyOut returns path as a tar stream. | `runner/sandbox/docker/box.go:321` | exported API / interface |
-| `box.Wait` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (int, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:337` | exported API / interface |
-| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:355` | exported API / interface |
-| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:375` | exported API / interface |
-| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:393` | docker.box.Exec, docker.box.create |
-| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:402` | docker.box.Exec |
+| `box.Remove` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) error` | Remove deletes one container and returns its budget. | `runner/sandbox/docker/box.go:133` | exported API / interface |
+| `box.create` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.ContainerSpec, lim github.com/august-dev/august/runner/sandbox.Limits, at placement) (string, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:160` | docker.box.startMember, docker.box.startProxy |
+| `box.start` | `(ctx context.Context, id string, name string, more []string) error` | start joins the container to more networks, then starts it. | `runner/sandbox/docker/box.go:202` | docker.box.create |
+| `Provider.ensureImage` | `(ctx context.Context, ref string) error` | ensureImage pulls ref unless the daemon has it. | `runner/sandbox/docker/box.go:215` | docker.box.create |
+| `box.Exec` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, e github.com/august-dev/august/runner/sandbox.ExecSpec) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | Exec runs a command and waits for it. | `runner/sandbox/docker/box.go:237` | exported API / interface |
+| `Provider.exitCode` | `(ctx context.Context, execID string) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | exitCode waits briefly for an exec whose output has ended to be reaped. | `runner/sandbox/docker/box.go:288` | docker.box.Exec |
+| `box.CopyIn` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, dir string, tar io.Reader) error` | CopyIn extracts the tar stream into dir. | `runner/sandbox/docker/box.go:307` | exported API / interface |
+| `box.CopyOut` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, path string) (io.ReadCloser, error)` | CopyOut returns path as a tar stream. | `runner/sandbox/docker/box.go:320` | exported API / interface |
+| `box.Wait` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (int, error)` | Logs returns the container's stdout and stderr so far, interleaved. | `runner/sandbox/docker/box.go:336` | exported API / interface |
+| `box.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | _(no doc comment)_ | `runner/sandbox/docker/box.go:354` | exported API / interface |
+| `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:374` | exported API / interface |
+| `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:392` | docker.box.Exec, docker.box.create |
+| `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:401` | docker.box.Exec |
 | `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:55` | testbox.New |
 | `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:79` | testbox.New |
 | `Provider.Name` | `() string` | Name is "docker". | `runner/sandbox/docker/docker.go:82` | exported API / interface |
@@ -890,10 +893,11 @@
 | `labels` | `(spec github.com/august-dev/august/runner/sandbox.Spec, now time.Time) map[string]string` | labels are the spec's labels plus the provider's own. | `runner/sandbox/docker/docker.go:160` | docker.Provider.Create |
 | `Provider.Sweep` | `(ctx context.Context) (int, error)` | Sweep destroys every sandbox whose TTL has passed. | `runner/sandbox/docker/docker.go:171` | exported API / interface |
 | `Provider.destroy` | `(ctx context.Context, runID string) error` | destroy removes every container and the network labeled with runID. | `runner/sandbox/docker/docker.go:193` | docker.Provider.Create, docker.Provider.Sweep, docker.box.Destroy |
-| `box.startProxy` | `(ctx context.Context, name string, hosts []string) (string, error)` | startProxy starts an egress proxy allowing hosts, on the sandbox's second network, which has a route out, joined to the sandbox network under name. | `runner/sandbox/docker/egress.go:31` | docker.Provider.Create, docker.box.acquireBuildProxy |
-| `box.acquireBuildProxy` | `(ctx context.Context) error` | acquireBuildProxy starts the build proxy for the first builder. | `runner/sandbox/docker/egress.go:44` | docker.box.startMember |
-| `box.releaseBuildProxy` | `(ctx context.Context)` | releaseBuildProxy removes the build proxy with the last builder, so containers started after the build cannot reach registries. | `runner/sandbox/docker/egress.go:60` | docker.box.Remove, docker.box.startMember |
-| `box.proxyEnv` | `(c github.com/august-dev/august/runner/sandbox.ContainerSpec, proxyName string) map[string]string` | proxyEnv points c's HTTP clients at the proxy, and lets them reach the containers already in the sandbox (and c itself) directly. | `runner/sandbox/docker/egress.go:78` | docker.box.startMember |
+| `box.startProxy` | `(ctx context.Context, name string, hosts []string) (string, error)` | startProxy starts an egress proxy allowing hosts, on the sandbox's second network, which has a route out, joined to the sandbox network under name. | `runner/sandbox/docker/egress.go:33` | docker.Provider.Create, docker.box.acquireProxy |
+| `box.sideHosts` | `(role github.com/august-dev/august/runner/sandbox.Role) []string` | sideHosts is what role's proxy allows: builders reach registries and the run's allowlist; scanners reach their own few hosts and nothing else. | `runner/sandbox/docker/egress.go:57` | docker.box.acquireProxy |
+| `box.acquireProxy` | `(ctx context.Context, role github.com/august-dev/august/runner/sandbox.Role) error` | acquireProxy starts role's proxy for its first container. | `runner/sandbox/docker/egress.go:65` | docker.box.startMember |
+| `box.releaseProxy` | `(ctx context.Context, role github.com/august-dev/august/runner/sandbox.Role)` | releaseProxy removes role's proxy with its last container, so containers started afterwards cannot reach its hosts (registries, after the build). | `runner/sandbox/docker/egress.go:86` | docker.box.Remove, docker.box.startMember |
+| `box.proxyEnv` | `(c github.com/august-dev/august/runner/sandbox.ContainerSpec, proxyName string) map[string]string` | proxyEnv points c's HTTP clients at the proxy, and lets them reach the containers already in the sandbox (and c itself) directly. | `runner/sandbox/docker/egress.go:108` | docker.box.startMember |
 | `imageRepo` | `(runID string) string` | imageRepo is the repository loaded images are named in, one per sandbox. | `runner/sandbox/docker/image.go:24` | docker.Provider.removeImages, docker.box.LoadImage, docker.box.Start |
 | `checkImageRef` | `(ref string, own string) error` | checkImageRef refuses an image another sandbox loaded. | `runner/sandbox/docker/image.go:33` | docker.box.Start |
 | `box.LoadImage` | `(ctx context.Context, tarball io.Reader) (string, error)` | LoadImage loads an image built in the sandbox under a sandbox-scoped name. | `runner/sandbox/docker/image.go:54` | exported API / interface |
@@ -933,6 +937,46 @@
 | `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:290` | sandboxtest.Run |
 | `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:308` | sandboxtest.Run |
 | `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:319` | sandboxtest.Run |
+
+### `github.com/august-dev/august/runner/security`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `tool.normalize` | `(raw []byte) (Result, error)` | normalize turns a tool's SARIF report into findings and the cleaned report kept as their evidence. | `runner/security/normalize.go:20` | security.tool.run |
+| `sarifRun.clean` | `(t tool)` | clean makes rule IDs the tool's own, file locations repository paths and, for a tool that reports secrets, replaces its messages, which may quote them. | `runner/security/normalize.go:46` | security.tool.normalize |
+| `sarifRun.stripSnippets` | `()` | stripSnippets removes every matched text from the run's results. | `runner/security/normalize.go:72` | security.tool.normalize |
+| `tool.findings` | `(run *sarifRun) []github.com/august-dev/august/runner/client.NewFinding` | findings are the run's results as findings, in a stable order (file, then line), so occurrence numbers do not change between runs. | `runner/security/normalize.go:85` | security.tool.normalize |
+| `tool.perRuleFindings` | `(run *sarifRun, results []sarifResult) []github.com/august-dev/august/runner/client.NewFinding` | perRuleFindings makes one finding per rule, listing where it was seen. | `runner/security/normalize.go:121` | security.tool.findings |
+| `tool.finding` | `(rule sarifRule, res *sarifResult, fingerprint string) github.com/august-dev/august/runner/client.NewFinding` | finding is the part of a finding the rule and the result decide. | `runner/security/normalize.go:159` | security.tool.findings, security.tool.perRuleFindings |
+| `tool.truncated` | `(more int) github.com/august-dev/august/runner/client.NewFinding` | truncated is the info finding that says how many findings were left out. | `runner/security/normalize.go:182` | security.tool.normalize |
+| `sarifMessage.text` | `() string` | text is a SARIF message's plain text, else its Markdown. | `runner/security/normalize.go:193` | security.osv, security.sarifResult.snippet, security.semgrep, security.zap, +1 more |
+| `score.UnmarshalJSON` | `(b []byte) error` | UnmarshalJSON accepts "7.5" and 7.5. | `runner/security/sarif.go:105` | exported API / interface |
+| `decodeSARIF` | `(raw []byte) (*sarifLog, error)` | decodeSARIF reads a report. | `runner/security/sarif.go:121` | security.tool.normalize |
+| `sarifRun.rule` | `(res *sarifResult) sarifRule` | rule finds a result's rule by index, else by ID; tools fill one or both. | `runner/security/sarif.go:133` | security.tool.findings, security.tool.perRuleFindings |
+| `sarifResult.physical` | `() *sarifPhysical` | physical is a result's first physical location, if any. | `runner/security/sarif.go:147` | security.sarifResult.line, security.sarifResult.snippet, security.sarifResult.uri |
+| `sarifResult.line` | `() int` | line is the result's start line, 0 when unknown. | `runner/security/sarif.go:157` | security.tool.findings |
+| `sarifResult.snippet` | `() string` | snippet is the text of the result's first location, if the tool gave it. | `runner/security/sarif.go:165` | security.semgrep |
+| `sarifResult.uri` | `() string` | uri is the result's first location, as the tool wrote it. | `runner/security/sarif.go:173` | security.gitleaks, security.sarifRun.clean, security.tool.findings, security.tool.perRuleFindings |
+| `severity` | `(rule sarifRule, res *sarifResult) github.com/august-dev/august/runner/client.Severity` | Severity mapping (test-phases.md#security-findings): a rule's security-severity score wins when it has one; otherwise the result's level, or its rule's default level, or SARIF's default, warning. score ≥ 9.0 critical · ≥ 7.0 high · ≥ 4.0 medium · > 0 low · 0 info level error high · warning medium · note low · none info | `runner/security/sarif.go:186` | security.tool.finding |
+| `repoPath` | `(uri string) string` | repoPath turns a tool's file URI (relative, absolute, or file://) into a path in the repository, so reports and fingerprints do not depend on where the checkout sat in the container. | `runner/security/sarif.go:220` | security.sarifRun.clean |
+| `pageURL` | `(raw string) string` | pageURL is a scanned URL without its query and fragment: the page, not the values the scan happened to send. | `runner/security/sarif.go:235` | security.tool.perRuleFindings |
+| `Result.ArtifactName` | `() string` | ArtifactName is the name of the result's sarif artifact. | `runner/security/security.go:62` | exported API / interface |
+| `tool.run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root) (Result, error)` | run starts the scanner in sb, gives it its inputs, runs it and reads its report. | `runner/security/security.go:106` | security.Dynamic, security.Static |
+| `tool.copyIn` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, root *os.Root) error` | copyIn gives the scanner the checkout, under srcDir, and its own files. | `runner/security/security.go:149` | security.tool.run |
+| `readReport` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, p string) ([]byte, error)` | readReport reads the report file p from c. | `runner/security/security.go:167` | security.tool.run |
+| `tool.failed` | `(why string, log string) Result` | failed is the info finding of a scan that did not finish. | `runner/security/security.go:190` | security.tool.run |
+| `Static` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Security) ([]Result, error)` | Static runs Semgrep, osv-scanner and gitleaks on the checkout in root, one after another so that together they never hold more of the sandbox's budget than the largest of them. | `runner/security/static.go:39` | exported API / interface |
+| `staticTool` | `(name string, label string, image string, limits github.com/august-dev/august/runner/sandbox.Limits) tool` | staticTool is what the static scanners share. | `runner/security/static.go:56` | security.gitleaks, security.osv, security.semgrep |
+| `semgrep` | `() tool` | semgrep scans the code with August's rules, offline: no registry, no metrics, no version check. | `runner/security/static.go:66` | security.Static |
+| `ruleFiles` | `() map[string]string` | ruleFiles are the embedded rules, by their path under workDir. | `runner/security/static.go:94` | security.semgrep |
+| `osv` | `() tool` | osv checks the lockfiles' dependencies against the OSV database. | `runner/security/static.go:116` | security.Static |
+| `osvPackage` | `(res *sarifResult) string` | osvPackage is the vulnerable package a result names, if it names one. | `runner/security/static.go:150` | security.osv |
+| `gitleaks` | `() tool` | gitleaks looks for secrets in the files of the commit under test. | `runner/security/static.go:162` | security.Static |
+| `firstSentence` | `(s string) string` | firstSentence is s up to its first sentence end, for a title. | `runner/security/static.go:184` | security.semgrep |
+| `Target.url` | `() (string, error)` | url is the target's address on the sandbox network. | `runner/security/zap.go:44` | security.zap |
+| `Dynamic` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, target Target, c github.com/august-dev/august/runner/config.Security) (*Result, error)` | Dynamic runs ZAP's passive scan against the booted app: the spider walks the app's own pages and the passive rules read the responses; no attack is sent. | `runner/security/zap.go:59` | exported API / interface |
+| `zap` | `(target Target) (tool, error)` | zap is the ZAP run against target. | `runner/security/zap.go:75` | security.Dynamic |
+| `zapFix` | `(rule sarifRule, _ *sarifResult) string` | zapFix points at ZAP's own explanation of the alert, which says how to fix it. | `runner/security/zap.go:104` | security.zap |
+| `zapPlanYAML` | `(url string) string` | zapPlanYAML is the automation plan: one context holding only the target, the spider and the passive scan inside it, and a SARIF report. | `runner/security/zap.go:117` | security.zap |
 
 ### `github.com/august-dev/august/runner/suites`
 | Name | Signature | Description | Defined in | Used by |

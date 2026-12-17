@@ -1,0 +1,70 @@
+# August's Semgrep rules for Python. Messages never quote the code.
+rules:
+  - id: august.python.shell-true
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A command runs through the shell with shell=True and a non-constant command. A value containing ; or $( )
+      runs commands of its own. Pass the command as a list without shell=True.
+    metadata: { cwe: "CWE-78", category: security }
+    patterns:
+      - pattern: subprocess.$FN($CMD, ..., shell=True, ...)
+      - pattern-not: subprocess.$FN("...", ..., shell=True, ...)
+
+  - id: august.python.sql-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An SQL query is built with string formatting. A crafted value can read or change any data. Pass values as
+      parameters: cursor.execute("... WHERE id = %s", (value,)).
+    metadata: { cwe: "CWE-89", category: security }
+    pattern-either:
+      - pattern: $CUR.execute("..." % $X, ...)
+      - pattern: $CUR.execute("..." + $X, ...)
+      - pattern: $CUR.execute("...".format(...), ...)
+      - pattern: $CUR.execute(f"...{$X}...", ...)
+
+  - id: august.python.unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load without a safe loader can build arbitrary Python objects, which runs code from the document. Use
+      yaml.safe_load.
+    metadata: { cwe: "CWE-502", category: security }
+    pattern-either:
+      - patterns:
+          - pattern: yaml.load(...)
+          - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=CSafeLoader, ...)
+      - pattern: yaml.unsafe_load(...)
+
+  - id: august.python.pickle-load
+    languages: [python]
+    severity: WARNING
+    message: >-
+      pickle runs code from the data it loads. Never unpickle data a user could have touched; use JSON for data
+      that crosses a trust boundary.
+    metadata: { cwe: "CWE-502", category: security }
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+
+  - id: august.python.tls-verification-off
+    languages: [python]
+    severity: WARNING
+    message: >-
+      TLS certificate checks are turned off (verify=False), so anyone on the network path can read and change
+      this traffic. Remove it; for a private CA, pass verify="/path/to/ca.pem".
+    metadata: { cwe: "CWE-295", category: security }
+    pattern: requests.$FN(..., verify=False, ...)
+
+  - id: august.python.flask-debug
+    languages: [python]
+    severity: WARNING
+    message: >-
+      The Flask debugger is on. Anyone who can reach it can run code on the server. Turn debug off outside local
+      development, for example from an environment variable.
+    metadata: { cwe: "CWE-489", category: security }
+    pattern: $APP.run(..., debug=True, ...)

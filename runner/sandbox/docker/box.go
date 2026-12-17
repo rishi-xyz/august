@@ -40,10 +40,10 @@ type box struct {
 	containers map[string]member // by container ID
 	images     int               // images loaded so far, for naming
 
-	// bmu serializes builder starts and removals, which share the build proxy.
-	bmu        sync.Mutex
-	builders   int
-	buildProxy string // container ID while builders run
+	// bmu serializes starts and removals of the roles with a proxy of
+	// their own (builders, scanners), which share it.
+	bmu  sync.Mutex
+	side map[sandbox.Role]*sideProxy
 }
 
 // member is a container of the sandbox.
@@ -110,13 +110,12 @@ func (s *box) Start(ctx context.Context, c sandbox.ContainerSpec) (sandbox.Conta
 // startMember points c at its proxy, if it has one, and starts it. A
 // builder uses the build proxy, started with the first builder.
 func (s *box) startMember(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.Limits) (string, error) {
-	proxy := ""
+	proxy, side := sideProxyName[c.Role]
 	switch {
-	case c.Role == sandbox.RoleBuilder:
-		if err := s.acquireBuildProxy(ctx); err != nil {
+	case side:
+		if err := s.acquireProxy(ctx, c.Role); err != nil {
 			return "", err
 		}
-		proxy = buildEgressName
 	case len(s.spec.Egress) > 0:
 		proxy = egressName
 	}
@@ -124,8 +123,8 @@ func (s *box) startMember(ctx context.Context, c sandbox.ContainerSpec, lim sand
 		c.Env = s.proxyEnv(c, proxy)
 	}
 	id, err := s.create(ctx, c, lim, placement{networks: []string{s.network}})
-	if err != nil && c.Role == sandbox.RoleBuilder {
-		s.releaseBuildProxy(context.WithoutCancel(ctx))
+	if err != nil && side {
+		s.releaseProxy(context.WithoutCancel(ctx), c.Role)
 	}
 	return id, err
 }
@@ -145,8 +144,8 @@ func (s *box) Remove(ctx context.Context, c sandbox.Container) error {
 	delete(s.containers, c.ID)
 	s.cmu.Unlock()
 	s.budget.Release(m.name)
-	if m.role == sandbox.RoleBuilder {
-		s.releaseBuildProxy(ctx)
+	if _, side := sideProxyName[m.role]; side {
+		s.releaseProxy(ctx, m.role)
 	}
 	return nil
 }

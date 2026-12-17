@@ -1,0 +1,24 @@
+{
+  "version": "2.1.0",
+  "runs": [{
+    "tool": {"driver": {"name": "osv-scanner", "rules": [
+      {"id": "CVE-2021-0001", "shortDescription": {"text": "CVE-2021-0001: Remote code execution in pkg"},
+       "properties": {"security-severity": "9.8"}},
+      {"id": "MAL-2025-1", "shortDescription": {"text": "MAL-2025-1: Malicious code in evil-pkg"}},
+      {"id": "GHSA-aaaa-bbbb-cccc", "shortDescription": {"text": "GHSA-aaaa-bbbb-cccc: ReDoS in pkg"},
+       "properties": {"security-severity": 5.3}}
+    ]}},
+    "results": [
+      {"ruleId": "CVE-2021-0001", "ruleIndex": 0, "level": "warning",
+       "message": {"text": "Package '@scope/pkg@1.0.0' is vulnerable to 'CVE-2021-0001' (also known as 'GHSA-xxxx-yyyy-zzzz')."},
+       "partialFingerprints": {"primaryLocationLineHash": "abc"},
+       "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///tmp/scan/src/web/package-lock.json"}}}]},
+      {"ruleId": "MAL-2025-1", "ruleIndex": 1, "level": "warning",
+       "message": {"text": "Package 'evil-pkg@6.6.6' is vulnerable to 'MAL-2025-1'."},
+       "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///tmp/scan/src/web/package-lock.json"}}}]},
+      {"ruleId": "GHSA-aaaa-bbbb-cccc", "ruleIndex": 2, "level": "warning",
+       "message": {"text": "Package '@scope/pkg@1.0.0' is vulnerable to 'GHSA-aaaa-bbbb-cccc'."},
+       "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///tmp/scan/src/web/package-lock.json"}}}]}
+    ]
+  }]
+}

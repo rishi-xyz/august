@@ -14,7 +14,7 @@ Built in 3.1. Callers use only these two interfaces ([`sandbox.go`](../../runner
 `Spec` carries the run ID, the sandbox's total **limits** (CPU, memory, disk, pids), a **TTL** (default 30 min, at most 6 h), the **egress allowlist** and the runtime (`runsc`, `runc`, or empty for the strongest available).
 - **Egress entries are host names only** (`api.example.com` or `*.example.com`). IP addresses are refused, so the cloud metadata address and internal networks can never be allowed.
 - **Limits are for the whole sandbox.** Each container reserves its share from a shared `Budget` before it starts; a limit it leaves at zero reserves a quarter of the sandbox's. A container that doesn't fit fails with `ErrOverBudget`, so the containers together never exceed the sandbox's limits.
-- **Container roles:** `app` (customer code, untrusted), `service` (database or stub) and `agent` (ours). Container names are DNS labels.
+- **Container roles:** `app` (customer code, untrusted), `service` (database or stub), `agent` (ours), `builder` (builds untrusted code) and `scanner` (our security scanners, [test-phases](test-phases.md#security-phases-runnersecurity-built-in-47)). Container names are DNS labels.
 
 | Provider | Where | Isolation | Status |
 |---|---|---|---|
@@ -32,10 +32,11 @@ Built in 3.2. Every resource carries the labels `dev.august.sandbox=<run id>` an
   - Without `EgressImage`, a spec with an allowlist fails with `ErrUnavailable`: it is never silently ignored.
 - **Each container:** all capabilities dropped except `CHOWN DAC_OVERRIDE FOWNER FSETID KILL SETGID SETUID NET_BIND_SERVICE`; `no-new-privileges`; an init process; CPU, memory (no swap) and pid caps from the `Budget`; logs capped at 10 MB.
 - **Builder** containers (role `builder`, [ADR-0009](../decisions/0009-rootless-buildkit-builds.md)) keep only `SETUID` and `SETGID`, with seccomp and AppArmor unconfined and `no-new-privileges` off, which rootless BuildKit needs. They use the **build proxy** `egress-build` (registries in `Spec.BuildEgress`, default `DefaultBuildEgress`, plus the run's allowlist). It starts with the first builder and is removed with the last (`Sandbox.Remove`), so containers started after the build never reach registries.
+- **Scanner** containers (role `scanner`, built in 4.7) use the **scan proxy** `egress-scan`, which allows `Spec.ScanEgress` only (default `DefaultScanEgress`: `api.osv.dev`) and never the run's allowlist. Like the build proxy, it starts with the first scanner and is removed with the last. Any container on the network could connect to a running proxy; the scan proxy reaches only the OSV API, which is no use for exfiltration beyond what the app's own allowlist gives it.
 - **`LoadImage`** treats the tarball as hostile: it rewrites every name inside it (`manifest.json` RepoTags, `index.json` name annotations, the legacy `repositories` file) to `august-run-<id>:<n>` before the daemon sees it, so a compromised build cannot retag images other sandboxes use. The tarball is capped at the disk limit. `Destroy` and `Sweep` remove **tags**, never image IDs, since a build can produce an image identical to a shared one.
 - **`Start` refuses another sandbox's images.** The daemon uses a local image before pulling, so a container could otherwise start from another run's build. Names in `august-run-*` other than the sandbox's own are refused under every spelling (`docker.io/library/…`, by digest), and so are image IDs and ID prefixes. Without the check, all four spellings in `TestLoadImage` started the other run's image.
 - **Not yet enforced:** the disk limit (Docker's size option needs overlay2 on xfs with project quotas), and killing an exec past its timeout (Docker has no API for it; the process ends with the sandbox).
-- **Tests:** `TestEgress` builds the runner image and checks that example.com is reachable through the proxy, while example.org, 1.1.1.1 and the metadata address are not, and nothing is reachable without the proxy. `runner/sandbox/sandboxtest` is the conformance suite every provider must pass: exec, timeouts, name-based networking, **no egress** (1.1.1.1, the metadata address, example.com), copy in/out, logs, budget, destroy, sweep, and refusing another sandbox's container.
+- **Tests:** `TestScannerProxy` checks that a scanner reaches its own host but not the run's allowlist, and that the proxy ends with the last scanner. `TestEgress` builds the runner image and checks that example.com is reachable through the proxy, while example.org, 1.1.1.1 and the metadata address are not, and nothing is reachable without the proxy. `runner/sandbox/sandboxtest` is the conformance suite every provider must pass: exec, timeouts, name-based networking, **no egress** (1.1.1.1, the metadata address, example.com), copy in/out, logs, budget, destroy, sweep, and refusing another sandbox's container.
 
 ## Host setup
 A runner host needs two networks per concurrent run. Docker's default address pools allow about 30 networks in all, so a runner host sets larger pools in `/etc/docker/daemon.json`:
@@ -54,6 +55,8 @@ network: august-run-<id>   (internal, no default route)
   egress     filtering proxy (allowlist only)        ← the ONLY way out
   agent      Playwright + Chromium (our image)       ← talks to app via http://app:<port>
   tests-N    the repo's own test suites (app image)  ← untrusted; one at a time (test-phases.md)
+  semgrep…   security scanners, one at a time         ← ours, pinned images (test-phases)
+  zap        passive DAST against http://app:<port> ← ours; target fixed in code
 ```
 
 ## Networking

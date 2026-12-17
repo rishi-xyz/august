@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/august-dev/august/runner/repo"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
 )
@@ -209,11 +210,6 @@ func Pull(ctx context.Context, sb sandbox.Sandbox, image string) (string, error)
 	if !imageRefRe.MatchString(image) {
 		return "", &Error{Reason: fmt.Sprintf("%q is not an image reference", image)}
 	}
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	file := "FROM " + image + "\n"
-	_ = tw.WriteHeader(&tar.Header{Name: "ctx/Dockerfile", Mode: 0o644, Uid: builderUID, Gid: builderUID, Size: int64(len(file))})
-	_, _ = tw.Write([]byte(file))
-	_ = tw.Close()
-	return Dockerfile(ctx, sb, Request{Context: &buf, Dockerfile: "Dockerfile"})
+	dockerfile := repo.Files("ctx", builderUID, builderUID, map[string]string{"Dockerfile": "FROM " + image + "\n"})
+	return Dockerfile(ctx, sb, Request{Context: dockerfile, Dockerfile: "Dockerfile"})
 }
