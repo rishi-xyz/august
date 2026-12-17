@@ -6,15 +6,33 @@ import (
 	"testing"
 )
 
+// cliCase is one CLI invocation and what it must produce: the exit code,
+// and text the outputs must contain.
+type cliCase struct {
+	name       string
+	args       []string
+	wantCode   int
+	wantStdout string
+	wantStderr string
+}
+
+func (c cliCase) check(t *testing.T) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	if got := run(c.args, &out, &errOut); got != c.wantCode {
+		t.Errorf("exit code = %d, want %d; stderr: %s", got, c.wantCode, errOut.String())
+	}
+	if !strings.Contains(out.String(), c.wantStdout) {
+		t.Errorf("stdout = %q, want it to contain %q", out.String(), c.wantStdout)
+	}
+	if !strings.Contains(errOut.String(), c.wantStderr) {
+		t.Errorf("stderr = %q, want it to contain %q", errOut.String(), c.wantStderr)
+	}
+}
+
 func TestRun(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name       string
-		args       []string
-		wantCode   int
-		wantStdout string
-		wantStderr string
-	}{
+	tests := []cliCase{
 		{name: "no args", args: nil, wantCode: 2, wantStderr: "Usage:"},
 		{name: "version", args: []string{"version"}, wantCode: 0, wantStdout: "august dev"},
 		{name: "help", args: []string{"--help"}, wantCode: 0, wantStdout: "Commands:"},
@@ -28,16 +46,7 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			var out, errOut bytes.Buffer
-			if got := run(tt.args, &out, &errOut); got != tt.wantCode {
-				t.Errorf("exit code = %d, want %d", got, tt.wantCode)
-			}
-			if !strings.Contains(out.String(), tt.wantStdout) {
-				t.Errorf("stdout = %q, want it to contain %q", out.String(), tt.wantStdout)
-			}
-			if !strings.Contains(errOut.String(), tt.wantStderr) {
-				t.Errorf("stderr = %q, want it to contain %q", errOut.String(), tt.wantStderr)
-			}
+			tt.check(t)
 		})
 	}
 }

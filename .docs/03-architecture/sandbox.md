@@ -19,7 +19,7 @@ Built in 3.1. Callers use only these two interfaces ([`sandbox.go`](../../runner
 | Provider | Where | Isolation | Status |
 |---|---|---|---|
 | `docker` | Local dev; our cloud MVP | gVisor `runsc` runtime when available. Without it (local dev), plain `runc` plus a warning | MVP |
-| `selfhosted` | Customer's GitHub Actions / self-hosted runner | Whatever the customer's runner gives (Docker on the runner); their infrastructure, their trust | MVP |
+| `selfhosted` | Customer's GitHub Actions / self-hosted runner | Whatever the customer's runner gives (Docker on the runner); their infrastructure, their trust. It is the Docker provider, run by `august run` on their machine ([runner README](../../runner/README.md), [ADR-0010](../decisions/0010-self-hosted-cli-and-action.md)); no gVisor on GitHub's hosted runners | MVP |
 | `firecracker` | Our cloud at scale | microVM per run | later |
 
 ## Docker provider (`runner/sandbox/docker`)

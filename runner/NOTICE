@@ -1,0 +1,7 @@
+August
+Copyright 2026 the August authors
+
+This directory holds the August runner (the `august` CLI), licensed under the Apache License,
+Version 2.0 (see LICENSE in this directory). The rest of the repository is
+proprietary unless its own directory says otherwise; see LICENSE.md at the
+repository root.

@@ -78,7 +78,7 @@
 - [ ] 5.7 Settings: secrets, members, billing placeholder
 
 ## Phase 6: Self-hosted runner (open source)
-- [ ] 6.1 Runner CLI packaged (Apache-2.0)
+- [x] 6.1 Runner CLI packaged (Apache-2.0): `august run`/`validate` surface and exit codes, reproducible static binaries + checksums, runner and agent images, release workflow (`runner/README.md`)
 - [ ] 6.2 GitHub Action wrapper (`action/`)
 - [ ] 6.3 Results upload with an org API token, or local HTML report only
 

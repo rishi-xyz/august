@@ -616,10 +616,26 @@
 |---|---|---|---|---|
 | `runEgress` | `(args []string, stderr io.Writer) int` | runEgress serves the sandbox's egress proxy until SIGTERM. | `runner/cmd/august/egress.go:20` | august.run |
 | `serve` | `(srv *net/http.Server, log *log/slog.Logger, what string) int` | serve runs srv until SIGTERM or SIGINT, then shuts it down gracefully; the result is the exit code. | `runner/cmd/august/egress.go:48` | august.runEgress, august.runIDP |
+| `githubError` | `(w io.Writer, file string, line int, title string, msg string)` | githubError writes an error annotation on file (a path from the workspace root) at line; line 0 means the whole file. | `runner/cmd/august/github.go:20` | august.reportBlocker, august.reportConfigError, august.runValidate |
 | `runIDP` | `(args []string, stderr io.Writer) int` | runIDP serves the mock OpenID Connect provider until SIGTERM. | `runner/cmd/august/idp.go:18` | august.run |
-| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:27` | entrypoint |
-| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:32` | august.main |
+| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:52` | entrypoint |
+| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:57` | august.main |
 | `runProbe` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runProbe waits for a URL to answer 2xx; exit 0 when it does, 1 on timeout. | `runner/cmd/august/probe.go:14` | august.run |
+| `repoFlags.register` | `(fs *flag.FlagSet)` | _(no doc comment)_ | `runner/cmd/august/repo.go:24` | august.openCommand |
+| `repoFlags.problems` | `(stdout io.Writer, stderr io.Writer) io.Writer` | problems is where problems go: stdout as workflow commands for GitHub (the way linters report there), else stderr. | `runner/cmd/august/repo.go:32` | august.openCommand, august.reportResult |
+| `repoFlags.check` | `() error` | _(no doc comment)_ | `runner/cmd/august/repo.go:39` | august.parseFlags |
+| `openRepo` | `(r repoFlags) (*repo, error)` | openRepo opens the checkout and resolves its config. | `runner/cmd/august/repo.go:59` | august.openCommand |
+| `loadConfig` | `(fsys io/fs.FS, name string) (*github.com/august-dev/august/runner/config.Config, string, error)` | loadConfig reads the named file, or finds one in config.Paths. | `runner/cmd/august/repo.go:74` | august.openRepo |
+| `reportConfigError` | `(w io.Writer, r repoFlags, err error) bool` | reportConfigError prints an invalid file's problems, as annotations when asked, and reports whether err was one. | `runner/cmd/august/repo.go:89` | august.openCommand |
+| `openCommand` | `(name string, args []string, stdout io.Writer, stderr io.Writer, define func(*flag.FlagSet)) (*repo, repoFlags, int)` | openCommand parses a repository command's flags, after define adds the command's own, and opens the checkout. | `runner/cmd/august/repo.go:110` | august.runRun, august.runValidate |
+| `parseFlags` | `(fs *flag.FlagSet, args []string, rf *repoFlags) (code int, ok bool)` | parseFlags parses a repository command's flags. ok is false when the command must stop with code: help asked for (0) or a usage error (2). | `runner/cmd/august/repo.go:132` | august.openCommand |
+| `runRun` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runRun runs the whole pipeline on a checkout: the self-hosted mode. | `runner/cmd/august/run.go:27` | august.run |
+| `reportResult` | `(stdout io.Writer, stderr io.Writer, rf repoFlags, res *github.com/august-dev/august/runner/pipeline.Result) int` | reportResult prints a finished run's outcome and turns it into the exit code. | `runner/cmd/august/run.go:57` | august.runRun |
+| `reportBlocker` | `(w io.Writer, rf repoFlags, b github.com/august-dev/august/runner/result.Blocker)` | reportBlocker prints why the app could not be tested. | `runner/cmd/august/run.go:73` | august.reportResult |
+| `runValidate` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runValidate checks the repository's august.yml and, with -print, shows the config a run would use: the file laid over what detection found. | `runner/cmd/august/validate.go:13` | august.run |
+| `printResolved` | `(w io.Writer, rp *repo) error` | printResolved writes the resolved config as YAML, then the evidence behind each value August chose, as comments. | `runner/cmd/august/validate.go:47` | august.runValidate |
+| `prune` | `(n *go.yaml.in/yaml/v4.Node)` | prune drops unset fields (empty, zero, null) from mappings, so the printed config shows only what is set. | `runner/cmd/august/validate.go:73` | august.printResolved, august.prune |
+| `unset` | `(n *go.yaml.in/yaml/v4.Node) bool` | _(no doc comment)_ | `runner/cmd/august/validate.go:91` | august.prune |
 
 ### `github.com/august-dev/august/runner/compose`
 | Name | Signature | Description | Defined in | Used by |
@@ -647,16 +663,17 @@
 | `Security.DynamicEnabled` | `() bool` | DynamicEnabled reports whether ZAP's passive scan runs; it does unless security.dynamic is off. | `runner/config/config.go:135` | security.Dynamic |
 | `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:151` | exported API / interface |
 | `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:161` | exported API / interface |
-| `Problem.String` | `() string` | _(no doc comment)_ | `runner/config/parse.go:31` | config.Error.Blocker, config.Error.Error |
+| `Problem.String` | `() string` | _(no doc comment)_ | `runner/config/parse.go:31` | august.reportConfigError, config.Error.Blocker, config.Error.Error |
 | `Error.Error` | `() string` | _(no doc comment)_ | `runner/config/parse.go:49` | exported API / interface |
 | `Error.Blocker` | `() github.com/august-dev/august/runner/result.Blocker` | Blocker turns the problems into the finding that stops the run. | `runner/config/parse.go:61` | exported API / interface |
-| `Load` | `(root io/fs.FS) (*Config, string, error)` | Load reads the config from the repository in root. | `runner/config/parse.go:81` | exported API / interface |
-| `Parse` | `(file string, data []byte) (*Config, error)` | Parse decodes and validates a file. | `runner/config/parse.go:112` | config.Load |
-| `dropExtensions` | `(n *go.yaml.in/yaml/v4.Node)` | dropExtensions removes "x-" keys from every mapping. | `runner/config/parse.go:133` | config.Parse, config.dropExtensions |
-| `lines` | `(root *go.yaml.in/yaml/v4.Node) map[string]int` | lines maps each field path ("app.port", "users[1].email") to its line, so validation problems can point at the source. | `runner/config/parse.go:150` | config.Parse |
-| `join` | `(path string, key string) string` | _(no doc comment)_ | `runner/config/parse.go:179` | config.lines, config.schemaGen.object |
-| `syntaxProblem` | `(err error) Problem` | _(no doc comment)_ | `runner/config/parse.go:188` | config.Parse, config.decodeProblems |
-| `decodeProblems` | `(err error) []Problem` | decodeProblems splits a decode error into one problem per field. | `runner/config/parse.go:198` | config.Parse |
+| `Load` | `(root io/fs.FS) (*Config, string, error)` | Load reads the config from the repository in root. | `runner/config/parse.go:81` | august.loadConfig |
+| `LoadFile` | `(root io/fs.FS, name string) (*Config, error)` | LoadFile reads and parses the config at name, a slash path in root. | `runner/config/parse.go:101` | august.loadConfig, config.Load |
+| `Parse` | `(file string, data []byte) (*Config, error)` | Parse decodes and validates a file. | `runner/config/parse.go:118` | config.LoadFile |
+| `dropExtensions` | `(n *go.yaml.in/yaml/v4.Node)` | dropExtensions removes "x-" keys from every mapping. | `runner/config/parse.go:139` | config.Parse, config.dropExtensions |
+| `lines` | `(root *go.yaml.in/yaml/v4.Node) map[string]int` | lines maps each field path ("app.port", "users[1].email") to its line, so validation problems can point at the source. | `runner/config/parse.go:156` | config.Parse |
+| `join` | `(path string, key string) string` | _(no doc comment)_ | `runner/config/parse.go:185` | config.lines, config.schemaGen.object |
+| `syntaxProblem` | `(err error) Problem` | _(no doc comment)_ | `runner/config/parse.go:194` | config.Parse, config.decodeProblems |
+| `decodeProblems` | `(err error) []Problem` | decodeProblems splits a decode error into one problem per field. | `runner/config/parse.go:204` | config.Parse |
 | `Schema` | `(docs Docs) map[string]any` | Schema returns a JSON Schema of `august.yml` for editors (checklist 3.7). | `runner/config/schema.go:30` | schemagen.run |
 | `schemaGen.schema` | `(t reflect.Type, path string) object` | _(no doc comment)_ | `runner/config/schema.go:54` | config.Schema, config.schemaGen.object, config.schemaGen.schema |
 | `schemaGen.object` | `(t reflect.Type, path string) object` | object is a struct: its YAML fields, no others but "x-" extensions. | `runner/config/schema.go:84` | config.schemaGen.schema |
@@ -693,7 +710,7 @@
 | `detector.set` | `(field string, value string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:56` | detect.detector.compose, detect.detector.containers, detect.detector.devcontainer, detect.detector.service, +2 more |
 | `detector.exists` | `(name string) bool` | _(no doc comment)_ | `runner/detect/detect.go:60` | detect.Detect, detect.detector.packageManager, detect.detector.python, detect.detector.pythonSteps |
 | `detector.read` | `(name string) []byte` | read returns a file's content, or nil if it is missing or too large. | `runner/detect/detect.go:66` | detect.detector.containers, detect.detector.devServices, detect.detector.devcontainer, detect.detector.golang, +5 more |
-| `Detect` | `(fsys io/fs.FS) Result` | Detect inspects the repository in fsys. | `runner/detect/detect.go:79` | exported API / interface |
+| `Detect` | `(fsys io/fs.FS) Result` | Detect inspects the repository in fsys. | `runner/detect/detect.go:79` | august.openRepo |
 | `detector.stack` | `(preset string, port int, start string, evidence string)` | stack records a preset with its port, start command and evidence. | `runner/detect/detect.go:98` | detect.detector.golang, detect.detector.node, detect.detector.python, detect.detector.ruby |
 | `detector.service` | `(name string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:112` | detect.detector.depServices, detect.detector.devServices, detect.detector.nodeServices |
 | `detector.setup` | `(cmd string, evidence string)` | _(no doc comment)_ | `runner/detect/detect.go:122` | detect.detector.nodeServices, detect.detector.python, detect.detector.ruby |
@@ -714,7 +731,7 @@
 | `Dockerfile` | `(fsys io/fs.FS, c github.com/august-dev/august/runner/config.Config) (string, error)` | Dockerfile writes the Dockerfile that builds a preset app, so presets build in the sandbox exactly like repositories with their own Dockerfile: the repository copied in, dependencies installed, the app built, and c.App.Start as the command. | `runner/detect/dockerfile.go:30` | build.Prepare |
 | `detector.nodeSteps` | `() (string, []string)` | nodeSteps installs with the lockfile's package manager and runs the build script; bun needs its own image. | `runner/detect/dockerfile.go:65` | detect.Dockerfile |
 | `detector.pythonSteps` | `() []string` | _(no doc comment)_ | `runner/detect/dockerfile.go:91` | detect.Dockerfile |
-| `Resolve` | `(detected Result, file *github.com/august-dev/august/runner/config.Config) (github.com/august-dev/august/runner/config.Config, []Reason)` | Resolve merges what was detected with the repository's august.yml (file, nil when there is none) and the defaults, and returns the config the run uses with the reasons for each detected or default value. | `runner/detect/resolve.go:13` | exported API / interface |
+| `Resolve` | `(detected Result, file *github.com/august-dev/august/runner/config.Config) (github.com/august-dev/august/runner/config.Config, []Reason)` | Resolve merges what was detected with the repository's august.yml (file, nil when there is none) and the defaults, and returns the config the run uses with the reasons for each detected or default value. | `runner/detect/resolve.go:13` | august.openRepo |
 | `overlay` | `(c github.com/august-dev/august/runner/config.Config, f github.com/august-dev/august/runner/config.Config) github.com/august-dev/august/runner/config.Config` | overlay applies the file's values over the detected ones. | `runner/detect/resolve.go:55` | detect.Resolve |
 | `keep` | `(reasons []Reason, f github.com/august-dev/august/runner/config.Config) []Reason` | keep drops the reasons for values the file overrode. | `runner/detect/resolve.go:94` | detect.Resolve |
 | `detector.node` | `()` | _(no doc comment)_ | `runner/detect/stacks.go:31` | detect.Detect |
@@ -780,6 +797,11 @@
 | `usd` | `(s string) github.com/shopspring/decimal.Decimal` | usd parses a price; the table below is constant, so a bad entry is a bug. | `runner/llm/prices.go:22` | unused |
 | `Usage.prompt` | `() int64` | prompt is every input token of the request, cached or not. | `runner/llm/prices.go:71` | llm.Model.Cost |
 | `Model.Cost` | `(u Usage) github.com/shopspring/decimal.Decimal` | Cost is what u costs on m. | `runner/llm/prices.go:77` | llm.Client.Forward |
+
+### `github.com/august-dev/august/runner/pipeline`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Run` | `(_ context.Context, _ Options) (*Result, error)` | Run executes one run. | `runner/pipeline/pipeline.go:68` | august.runRun |
 
 ### `github.com/august-dev/august/runner/repo`
 | Name | Signature | Description | Defined in | Used by |
@@ -1165,6 +1187,7 @@
 |---|---|
 | `scripts/check-links.sh` | check-links.sh — fail if any relative Markdown link in the repo points to a missing file. |
 | `scripts/commit.sh` | commit.sh — the ONLY way to commit in this repo (rule R6, .docs/rules/workflow/commits.md). |
+| `scripts/release.sh` | release.sh — build and pin releases of the open-source `august` runner CLI |
 | `scripts/setup.sh` | setup.sh — one-time setup after cloning: prerequisites check, git hooks, JS deps, Go tools, test browser. |
 | `scripts/checks/todo-format.sh` | todo-format.sh — enforce rule R5 code marking: TODO/FIXME must read TODO(owner, #issue): text. |
 | `scripts/code-index/generate.sh` | generate.sh — regenerate .docs/agent/code-index/index.md from source (rule R1). Never edit the output by hand. |

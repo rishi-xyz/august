@@ -1,0 +1,120 @@
+# Release the open-source runner (checklist 6.1) on a version tag: the
+# `august` CLI for linux/amd64 and linux/arm64 with checksums as a GitHub
+# release, and the runner and agent images on GHCR. How-to:
+# runner/README.md#releasing.
+#
+# Every job rebuilds the binaries and checks them against the first job's
+# checksums, so a release only goes out if builds on different machines are
+# byte-identical. Actions are pinned to full commit SHAs; the only other
+# tools are docker and gh, which GitHub's runners carry.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  binaries:
+    name: build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      checksums: ${{ steps.build.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Test the runner
+        run: cd runner && go test -race ./...
+      - id: build
+        name: Build twice and compare
+        run: |
+          make release VERSION="$TAG"
+          {
+            echo "checksums<<END_CHECKSUMS"
+            cat dist/checksums.txt
+            echo "END_CHECKSUMS"
+          } >> "$GITHUB_OUTPUT"
+
+  images:
+    name: images (${{ matrix.arch }})
+    needs: binaries
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Rebuild and match the first build
+        env:
+          WANT: ${{ needs.binaries.outputs.checksums }}
+        run: |
+          scripts/release.sh build "$TAG"
+          diff <(printf '%s\n' "$WANT") dist/checksums.txt
+      - name: Build and push the images
+        env:
+          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          AUGUST_IMAGE_PREFIX="$prefix" scripts/release.sh images "$TAG"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$prefix/august-runner:$TAG-$ARCH"
+          docker push "$prefix/august-agent:$TAG-$ARCH"
+
+  publish:
+    name: publish
+    needs: [binaries, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Join the per-arch images into multi-arch tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in august-runner august-agent; do
+            docker manifest create "$prefix/$image:$TAG" "$prefix/$image:$TAG-amd64" "$prefix/$image:$TAG-arm64"
+            docker manifest push "$prefix/$image:$TAG"
+          done
+      - name: Rebuild, match and publish the binaries
+        env:
+          WANT: ${{ needs.binaries.outputs.checksums }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/release.sh build "$TAG"
+          diff <(printf '%s\n' "$WANT") dist/checksums.txt
+          prerelease=()
+          [[ "$TAG" != *-* ]] || prerelease=(--prerelease)
+          gh release create "$TAG" dist/* --verify-tag --title "august $TAG" "${prerelease[@]}" \
+            --notes "The open-source August runner (Apache-2.0), built with $(go version | cut -d' ' -f3). Verify downloads with checksums.txt. Install and use: runner/README.md."

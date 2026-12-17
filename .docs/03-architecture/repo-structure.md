@@ -24,6 +24,7 @@ august/
     config/                 ← august.yml schema, parse, validate, detection
     sandbox/                ← Provider interface + docker, selfhosted
     boot/                   ← clone, build, services, migrate, seed, health check
+    pipeline/               ← one whole run: boot, phases, report; `august run` calls it (4.9)
     phase/                  ← existing tests, flows (drives agent), security scanners
     result/                 ← normalized results, SARIF, JUnit parsing
     report/                 ← local HTML report
@@ -38,7 +39,7 @@ august/
   tsconfig.base.json        ← shared strict TS options; .prettierrc.json shared format
   deploy/
     compose/                ← docker-compose for local dev
-    images/                 ← Dockerfiles: api, worker, agent, runner
+    images/                 ← Dockerfiles: api, worker, agent, runner (release: scripts/release.sh)
   scripts/                  ← commit.sh, setup.sh, check-links.sh, code-index/
   go.work                   ← ties backend + runner for local dev
   pnpm-workspace.yaml       ← apps/web, agent, packages/shared, action

@@ -194,3 +194,14 @@ services-reset: ## Stop local services and delete their data volumes
 .PHONY: build
 build: ## Build Go binaries into ./bin
 	go build -o $(BIN)/ ./backend/cmd/... ./runner/cmd/...
+
+## ---- release (runner CLI, Apache-2.0) ---------------------------------------
+# Publishing happens only in .github/workflows/release.yml on a v* tag.
+
+.PHONY: release
+release: ## Build reproducible runner CLI binaries + checksums into dist/ (VERSION=v1.2.3)
+	scripts/release.sh repro $(VERSION)
+
+.PHONY: release-images
+release-images: ## Build the runner and agent images for this arch from dist/ (VERSION=v1.2.3; no push)
+	scripts/release.sh images $(VERSION)

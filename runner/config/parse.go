@@ -92,19 +92,25 @@ func Load(root fs.FS) (*Config, string, error) {
 	default:
 		return nil, "", &Error{File: found[0], Problems: []Problem{{Message: "found both " + strings.Join(found, " and ") + "; keep one"}}}
 	}
-	info, err := fs.Stat(root, found[0])
+	c, err := LoadFile(root, found[0])
+	return c, found[0], err
+}
+
+// LoadFile reads and parses the config at name, a slash path in root. It
+// returns an *Error for an invalid file, and fs errors as they are.
+func LoadFile(root fs.FS, name string) (*Config, error) {
+	info, err := fs.Stat(root, name)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if info.Size() > MaxSize {
-		return nil, "", &Error{File: found[0], Problems: []Problem{{Message: fmt.Sprintf("the file is %d bytes; the limit is %d", info.Size(), MaxSize)}}}
+		return nil, &Error{File: name, Problems: []Problem{{Message: fmt.Sprintf("the file is %d bytes; the limit is %d", info.Size(), MaxSize)}}}
 	}
-	data, err := fs.ReadFile(root, found[0])
+	data, err := fs.ReadFile(root, name)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	c, err := Parse(found[0], data)
-	return c, found[0], err
+	return Parse(name, data)
 }
 
 // Parse decodes and validates a file. Unknown keys are errors, except keys
