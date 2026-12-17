@@ -23,6 +23,8 @@
 | **Explore** | First run on a repo, new routes in the diff, or a user request | Yes: plan and act, with step and token caps |
 | **Judge** | An assertion needs semantic judgement ("error message is shown") | Yes, small model |
 
+**Replay and heal, built in 4.4 (agent side, `agent/src/run/heal.ts`):** replay is `runFlow` over a version's structured steps, with no model. With healing on, an interaction step (click, fill, select, press) whose target no longer matches exactly one element goes to the mid model (`heal` purpose, prompt `prompts/heal.md`). The model sees the step's code, the failure and the page, and answers with `retarget` (a new target, validated with zod) or `give_up`. The step is then run with the new target, which verifies it; a failing proposal goes back to the model once more (2 attempts). Assertions and waits are never healed, because a missing element may be the bug the flow exists to catch. A healed run passes, marks each healed step with `healedFrom`, and returns the full healed step list as a `healed` version for review.
+
 ## Explore loop
 1. **Observe:** URL, accessibility tree (pruned), visible text, and a screenshot only when needed (it costs tokens).
 2. **Plan:** the LLM chooses the next action from a fixed **tool set**: `goto`, `click`, `fill`, `select`, `press`, `assert_visible`, `assert_text`, `wait_for`, `finish_flow`, `report_issue`.

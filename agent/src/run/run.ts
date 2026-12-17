@@ -23,6 +23,9 @@ import {
   type Step,
   type StepContext,
 } from "../explore/steps";
+import type { Target } from "../explore/target";
+import type { LLM } from "../llm/gateway";
+import { heal, healable } from "./heal";
 import { scrubFile, scrubZip } from "./scrub";
 
 /** What running a flow needs. */
@@ -35,6 +38,8 @@ export interface RunOptions extends Partial<Pick<StepContext, "vars" | "timeout"
   maskSelectors?: readonly string[];
   /** Where to write the artifacts; created if missing. */
   outDir: string;
+  /** Heal steps whose target no longer matches with this model; off when absent. */
+  heal?: LLM;
 }
 
 /** How a step went. */
@@ -53,6 +58,8 @@ export interface StepResult {
   screenshot?: string;
   /** Why the step failed, scrubbed. */
   error?: string;
+  /** The target the step had before healing replaced it. */
+  healedFrom?: Target;
 }
 
 /** A file the run produced. */
@@ -69,6 +76,8 @@ export interface FlowRunResult {
   steps: StepResult[];
   /** Video, trace, HAR and console log; step screenshots are listed too. */
   artifacts: Artifact[];
+  /** Set when a step was healed: the flow's steps as they now pass, a new version to review. */
+  healed?: Step[];
 }
 
 /** Always masked: what a password field holds. */
@@ -104,21 +113,9 @@ export async function runFlow(o: RunOptions): Promise<FlowRunResult> {
   page.on("pageerror", (e) => consoleLines.push(`[pageerror] ${e.message}`));
 
   const start = Date.now();
-  const steps: StepResult[] = [];
+  const r: Running = { page, ctx, masked, file, heal: o.heal, results: [], steps: [] };
   try {
-    for (const [i, step] of o.steps.entries()) {
-      steps.push(
-        await runOne(
-          page,
-          step,
-          i + 1,
-          steps.at(-1)?.status === "failed" || steps.at(-1)?.status === "skipped",
-          ctx,
-          masked,
-          file,
-        ),
-      );
-    }
+    for (const step of o.steps) await runOne(r, step);
   } finally {
     await context.tracing.stop({ path: file("trace.zip") });
     const video = page.video();
@@ -139,51 +136,84 @@ export async function runFlow(o: RunOptions): Promise<FlowRunResult> {
     { kind: "trace", path: file("trace.zip"), contentType: "application/zip" },
     { kind: "har", path: file("network.har"), contentType: "application/json" },
     { kind: "log", path: file("console.log"), contentType: "text/plain" },
-    ...steps.flatMap((s) =>
+    ...r.results.flatMap((s) =>
       s.screenshot
         ? [{ kind: "screenshot" as const, path: s.screenshot, contentType: "image/png" }]
         : [],
     ),
   ];
-  const status = steps.every((s) => s.status === "passed") ? "passed" : "failed";
-  return { status, durationMs, steps, artifacts };
+  const status = r.results.every((s) => s.status === "passed") ? "passed" : "failed";
+  const healed = r.results.some((s) => s.healedFrom !== undefined);
+  return { status, durationMs, steps: r.results, artifacts, ...(healed && { healed: r.steps }) };
 }
 
-/** Runs (or skips) one step and takes its screenshot. */
-async function runOne(
-  page: Page,
-  step: Step,
-  index: number,
-  skip: boolean,
-  ctx: StepContext,
-  masked: readonly string[],
-  file: (name: string) => string,
-): Promise<StepResult> {
-  const base = { index, action: step.action, code: stepCode(step) };
-  if (skip) return { ...base, status: "skipped", durationMs: 0 };
-  const t0 = Date.now();
-  let error: string | undefined;
-  try {
-    await runStep(page, step, ctx);
-  } catch (err) {
-    if (!isStepError(err)) throw err;
-    error = hideVars(err.message.split("\n")[0] ?? "", ctx.vars);
+/** A flow run in progress. */
+interface Running {
+  page: Page;
+  ctx: StepContext;
+  masked: readonly string[];
+  file: (name: string) => string;
+  heal: LLM | undefined;
+  results: StepResult[];
+  /** The steps as run: healed steps replace the ones they fixed. */
+  steps: Step[];
+}
+
+/** Runs (or skips) one step, healing it if it can, and takes its screenshot. */
+async function runOne(r: Running, step: Step): Promise<void> {
+  const index = r.results.length + 1;
+  const prev = r.results.at(-1)?.status;
+  if (prev === "failed" || prev === "skipped") {
+    r.steps.push(step);
+    r.results.push({
+      index,
+      action: step.action,
+      code: stepCode(step),
+      status: "skipped",
+      durationMs: 0,
+    });
+    return;
   }
+  const t0 = Date.now();
+  const { ran, error, healedFrom } = await attempt(r, step);
   const durationMs = Date.now() - t0;
-  const screenshot = file(`step-${String(index).padStart(3, "0")}.png`);
-  const shot = await page
+  const screenshot = r.file(`step-${String(index).padStart(3, "0")}.png`);
+  const shot = await r.page
     .screenshot({
       path: screenshot,
-      mask: masked.map((m) => page.locator(m)),
-      timeout: ctx.timeout,
+      mask: r.masked.map((m) => r.page.locator(m)),
+      timeout: r.ctx.timeout,
     })
     .then(() => true)
     .catch(() => false);
-  return {
-    ...base,
+  r.steps.push(ran);
+  r.results.push({
+    index,
+    action: ran.action,
+    code: stepCode(ran),
     status: error === undefined ? "passed" : "failed",
     durationMs,
     ...(shot && { screenshot }),
     ...(error !== undefined && { error }),
-  };
+    ...(healedFrom !== undefined && { healedFrom }),
+  });
+}
+
+/** Runs step; when its target no longer matches and healing is on, heals it. */
+async function attempt(
+  r: Running,
+  step: Step,
+): Promise<{ ran: Step; error?: string; healedFrom?: Target }> {
+  try {
+    await runStep(r.page, step, r.ctx);
+    return { ran: step };
+  } catch (err) {
+    if (!isStepError(err)) throw err;
+    const error = hideVars(err.message.split("\n")[0] ?? "", r.ctx.vars);
+    if (r.heal === undefined || !healable(step, err) || !("target" in step))
+      return { ran: step, error };
+    const h = await heal(r.page, step, error, r.heal, r.ctx);
+    if ("healed" in h) return { ran: h.healed, healedFrom: step.target };
+    return { ran: step, error: `${error}; healing failed: ${h.failed}` };
+  }
 }

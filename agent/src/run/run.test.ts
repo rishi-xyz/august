@@ -1,33 +1,15 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import type { Server } from "node:http";
-import { tmpdir } from "node:os";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { strFromU8, unzipSync } from "fflate";
-import { chromium, type Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { Step } from "../explore/steps";
-import { startTestApp } from "../explore/testapp";
+import { useTestEnv } from "../explore/testapp";
 import { blurScript, runFlow } from "./run";
 import { scrubText } from "./scrub";
 
-let browser: Browser;
-let app: { url: string; server: Server };
-let dir: string;
-
-beforeAll(async () => {
-  [browser, app, dir] = await Promise.all([
-    chromium.launch(),
-    startTestApp(),
-    mkdtemp(join(tmpdir(), "august-run-")),
-  ]);
-});
-afterAll(async () => {
-  await browser.close();
-  app.server.close();
-  await rm(dir, { recursive: true, force: true });
-});
+const env = useTestEnv();
 
 const SECRET = "Hunter2 secret!";
 /** Forms the secret takes in artifacts: as typed, URL-encoded, form-posted. */
@@ -53,11 +35,11 @@ describe("runFlow", () => {
       { action: "assert_text", target: status, text: "Signed in with" },
       { action: "goto", url: "/projects" },
     ];
-    const out = join(dir, "pass");
+    const out = join(env.dir, "pass");
 
     const r = await runFlow({
-      browser,
-      baseURL: app.url,
+      browser: env.browser,
+      baseURL: env.app.url,
       steps,
       vars: { pw: SECRET },
       outDir: out,
@@ -93,10 +75,10 @@ describe("runFlow", () => {
     ];
 
     const r = await runFlow({
-      browser,
-      baseURL: app.url,
+      browser: env.browser,
+      baseURL: env.app.url,
       steps,
-      outDir: join(dir, "fail"),
+      outDir: join(env.dir, "fail"),
       timeout: 500,
     });
 

@@ -5,8 +5,14 @@
  * bug the agent must not leak to the model or artifacts). Served on a
  * random local port.
  */
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { chromium, type Browser } from "playwright";
+import { afterAll, beforeAll } from "vitest";
 
 const page = (title: string, body: string) =>
   `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
@@ -64,4 +70,32 @@ export async function startTestApp(): Promise<{ url: string; server: Server }> {
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, server };
+}
+
+/** What a test file's tests share: a browser, the test app, a temp dir. */
+export interface TestEnv {
+  browser: Browser;
+  app: { url: string; server: Server };
+  dir: string;
+}
+
+/**
+ * Starts a browser, the test app and a temp dir before a test file's tests
+ * and removes them after; the returned object is filled in by then.
+ */
+export function useTestEnv(): TestEnv {
+  const env = {} as TestEnv;
+  beforeAll(async () => {
+    [env.browser, env.app, env.dir] = await Promise.all([
+      chromium.launch(),
+      startTestApp(),
+      mkdtemp(join(tmpdir(), "august-test-")),
+    ]);
+  });
+  afterAll(async () => {
+    await env.browser.close();
+    env.app.server.close();
+    await rm(env.dir, { recursive: true, force: true });
+  });
+  return env;
 }

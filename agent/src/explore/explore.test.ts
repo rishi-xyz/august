@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "playwright";
 
-import { gatewayLLM, type LLM } from "../llm/gateway";
+import { lastUserBlocks, scripted } from "../llm/scripted";
 import { explore, TOOLS } from "./explore";
 import { pageKey } from "./graph";
 import { flowScript } from "./steps";
@@ -24,54 +24,6 @@ beforeEach(async () => {
   page = await browser.newPage();
   return () => page.close();
 });
-
-type Reply = { tool: string; input: unknown } | "DONE" | "BUDGET";
-
-/**
- * A model that answers with replies in order, behind the real gateway
- * client; "BUDGET" answers 403 like a gateway whose run budget is spent.
- * It keeps every request body.
- */
-function scripted(replies: Reply[]): { llm: LLM; requests: Record<string, unknown>[] } {
-  const requests: Record<string, unknown>[] = [];
-  let n = 0;
-  const fetch = (_: string | URL | Request, init?: RequestInit) => {
-    requests.push(JSON.parse(init?.body as string) as Record<string, unknown>);
-    const r = replies[n++] ?? "DONE";
-    if (r === "BUDGET") {
-      return Promise.resolve(Response.json({ detail: "budget spent" }, { status: 403 }));
-    }
-    const content =
-      r === "DONE"
-        ? [{ type: "text", text: "DONE" }]
-        : [{ type: "tool_use", id: `toolu_${String(n)}`, name: r.tool, input: r.input }];
-    const stop = r === "DONE" ? "end_turn" : "tool_use";
-    const usage = { input_tokens: 1, output_tokens: 1 };
-    const msg = {
-      id: `msg_${String(n)}`,
-      type: "message",
-      role: "assistant",
-      model: "m",
-      content,
-      stop_reason: stop,
-      usage,
-    };
-    return Promise.resolve(Response.json(msg));
-  };
-  const models = { explore: "m", heal: "m", judge: "m", triage: "m" };
-  return {
-    llm: gatewayLLM({ apiURL: "http://gw", runID: "r", token: "t", models, fetch }),
-    requests,
-  };
-}
-
-/** The tool results and text the agent sent in request i's last message. */
-function lastUserBlocks(
-  req: Record<string, unknown>,
-): { type: string; content?: string; text?: string; is_error?: boolean }[] {
-  const msgs = req.messages as { content: { type: string }[] }[];
-  return msgs.at(-1)?.content ?? [];
-}
 
 const role = (value: string, name: string) => ({ kind: "role", value, name });
 

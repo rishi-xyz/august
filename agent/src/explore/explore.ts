@@ -6,14 +6,13 @@
  * nothing new to record, a cap is reached, or the run's LLM budget is spent,
  * always returning what was recorded so far.
  */
-import { readFileSync } from "node:fs";
-
 import Anthropic from "@anthropic-ai/sdk";
 import type { Severity } from "@august/shared";
 import type { Page } from "playwright";
 import { z } from "zod";
 
 import type { LLM } from "../llm/gateway";
+import { observe, prompt, text, toolFor } from "../llm/model";
 import { GraphBuilder, pageKey, type FlowGraph } from "./graph";
 import {
   type Action,
@@ -31,8 +30,6 @@ import {
 export const MAX_STEPS = 40;
 /** Most flows per explore run, from the design doc. */
 export const MAX_FLOWS = 8;
-/** Longest page snapshot sent to the model, in characters. */
-const MAX_OBSERVATION = 12_000;
 const MAX_TOKENS = 8_000;
 
 /** Every severity, as a record so a severity added to the contract fails to compile here. */
@@ -83,17 +80,11 @@ const ARGS = { ...StepArgs, ...ControlArgs };
 type ToolName = keyof typeof ARGS;
 
 /** The tool definitions sent with every request, generated from the zod schemas. */
-export const TOOLS: Anthropic.Tool[] = (Object.keys(ARGS) as ToolName[]).map((name) => {
-  const schema: Record<string, unknown> = { ...z.toJSONSchema(ARGS[name]) };
-  delete schema.$schema;
-  return {
-    name,
-    description: DESCRIPTIONS[name],
-    input_schema: schema as Anthropic.Tool.InputSchema,
-  };
-});
+export const TOOLS: Anthropic.Tool[] = (Object.keys(ARGS) as ToolName[]).map((name) =>
+  toolFor(name, DESCRIPTIONS[name], ARGS[name]),
+);
 
-const PROMPT = readFileSync(new URL("../llm/prompts/explore.md", import.meta.url), "utf8");
+const PROMPT = prompt("explore");
 
 /** A recorded flow, pending review (status draft). */
 export interface FlowDraft {
@@ -193,7 +184,7 @@ async function exploreFlow(s: Session): Promise<"done" | "next"> {
   const { page } = s.o;
   await page.goto(s.ctx.baseURL);
   const f: Flow = {
-    messages: [{ role: "user", content: [text(await observe(s))] }],
+    messages: [{ role: "user", content: [text(await observe(s.o.page, s.ctx))] }],
     steps: [],
     finished: false,
   };
@@ -210,7 +201,7 @@ async function exploreFlow(s: Session): Promise<"done" | "next"> {
       return reply.stop_reason === "end_turn" && f.steps.length === 0 ? "done" : "next";
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const use of uses) results.push(await runTool(s, f, use));
-    f.messages.push({ role: "user", content: [...results, text(await observe(s))] });
+    f.messages.push({ role: "user", content: [...results, text(await observe(s.o.page, s.ctx))] });
   }
   return "next";
 }
@@ -244,23 +235,6 @@ function withCacheBreakpoint(messages: Anthropic.MessageParam[]): Anthropic.Mess
       : b,
   );
   return [...messages.slice(0, -1), { role: "user", content: blocks }];
-}
-
-function text(t: string): Anthropic.TextBlockParam {
-  return { type: "text", text: t };
-}
-
-/** The page as the model sees it, with variable values hidden. */
-async function observe(s: Session): Promise<string> {
-  const { page } = s.o;
-  const snapshot = await page
-    .ariaSnapshot({ timeout: s.ctx.timeout })
-    .catch((e: unknown) => `(no snapshot: ${String(e)})`);
-  const body =
-    snapshot.length > MAX_OBSERVATION
-      ? `${snapshot.slice(0, MAX_OBSERVATION)}\n(snapshot truncated)`
-      : snapshot;
-  return redact(s, `URL: ${page.url()}\nTitle: ${await page.title()}\n\n${body}`);
 }
 
 /** t with every variable's value replaced by its {{name}}. */
