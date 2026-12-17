@@ -40,3 +40,6 @@ blob-report/
 # Next.js extras
 next-env.d.ts
 .vercel/
+
+# Git worktrees of parallel Claude Code agents (each is its own checkout).
+.claude/worktrees/
