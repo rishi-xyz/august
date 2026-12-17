@@ -1,7 +1,8 @@
 /**
  * Public entry of the August test agent (Apache-2.0). The agent runs in its own
  * container inside the run sandbox and drives a headless browser against the
- * app under test. Explore, replay, heal and capture arrive in checklist phase 4.
+ * app under test. Built so far: the LLM gateway client (4.1) and exploration
+ * (4.2); replay, heal and capture follow in checklist phase 4.
  */
 export {
   LOCATOR_PREFERENCE,
@@ -17,3 +18,16 @@ export {
   type Models,
   type Purpose,
 } from "./llm/gateway";
+export {
+  explore,
+  MAX_FLOWS,
+  MAX_STEPS,
+  type ExploreOptions,
+  type ExploreResult,
+  type FlowDraft,
+  type Issue,
+  type StopReason,
+} from "./explore/explore";
+export { pageKey, type Edge, type FlowGraph } from "./explore/graph";
+export { flowScript, runStep, type Step, type StepContext } from "./explore/steps";
+export { type Target } from "./explore/target";

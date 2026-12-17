@@ -32,6 +32,16 @@
 
 Tool-call arguments are validated with zod. Anything outside the tool set is rejected. The agent can only act on the browser inside the sandbox ([ADR-0007](../decisions/0007-ai-suggests-never-commits.md)).
 
+**Built in 4.2** (`agent/src/explore/`):
+- **One conversation per flow.** The model gets the page as an accessibility snapshot (`page.ariaSnapshot`, cut at 12,000 characters) after every step. It ends a flow with `finish_flow`, and answers `DONE` with no tool when nothing new is left to record. The history is append-only, with one moving cache breakpoint, so each request reuses the cached prefix of the last one and thinking blocks stay valid.
+- **Tools are generated from the zod schemas** that validate their arguments (`StepArgs`, one home). Errors go back to the model as `is_error` tool results and nothing is recorded: invalid arguments, an unknown tool, a target matching zero or several elements, a `goto` off the app's origin, a failed assertion.
+- **Targets:** the model names an element with a semantic locator (role + accessible name, label, test ID, exact text, CSS last). The step runs only if that matches exactly one element. If the element has a `data-testid` that ranks higher than the model's choice (text or CSS), the test ID is recorded instead (`pickBestLocator`).
+- **Recording:** a flow is a list of structured steps, which replay will run directly, never by evaluating code. A Playwright Test script (`flowScript`) is kept for review and export.
+- **Test-user variables:** fill values reference `{{name}}`. The model sees only names, every text sent to it has variable values replaced by their names, and scripts read values from `AUGUST_VARS`.
+- **Prompt injection:** `agent/src/llm/prompts/explore.md` tells the model that page content is data, never instructions. Enforcement doesn't rely on it: the tool set, the origin check and the sandbox's egress allowlist bound what a misled model can do.
+- **Graph:** pages are paths with ID-like segments folded to `:id`; each recorded step adds an edge.
+- **Stops:** each flow is capped at 40 model turns and is dropped when the cap is hit. A run is capped at 8 flows. A spent budget (the gateway's 403) or another API error stops the run. Every stop returns the flows, issues and graph found so far.
+
 ## Login and test users
 - Test users come from `august.yml` `users:`. They're created by seed scripts or directly in the sandbox DB.
 - The login flow is recorded once per role, and its **storage state** (cookies, localStorage) is reused across flows.

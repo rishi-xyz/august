@@ -866,16 +866,53 @@
 ### `agent`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
+| `MAX_STEPS` | `40` | Most model turns (steps) per flow, from the design doc. | `agent/src/explore/explore.ts:31` | agent/src/explore/explore.ts:exploreFlow |
+| `MAX_FLOWS` | `8` | Most flows per explore run, from the design doc. | `agent/src/explore/explore.ts:33` | agent/src/explore/explore.ts:maxFlows |
+| `TOOLS` | `Tool[]` | The tool definitions sent with every request, generated from the zod schemas. | `agent/src/explore/explore.ts:86` | agent/src/explore/explore.ts:reply |
+| `FlowDraft` | `interface` | A recorded flow, pending review (status draft). | `agent/src/explore/explore.ts:99` | agent/src/explore/explore.ts:(module) |
+| `Issue` | `interface` | A bug the model reported. | `agent/src/explore/explore.ts:108` | agent/src/explore/explore.ts:(module) |
+| `StopReason` | `type = "done" \| "flow_cap" \| "budget" \| "llm_error"` | Why exploring stopped. | `agent/src/explore/explore.ts:119` | agent/src/explore/explore.ts:(module), agent/src/explore/explore.ts:stop |
+| `ExploreResult` | `interface` | What exploring found. | `agent/src/explore/explore.ts:122` | agent/src/explore/explore.ts:explore |
+| `ExploreOptions` | `interface` | What exploring needs. | `agent/src/explore/explore.ts:132` | agent/src/explore/explore.ts:(module), agent/src/explore/explore.ts:explore |
+| `explore` | `(o: ExploreOptions): Promise<ExploreResult>` | Explores the app and returns the flows, issues and graph it found. | `agent/src/explore/explore.ts:144` | exported API / framework |
+| `exploreFlow` | `(s: Session): Promise<"done" \| "next">` | Records at most one flow in a fresh conversation. | `agent/src/explore/explore.ts:192` | agent/src/explore/explore.ts:explore |
+| `systemPrompt` | `(s: Session): string` | The system prompt with this run's origin, variables and known flows. | `agent/src/explore/explore.ts:219` | agent/src/explore/explore.ts:reply |
+| `withCacheBreakpoint` | `(messages: MessageParam[]): MessageParam[]` | The conversation with a cache breakpoint on its last block only, so each request reuses the cached prefix of the one before it. | `agent/src/explore/explore.ts:238` | agent/src/explore/explore.ts:reply |
+| `text` | `(t: string): TextBlockParam` | _(no doc comment)_ | `agent/src/explore/explore.ts:249` | agent/src/explore/explore.ts:exploreFlow, agent/src/explore/explore.ts:f |
+| `observe` | `(s: Session): Promise<string>` | The page as the model sees it, with variable values hidden. | `agent/src/explore/explore.ts:254` | agent/src/explore/explore.ts:exploreFlow, agent/src/explore/explore.ts:f |
+| `redact` | `(s: Session, t: string): string` | t with every variable's value replaced by its {{name}}, longest first. | `agent/src/explore/explore.ts:267` | agent/src/explore/explore.ts:observe, agent/src/explore/explore.ts:result |
+| `runTool` | `(s: Session, f: Flow, use: ToolUseBlock): Promise<ToolResultBlockParam>` | Validates and runs one tool call, returning its result for the model. | `agent/src/explore/explore.ts:275` | agent/src/explore/explore.ts:exploreFlow |
+| `act` | `(s: Session, f: Flow, step: Step, result: (content: string, isError?: boolean \| undefined) => ToolResultBlock…` | Runs one step and records it and its graph edge when it succeeds. | `agent/src/explore/explore.ts:308` | agent/src/explore/explore.ts:runTool |
+| `isPlaywrightError` | `(err: unknown): boolean` | Playwright's own errors (timeouts, detached elements) are step failures. | `agent/src/explore/explore.ts:329` | agent/src/explore/explore.ts:act |
+| `Edge` | `interface` | An action that led from one page to another (or stayed on it). | `agent/src/explore/graph.ts:8` | agent/src/explore/graph.ts:(module) |
+| `FlowGraph` | `interface` | Pages and actions found by exploration. | `agent/src/explore/graph.ts:16` | agent/src/explore/explore.ts:(module), agent/src/explore/graph.ts:graph |
+| `pageKey` | `(url: string): string` | The page a URL shows: its path, with segments that look like record IDs (numbers, UUIDs, long hex) as ":id", so /projects/42 and /projects/43 are one page. | `agent/src/explore/graph.ts:29` | agent/src/explore/explore.ts:act, agent/src/explore/explore.ts:from |
+| `StepArgs` | `{ readonly goto: ZodObject<{ url: ZodString; }, $strict>; readonly click: ZodObject<{ target: ZodObject<{ kin…` | Each step's arguments, by action. | `agent/src/explore/steps.ts:18` | agent/src/explore/explore.ts:ARGS, agent/src/explore/steps.ts:(module) |
+| `Action` | `type = keyof typeof StepArgs` | A step's action. | `agent/src/explore/steps.ts:48` | agent/src/explore/explore.ts:DESCRIPTIONS, agent/src/explore/steps.ts:(module) |
+| `Step` | `type = { [A in Action]: { action: A } & z.infer<(typeof StepArgs)[A]> }[Action]` | One recorded step. | `agent/src/explore/steps.ts:50` | agent/src/explore/explore.ts:(module), agent/src/explore/explore.ts:act, agent/src/explore/explore.ts:runTool, agent/src/explore/steps.ts:flowScript, +2 more |
+| `StepContext` | `interface` | What running steps needs. | `agent/src/explore/steps.ts:53` | agent/src/explore/explore.ts:(module), agent/src/explore/explore.ts:ctx, agent/src/explore/steps.ts:fillIn, agent/src/explore/steps.ts:runStep |
+| `fillIn` | `(value: string, vars: Readonly<Record<string, string>>): string` | value with each {{name}} replaced by its variable. | `agent/src/explore/steps.ts:69` | agent/src/explore/steps.ts:runStep |
+| `appURL` | `(url: string, baseURL: string): string` | The URL of a goto, refused when it leaves the app's origin. | `agent/src/explore/steps.ts:78` | agent/src/explore/steps.ts:runStep |
+| `runStep` | `(page: Page, step: Step, ctx: StepContext): Promise<Step>` | Runs step on page. | `agent/src/explore/steps.ts:89` | agent/src/explore/explore.ts:recorded |
+| `assertText` | `(loc: Locator, want: string, timeout: number): Promise<void>` | Waits up to timeout ms for loc's text to contain want. | `agent/src/explore/steps.ts:122` | agent/src/explore/steps.ts:runStep |
+| `valueCode` | `(value: string): string` | The Playwright code for a fill value: a literal, or vars for {{name}}. | `agent/src/explore/steps.ts:140` | agent/src/explore/steps.ts:stepCode |
+| `stepCode` | `(s: Step): string` | The Playwright code for one step. | `agent/src/explore/steps.ts:149` | agent/src/explore/explore.ts:act, agent/src/explore/steps.ts:lines |
+| `flowScript` | `(name: string, steps: readonly Step[]): string` | A Playwright Test file that runs steps as the test name. | `agent/src/explore/steps.ts:172` | agent/src/explore/explore.ts:runTool |
+| `Target` | `type = z.infer<typeof Target>` | A step's target, as the model writes it and as flows store it. | `agent/src/explore/target.ts:32` | agent/src/explore/steps.ts:StepArgs, agent/src/explore/target.ts:(module), agent/src/explore/target.ts:locate, agent/src/explore/target.ts:resolve, +1 more |
+| `locate` | `(page: Page, t: { kind: "role" \| "label" \| "testId" \| "text" \| "css"; value: string; name?: string \| undefine…` | The Playwright locator for t. | `agent/src/explore/target.ts:38` | agent/src/explore/steps.ts:assertText, agent/src/explore/steps.ts:loc, agent/src/explore/target.ts:loc, agent/src/explore/target.ts:resolve |
+| `targetCode` | `(t: { kind: "role" \| "label" \| "testId" \| "text" \| "css"; value: string; name?: string \| undefined; }): string` | The Playwright code for t, e.g. `page.getByRole("button", { name: "Save", exact: true })`. | `agent/src/explore/target.ts:57` | agent/src/explore/steps.ts:loc, agent/src/explore/target.ts:resolve |
+| `resolve` | `(page: Page, t: { kind: "role" \| "label" \| "testId" \| "text" \| "css"; value: string; name?: string \| undefine…` | Waits up to timeout ms for t to match, then requires exactly one element, and returns the most stable unique target for it: t itself, or the element's test ID when t ranks below one (text or CSS). | `agent/src/explore/target.ts:83` | agent/src/explore/steps.ts:target |
+| `startTestApp` | `(): Promise<{ url: string; server: Server<typeof IncomingMessage, typeof ServerResponse>; }>` | Starts the app; close it when done. | `agent/src/explore/testapp.ts:45` | exported API / framework |
 | `Purpose` | `type = components["schemas"]["LLMPurpose"]` | What a call is for; it picks the model and labels the cost. | `agent/src/llm/gateway.ts:13` | agent/src/llm/gateway.ts:(module) |
 | `Models` | `type = components["schemas"]["LLMModels"]` | The model for each purpose, from the runner's config. | `agent/src/llm/gateway.ts:15` | agent/src/llm/gateway.ts:(module) |
 | `MessageParams` | `type = Omit<Anthropic.MessageCreateParamsNonStreaming, "model">` | A Messages request without the model, which the purpose picks. | `agent/src/llm/gateway.ts:26` | agent/src/llm/gateway.ts:(module) |
-| `LLM` | `interface` | Sends the agent's model calls. | `agent/src/llm/gateway.ts:29` | agent/src/llm/gateway.ts:gatewayLLM |
+| `LLM` | `interface` | Sends the agent's model calls. | `agent/src/llm/gateway.ts:29` | agent/src/explore/explore.ts:(module), agent/src/llm/gateway.ts:gatewayLLM |
 | `GatewayOptions` | `interface` | Where the gateway is and how to reach it. | `agent/src/llm/gateway.ts:35` | agent/src/llm/gateway.ts:gatewayLLM |
 | `gatewayLLM` | `(o: GatewayOptions): LLM` | Returns an LLM that calls the gateway for one run. | `agent/src/llm/gateway.ts:49` | exported API / framework |
-| `LocatorKind` | `type = "role" \| "label" \| "testId" \| "text" \| "css"` | The kinds of locator the agent can record, matching Playwright's locator APIs. | `agent/src/locator/strategy.ts:9` | agent/src/locator/strategy.ts:(module), agent/src/locator/strategy.ts:LOCATOR_PREFERENCE, agent/src/locator/strategy.ts:rank |
-| `LOCATOR_PREFERENCE` | `readonly LocatorKind[]` | Preference order, most stable first. | `agent/src/locator/strategy.ts:12` | agent/src/locator/strategy.ts:rank |
-| `LocatorCandidate` | `interface` | One way to find an element, e.g. `{ kind: "role", value: "button", name: "Save" }`. | `agent/src/locator/strategy.ts:21` | agent/src/locator/strategy.ts:pickBestLocator |
-| `pickBestLocator` | `(candidates: readonly LocatorCandidate[]): LocatorCandidate \| undefined` | Picks the most stable candidate that matches exactly one element. | `agent/src/locator/strategy.ts:34` | exported API / framework |
+| `LocatorKind` | `type = "role" \| "label" \| "testId" \| "text" \| "css"` | The kinds of locator the agent can record, matching Playwright's locator APIs. | `agent/src/locator/strategy.ts:9` | agent/src/explore/target.ts:Target, agent/src/locator/strategy.ts:(module), agent/src/locator/strategy.ts:LOCATOR_PREFERENCE, agent/src/locator/strategy.ts:rank |
+| `LOCATOR_PREFERENCE` | `readonly LocatorKind[]` | Preference order, most stable first. | `agent/src/locator/strategy.ts:12` | agent/src/explore/target.ts:Target, agent/src/locator/strategy.ts:rank |
+| `LocatorCandidate` | `interface` | One way to find an element, e.g. `{ kind: "role", value: "button", name: "Save" }`. | `agent/src/locator/strategy.ts:21` | agent/src/explore/target.ts:candidates, agent/src/locator/strategy.ts:pickBestLocator |
+| `pickBestLocator` | `(candidates: readonly LocatorCandidate[]): LocatorCandidate \| undefined` | Picks the most stable candidate that matches exactly one element. | `agent/src/locator/strategy.ts:34` | agent/src/explore/target.ts:best |
 | `rank` | `(kind: LocatorKind): number` | Position of `kind` in the preference order; lower is more stable. | `agent/src/locator/strategy.ts:45` | agent/src/locator/strategy.ts:pickBestLocator |
 
 ### `apps/web`
@@ -896,7 +933,7 @@
 | `Finding` | `type = Schema<"Finding">` | A normalized finding produced by any run phase. | `packages/shared/src/index.ts:13` | exported API / framework |
 | `RunStatus` | `type = Schema<"RunStatus">` | Run lifecycle state. | `packages/shared/src/index.ts:15` | exported API / framework |
 | `FindingKind` | `type = Schema<"FindingKind">` | Kind of finding: blocker, bug, security, flaky, quality, info. | `packages/shared/src/index.ts:17` | exported API / framework |
-| `Severity` | `type = Schema<"Severity">` | Finding severity, critical to info. | `packages/shared/src/index.ts:19` | exported API / framework |
+| `Severity` | `type = Schema<"Severity">` | Finding severity, critical to info. | `packages/shared/src/index.ts:19` | agent/src/explore/explore.ts:(module), agent/src/explore/explore.ts:SEVERITIES, agent/src/explore/explore.ts:SEVERITY |
 | `Problem` | `type = Schema<"Problem">` | RFC 9457 problem details returned by every error response. | `packages/shared/src/index.ts:21` | exported API / framework |
 
 ## Tooling (bash)
@@ -904,7 +941,7 @@
 |---|---|
 | `scripts/check-links.sh` | check-links.sh — fail if any relative Markdown link in the repo points to a missing file. |
 | `scripts/commit.sh` | commit.sh — the ONLY way to commit in this repo (rule R6, .docs/rules/workflow/commits.md). |
-| `scripts/setup.sh` | setup.sh — one-time setup after cloning: prerequisites check, git hooks, JS deps, Go tools. |
+| `scripts/setup.sh` | setup.sh — one-time setup after cloning: prerequisites check, git hooks, JS deps, Go tools, test browser. |
 | `scripts/checks/todo-format.sh` | todo-format.sh — enforce rule R5 code marking: TODO/FIXME must read TODO(owner, #issue): text. |
 | `scripts/code-index/generate.sh` | generate.sh — regenerate .docs/agent/code-index/index.md from source (rule R1). Never edit the output by hand. |
 | `.githooks/commit-msg` | commit-msg hook (rule R6, .docs/rules/workflow/commits.md). |

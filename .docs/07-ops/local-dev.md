@@ -13,7 +13,7 @@
 
 ## First time
 ```sh
-scripts/setup.sh        # prerequisites check, git hooks (R6), pnpm install, pinned Go tools
+scripts/setup.sh        # prerequisites check, git hooks (R6), pnpm install, pinned Go tools, test browser
 make services-up        # creates .env if missing, starts Postgres, SeaweedFS (S3), Mailpit
 make migrate            # applies database migrations (api and worker refuse an older schema)
 
@@ -28,7 +28,7 @@ make migrate            # applies database migrations (api and worker refuse an 
 | `make services-reset` | Stop local services and delete their data volumes |
 | `make dev` | Phase 2: services plus api, worker and web with live reload (not written yet) |
 | `make check` | Format check, lint, type check, code-index check, link check: what pre-commit and CI run |
-| `make test` | Go + TS unit and integration tests |
+| `make test` | Go + TS unit and integration tests. The agent's tests drive a real headless Chromium, installed by `make browsers` (run by `make test` and setup; a no-op once installed) |
 | `make gen` | Regenerate code: OpenAPI → Go/TS, sqlc, JSON Schema for `august.yml` |
 | `make index` | Regenerate the code index ([R1](../rules/workflow/code-index.md)) |
 | `scripts/commit.sh "…"` | Commit after each task ([R6](../rules/workflow/commits.md)) |

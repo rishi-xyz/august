@@ -145,8 +145,15 @@ test-go: ## Go tests with the race detector
 	go test -race $(addprefix ./,$(addsuffix /...,$(GO_MODULES)))
 
 .PHONY: test-ts
-test-ts: node_modules ## TS tests (Vitest)
+test-ts: node_modules browsers ## TS tests (Vitest)
 	pnpm -r --if-present test
+
+# The agent's tests drive a real browser. Installs the headless Chromium that
+# matches the agent's pinned Playwright (a no-op once installed). CI sets
+# PLAYWRIGHT_DEPS=--with-deps to add the system libraries too.
+.PHONY: browsers
+browsers: node_modules ## Install the browser the agent's tests use
+	pnpm --filter @august/agent exec playwright install --only-shell $(PLAYWRIGHT_DEPS) chromium
 
 ## ---- local services (deploy/compose) --------------------------------------
 

@@ -1,0 +1,333 @@
+/**
+ * The explore loop (checklist 4.2, .docs/03-architecture/test-agent.md,
+ * "Explore loop"): observe the page, let the model pick the next step from
+ * a fixed tool set, validate it, run it with Playwright, and record it.
+ * Each conversation records one flow; exploring stops when the model has
+ * nothing new to record, a cap is reached, or the run's LLM budget is spent,
+ * always returning what was recorded so far.
+ */
+import { readFileSync } from "node:fs";
+
+import Anthropic from "@anthropic-ai/sdk";
+import type { Severity } from "@august/shared";
+import type { Page } from "playwright";
+import { z } from "zod";
+
+import type { LLM } from "../llm/gateway";
+import { GraphBuilder, pageKey, type FlowGraph } from "./graph";
+import {
+  flowScript,
+  runStep,
+  StepArgs,
+  stepCode,
+  StepFailed,
+  type Action,
+  type Step,
+  type StepContext,
+} from "./steps";
+import { AmbiguousTarget } from "./target";
+
+/** Most model turns (steps) per flow, from the design doc. */
+export const MAX_STEPS = 40;
+/** Most flows per explore run, from the design doc. */
+export const MAX_FLOWS = 8;
+/** Longest page snapshot sent to the model, in characters. */
+const MAX_OBSERVATION = 12_000;
+const MAX_TOKENS = 8_000;
+
+/** Every severity, as a record so a severity added to the contract fails to compile here. */
+const SEVERITY: Record<Severity, true> = {
+  critical: true,
+  high: true,
+  medium: true,
+  low: true,
+  info: true,
+};
+const SEVERITIES = Object.keys(SEVERITY) as [Severity, ...Severity[]];
+
+/** Tools that end or annotate a flow rather than act on the page. */
+const ControlArgs = {
+  finish_flow: z
+    .object({
+      name: z.string().min(1).max(100).describe('A short name, e.g. "Create a project".'),
+      description: z.string().min(1).max(500).describe("One sentence on what the flow proves."),
+    })
+    .strict(),
+  report_issue: z
+    .object({
+      title: z.string().min(1).max(200),
+      severity: z.enum(SEVERITIES),
+      detail: z
+        .string()
+        .min(1)
+        .max(2000)
+        .describe("What you did, what you expected, and what you saw."),
+    })
+    .strict(),
+} as const;
+
+const DESCRIPTIONS: Record<Action | keyof typeof ControlArgs, string> = {
+  goto: "Open a page of the app.",
+  click: "Click an element.",
+  fill: "Replace the text in an input.",
+  select: "Choose an option in a select.",
+  press: "Press a key while an element has focus.",
+  assert_visible: "Check that an element is visible.",
+  assert_text: "Check that an element's text contains some text.",
+  wait_for: "Wait until an element is visible.",
+  finish_flow: "Record the steps so far as a flow and end this conversation.",
+  report_issue: "Report a bug you found in the app.",
+};
+
+const ARGS = { ...StepArgs, ...ControlArgs };
+type ToolName = keyof typeof ARGS;
+
+/** The tool definitions sent with every request, generated from the zod schemas. */
+export const TOOLS: Anthropic.Tool[] = (Object.keys(ARGS) as ToolName[]).map((name) => {
+  const schema: Record<string, unknown> = { ...z.toJSONSchema(ARGS[name]) };
+  delete schema.$schema;
+  return {
+    name,
+    description: DESCRIPTIONS[name],
+    input_schema: schema as Anthropic.Tool.InputSchema,
+  };
+});
+
+const PROMPT = readFileSync(new URL("../llm/prompts/explore.md", import.meta.url), "utf8");
+
+/** A recorded flow, pending review (status draft). */
+export interface FlowDraft {
+  name: string;
+  description: string;
+  steps: Step[];
+  /** The flow as a Playwright Test file. */
+  script: string;
+}
+
+/** A bug the model reported. */
+export interface Issue {
+  title: string;
+  severity: Severity;
+  detail: string;
+  /** Where it was seen. */
+  url: string;
+  /** The steps that led there. */
+  steps: Step[];
+}
+
+/** Why exploring stopped. */
+export type StopReason = "done" | "flow_cap" | "budget" | "llm_error";
+
+/** What exploring found. */
+export interface ExploreResult {
+  flows: FlowDraft[];
+  issues: Issue[];
+  graph: FlowGraph;
+  stop: StopReason;
+  /** The error behind llm_error. */
+  error?: string;
+}
+
+/** What exploring needs. */
+export interface ExploreOptions extends Partial<Pick<StepContext, "vars" | "timeout">> {
+  page: Page;
+  /** The app's base URL. */
+  baseURL: string;
+  llm: LLM;
+  /** Names of flows that already exist, so none is recorded twice. */
+  known?: string[];
+  maxSteps?: number;
+  maxFlows?: number;
+}
+
+/** Explores the app and returns the flows, issues and graph it found. */
+export async function explore(o: ExploreOptions): Promise<ExploreResult> {
+  const ctx: StepContext = { baseURL: o.baseURL, vars: o.vars ?? {}, timeout: o.timeout ?? 5_000 };
+  const s: Session = { o, ctx, graph: new GraphBuilder(), flows: [], issues: [] };
+  const maxFlows = o.maxFlows ?? MAX_FLOWS;
+  let stop: StopReason = "flow_cap";
+  let error: string | undefined;
+  try {
+    for (let i = 0; i < maxFlows; i++) {
+      if ((await exploreFlow(s)) === "done") {
+        stop = "done";
+        break;
+      }
+    }
+  } catch (err) {
+    if (!(err instanceof Anthropic.APIError)) throw err;
+    stop = err instanceof Anthropic.PermissionDeniedError ? "budget" : "llm_error";
+    error = err.message;
+  }
+  return {
+    flows: s.flows,
+    issues: s.issues,
+    graph: s.graph.graph(),
+    stop,
+    ...(error && { error }),
+  };
+}
+
+/** State shared by one explore run's flows. */
+interface Session {
+  o: ExploreOptions;
+  ctx: StepContext;
+  graph: GraphBuilder;
+  flows: FlowDraft[];
+  issues: Issue[];
+}
+
+/** One flow's conversation. */
+interface Flow {
+  messages: Anthropic.MessageParam[];
+  steps: Step[];
+  finished: boolean;
+}
+
+/**
+ * Records at most one flow in a fresh conversation. Returns "done" when the
+ * model has nothing new to record, "next" otherwise (including a flow that
+ * hit the step cap, which is dropped).
+ */
+async function exploreFlow(s: Session): Promise<"done" | "next"> {
+  const { page } = s.o;
+  await page.goto(s.ctx.baseURL);
+  const f: Flow = {
+    messages: [{ role: "user", content: [text(await observe(s))] }],
+    steps: [],
+    finished: false,
+  };
+  for (let turn = 0; turn < (s.o.maxSteps ?? MAX_STEPS) && !f.finished; turn++) {
+    const reply = await s.o.llm.message("explore", {
+      system: [{ type: "text", text: systemPrompt(s), cache_control: { type: "ephemeral" } }],
+      tools: TOOLS,
+      max_tokens: MAX_TOKENS,
+      messages: withCacheBreakpoint(f.messages),
+    });
+    f.messages.push({ role: "assistant", content: reply.content });
+    const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    if (uses.length === 0)
+      return reply.stop_reason === "end_turn" && f.steps.length === 0 ? "done" : "next";
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const use of uses) results.push(await runTool(s, f, use));
+    f.messages.push({ role: "user", content: [...results, text(await observe(s))] });
+  }
+  return "next";
+}
+
+/** The system prompt with this run's origin, variables and known flows. */
+function systemPrompt(s: Session): string {
+  const names = Object.keys(s.ctx.vars);
+  const known = [...(s.o.known ?? []), ...s.flows.map((f) => f.name)];
+  return PROMPT.replace("{{origin}}", new URL(s.ctx.baseURL).origin)
+    .replace(
+      "{{vars}}",
+      names.length ? names.map((n) => `{{${n}}}`).join(", ") : "none are configured",
+    )
+    .replace(
+      "{{known_flows}}",
+      known.length ? known.map((n) => JSON.stringify(n)).join(", ") : "none yet",
+    );
+}
+
+/**
+ * The conversation with a cache breakpoint on its last block only, so each
+ * request reuses the cached prefix of the one before it. The stored
+ * conversation stays unchanged (append-only).
+ */
+function withCacheBreakpoint(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const last = messages.at(-1);
+  if (last?.role !== "user" || typeof last.content === "string") return messages;
+  const blocks: Anthropic.ContentBlockParam[] = last.content.map((b, i) =>
+    i === last.content.length - 1 && b.type === "text"
+      ? { ...b, cache_control: { type: "ephemeral" } }
+      : b,
+  );
+  return [...messages.slice(0, -1), { role: "user", content: blocks }];
+}
+
+function text(t: string): Anthropic.TextBlockParam {
+  return { type: "text", text: t };
+}
+
+/** The page as the model sees it, with variable values hidden. */
+async function observe(s: Session): Promise<string> {
+  const { page } = s.o;
+  const snapshot = await page
+    .ariaSnapshot({ timeout: s.ctx.timeout })
+    .catch((e: unknown) => `(no snapshot: ${String(e)})`);
+  const body =
+    snapshot.length > MAX_OBSERVATION
+      ? `${snapshot.slice(0, MAX_OBSERVATION)}\n(snapshot truncated)`
+      : snapshot;
+  return redact(s, `URL: ${page.url()}\nTitle: ${await page.title()}\n\n${body}`);
+}
+
+/** t with every variable's value replaced by its {{name}}, longest first. */
+function redact(s: Session, t: string): string {
+  return Object.entries(s.ctx.vars)
+    .filter(([, v]) => v !== "")
+    .sort(([, a], [, b]) => b.length - a.length)
+    .reduce((out, [name, v]) => out.split(v).join(`{{${name}}}`), t);
+}
+
+/** Validates and runs one tool call, returning its result for the model. */
+async function runTool(
+  s: Session,
+  f: Flow,
+  use: Anthropic.ToolUseBlock,
+): Promise<Anthropic.ToolResultBlockParam> {
+  const result = (content: string, isError = false): Anthropic.ToolResultBlockParam => ({
+    type: "tool_result",
+    tool_use_id: use.id,
+    content: redact(s, content),
+    ...(isError && { is_error: true }),
+  });
+  if (!(use.name in ARGS)) return result(`unknown tool ${use.name}`, true);
+  const name = use.name as ToolName;
+  const parsed = ARGS[name].safeParse(use.input);
+  if (!parsed.success) return result(`invalid arguments: ${z.prettifyError(parsed.error)}`, true);
+  if (f.finished) return result("the flow is already finished", true);
+
+  if (name === "finish_flow") {
+    const args = parsed.data as z.infer<typeof ControlArgs.finish_flow>;
+    if (f.steps.length === 0) return result("the flow has no steps yet", true);
+    s.flows.push({ ...args, steps: f.steps, script: flowScript(args.name, f.steps) });
+    f.finished = true;
+    return result(`recorded "${args.name}" with ${String(f.steps.length)} steps`);
+  }
+  if (name === "report_issue") {
+    const args = parsed.data as z.infer<typeof ControlArgs.report_issue>;
+    s.issues.push({ ...args, url: s.o.page.url(), steps: [...f.steps] });
+    return result("reported");
+  }
+  return act(s, f, { action: name, ...parsed.data } as Step, result);
+}
+
+/** Runs one step and records it and its graph edge when it succeeds. */
+async function act(
+  s: Session,
+  f: Flow,
+  step: Step,
+  result: (content: string, isError?: boolean) => Anthropic.ToolResultBlockParam,
+): Promise<Anthropic.ToolResultBlockParam> {
+  const from = pageKey(s.o.page.url());
+  try {
+    const recorded = await runStep(s.o.page, step, s.ctx);
+    f.steps.push(recorded);
+    s.graph.add(from, pageKey(s.o.page.url()), stepCode(recorded));
+    return result("ok");
+  } catch (err) {
+    if (err instanceof StepFailed || err instanceof AmbiguousTarget || isPlaywrightError(err)) {
+      return result(`step failed: ${(err as Error).message.split("\n")[0] ?? ""}`, true);
+    }
+    throw err;
+  }
+}
+
+/** Playwright's own errors (timeouts, detached elements) are step failures. */
+function isPlaywrightError(err: unknown): boolean {
+  return (
+    err instanceof Error && (err.name === "TimeoutError" || /^(locator|page)\./.test(err.message))
+  );
+}

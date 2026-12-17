@@ -30,6 +30,8 @@ jobs:
       - uses: ./.github/actions/setup
       - run: make check
       - run: make test
+        env:
+          PLAYWRIGHT_DEPS: --with-deps
       - run: make build
 
   security:
