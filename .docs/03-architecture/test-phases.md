@@ -5,7 +5,7 @@
 | # | Phase | Tools | Output | Default |
 |---|---|---|---|---|
 | 1 | **Boot** | runner/boot ([sandbox](sandbox.md#boot-process-runnerboot)) | boot log; a Blocker on failure | always |
-| 2 | **Existing tests** | the repo's own commands from `august.yml` `tests:` | JUnit/TAP → per-test results; failures become `bug` findings with logs | on if configured or detected |
+| 2 | **Existing tests** | the repo's own commands from `august.yml` `tests:` ([below](#existing-tests-phase-2-runnersuites)) | JUnit/TAP → per-test results; failures become `bug` findings with logs | on if configured |
 | 3 | **Flows** | agent: replay → heal → explore ([test-agent](test-agent.md)) | flow runs, steps, artifacts; failures become `bug` findings | on (impact mode) |
 | 4 | **Static security** | Semgrep (SAST), osv-scanner (SCA), gitleaks (secrets) | SARIF; only findings **new in the diff** become `security` findings | on |
 | 5 | **Dynamic security** | OWASP ZAP baseline against `http://app:<port>` **only** | SARIF-like alerts → `security` findings | on (passive) |
@@ -34,6 +34,26 @@ Finding:
   confidence: 0..1
   status: open | acknowledged | not_a_bug | fixed
 ```
+
+## Existing tests (phase 2, `runner/suites`)
+Built in 4.6. The suites are the `tests:` of `august.yml` ([config-spec](config-spec.md)).
+- **How a suite runs:** like a setup command, in a fresh container from the app image with the same environment (the app's, plus `AUGUST_TEST_USERS`), and also `CI=true` (unless `app.env` sets `CI`) and `AUGUST_APP_URL` (`http://app:<port>`, the running app). The container idles while the command runs in it with `Exec` through `sh -c`, so the report can be copied out after. Suites run one after another, each with its `timeout` (default 15 min); removing the container ends anything left running.
+- **The report path** is relative to the image's working directory, which is the repository root when the image copies the repository there (`WORKDIR /app` in the presets). A file already at that path is deleted before the command runs, so a report committed to the repository or left by the build cannot pass for this run's.
+- **Parsing** (`runner/report`): JUnit XML as jest-junit, pytest, go-junit-report and Maven Surefire write it (nested `<testsuite>`s, `<failure>` vs `<error>` vs `<skipped>`, `system-out`/`system-err`, Surefire's `flakyFailure` and `rerunFailure`, a suite that claims failures but lists no case), and TAP 13 and 14 (subtests by indentation, `SKIP`/`TODO`, YAML diagnostics, `Bail out!`, a plan that is not met). Reports are untrusted: at most 64 MiB and 100,000 cases, nesting at most 64 deep, 16 KiB kept per text field and 8 MiB in all (a passing test's text is dropped), and no XML `DOCTYPE` at all, so no entity of any kind (XXE, "billion laughs").
+- **Results become findings:**
+
+| What happened | Finding | Why |
+|---|---|---|
+| A test failed or ended with an error | `bug`, **high**, one per test | A repository's own test failing is a regression the push should not merge with. A test already failing on the base branch has the same fingerprint, so it is *pre-existing* and does not fail the run again. |
+| A test failed, then passed (a rerun, or reported both ways) | `flaky`, low | Worth knowing, not worth blocking a merge. |
+| A test was skipped, or is a TAP `TODO` | counted only | A failing `TODO` is not a failure in TAP. |
+| The suite timed out, or its report is missing or unreadable | `blocker`, high, one per suite | August cannot say whether its tests pass, so it must not look like a pass. |
+| A suite without a report exits non-zero | `bug`, high | The exit code is all it says. |
+| A suite's tests all pass but it exits non-zero | `bug`, medium, confidence 0.5 | A coverage threshold or lint step, perhaps: shown, but not failing the run alone. |
+
+- **Fingerprints** are `hash("tests", suite, "test", class, name)`: the suite's name in `august.yml`, the JUnit classname (or the enclosing suites when there is none, or TAP parent tests), and the test's name, with whitespace collapsed, memory addresses (`0x7f…`) and a trailing time such as `(12ms)` removed. Messages, traces, lines, timings and the order of tests never count. Suite-level findings use `hash("tests", suite, "timeout" | "report" | "exit")`.
+- **At most 200 tests** are listed one by one over all suites, the same ones each run (sorted by class and name); the rest of a suite's become one finding, since a run carries at most 1000 findings.
+- **Location** is the report's `file` and `line`, kept only when the file is inside the repository (an absolute path must be under the working directory). **The phase event** is `failed` when there is a `bug` or `blocker`, `skipped` with no suites, else `passed`; its summary counts `suites`, `tests`, `passed`, `failed`, `errored`, `skipped` and `flaky`, each test once.
 
 ## Triage rules
 Built in 4.8 (`backend/internal/triage`, River job `run.triage`). Results move a testing run to triaging; `orchestrator.Transition` enqueues the job with that move, so a triaging run always has one. The job is idempotent: it only acts on a run still triaging, and applying the rules again to their own output changes nothing.

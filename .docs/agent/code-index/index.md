@@ -567,14 +567,14 @@
 ### `github.com/august-dev/august/runner/boot`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Error.Error` | `() string` | _(no doc comment)_ | `runner/boot/boot.go:61` | exported API / interface |
-| `Boot` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Result, error)` | Boot builds and starts the app in sb and waits until it is healthy. | `runner/boot/boot.go:65` | exported API / interface |
-| `buildImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Config) (string, error)` | buildImage builds the app image and turns a build failure into a blocker. | `runner/boot/boot.go:108` | boot.planApp |
-| `appEnv` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) (map[string]string, error)` | appEnv is the app's environment: what the services tell it, then app.env, then the secrets, each overriding the one before. | `runner/boot/boot.go:129` | boot.Boot |
-| `testUsers` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) ([]User, error)` | testUsers pairs the config's users with their passwords. | `runner/boot/boot.go:144` | boot.Boot |
-| `withEnv` | `(env map[string]string, k string, v string) map[string]string` | _(no doc comment)_ | `runner/boot/boot.go:156` | boot.Boot |
-| `missingSecret` | `(name string, field string) *Error` | _(no doc comment)_ | `runner/boot/boot.go:162` | boot.appEnv, boot.testUsers |
-| `noPort` | `() *Error` | _(no doc comment)_ | `runner/boot/boot.go:171` | boot.Boot |
+| `Error.Error` | `() string` | _(no doc comment)_ | `runner/boot/boot.go:65` | exported API / interface |
+| `Boot` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Result, error)` | Boot builds and starts the app in sb and waits until it is healthy. | `runner/boot/boot.go:69` | exported API / interface |
+| `buildImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Config) (string, error)` | buildImage builds the app image and turns a build failure into a blocker. | `runner/boot/boot.go:113` | boot.planApp |
+| `appEnv` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) (map[string]string, error)` | appEnv is the app's environment: what the services tell it, then app.env, then the secrets, each overriding the one before. | `runner/boot/boot.go:134` | boot.Boot |
+| `testUsers` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) ([]User, error)` | testUsers pairs the config's users with their passwords. | `runner/boot/boot.go:149` | boot.Boot |
+| `withEnv` | `(env map[string]string, k string, v string) map[string]string` | _(no doc comment)_ | `runner/boot/boot.go:161` | boot.Boot |
+| `missingSecret` | `(name string, field string) *Error` | _(no doc comment)_ | `runner/boot/boot.go:167` | boot.appEnv, boot.testUsers |
+| `noPort` | `() *Error` | _(no doc comment)_ | `runner/boot/boot.go:176` | boot.Boot |
 | `planApp` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request, env map[string]string) (*appPlan, error)` | planApp builds the app image and says how to start it. | `runner/boot/compose.go:36` | boot.Boot |
 | `readCompose` | `(root *os.Root, file string, env map[string]string) (*github.com/august-dev/august/runner/compose.File, error)` | readCompose parses the compose file; its ${VAR}s come from env. | `runner/boot/compose.go:72` | boot.planApp |
 | `readFile` | `(root *os.Root, name string, maxSize int64) ([]byte, error)` | _(no doc comment)_ | `runner/boot/compose.go:84` | boot.readCompose |
@@ -643,8 +643,8 @@
 ### `github.com/august-dev/august/runner/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:133` | exported API / interface |
-| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:143` | exported API / interface |
+| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:140` | exported API / interface |
+| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:150` | exported API / interface |
 | `Problem.String` | `() string` | _(no doc comment)_ | `runner/config/parse.go:31` | config.Error.Blocker, config.Error.Error |
 | `Error.Error` | `() string` | _(no doc comment)_ | `runner/config/parse.go:49` | exported API / interface |
 | `Error.Blocker` | `() github.com/august-dev/august/runner/result.Blocker` | Blocker turns the problems into the finding that stops the run. | `runner/config/parse.go:61` | exported API / interface |
@@ -661,20 +661,20 @@
 | `extensions` | `() object` | extensions allows "x-" keys anywhere, which Parse ignores. | `runner/config/schema.go:102` | config.schemaGen.object, config.schemaGen.schema |
 | `names` | `(s object) object` | names lets a map key match s or be an "x-" extension. | `runner/config/schema.go:105` | config.schemaRules |
 | `schemaRules` | `() map[string]object` | schemaRules are the checks of validate.go that JSON Schema can state, by YAML path. | `runner/config/schema.go:109` | config.Schema |
-| `checker.add` | `(field string, format string, a ...any)` | _(no doc comment)_ | `runner/config/validate.go:46` | config.Config.validate, config.checker.app, config.checker.build, config.checker.flows, +7 more |
-| `Config.Validate` | `() []Problem` | Validate returns every problem with c, for a config that did not come from a file (such as a resolved one); the problems have no line numbers. | `runner/config/validate.go:52` | exported API / interface |
-| `Config.validate` | `(lines map[string]int) []Problem` | validate returns every problem with c; lines maps fields to lines. | `runner/config/validate.go:55` | config.Config.Validate, config.Parse |
-| `checker.app` | `(a App)` | _(no doc comment)_ | `runner/config/validate.go:89` | config.Config.validate |
-| `checker.build` | `(b Build)` | _(no doc comment)_ | `runner/config/validate.go:115` | config.checker.app |
-| `checker.services` | `(svcs map[string]Service)` | _(no doc comment)_ | `runner/config/validate.go:135` | config.Config.validate |
-| `checker.users` | `(users []User)` | _(no doc comment)_ | `runner/config/validate.go:146` | config.Config.validate |
-| `checker.auth` | `(a Auth)` | _(no doc comment)_ | `runner/config/validate.go:168` | config.Config.validate |
-| `checker.suites` | `(suites []Suite)` | _(no doc comment)_ | `runner/config/validate.go:175` | config.Config.validate |
-| `checker.flows` | `(f Flows)` | _(no doc comment)_ | `runner/config/validate.go:198` | config.Config.validate |
-| `checker.security` | `(s Security)` | _(no doc comment)_ | `runner/config/validate.go:212` | config.Config.validate |
-| `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:221` | config.checker.app, config.checker.auth, config.checker.users |
-| `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:228` | config.checker.build, config.checker.suites |
-| `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:238` | config.checker.app, config.checker.auth, config.checker.flows |
+| `checker.add` | `(field string, format string, a ...any)` | _(no doc comment)_ | `runner/config/validate.go:47` | config.Config.validate, config.checker.app, config.checker.build, config.checker.flows, +7 more |
+| `Config.Validate` | `() []Problem` | Validate returns every problem with c, for a config that did not come from a file (such as a resolved one); the problems have no line numbers. | `runner/config/validate.go:53` | exported API / interface |
+| `Config.validate` | `(lines map[string]int) []Problem` | validate returns every problem with c; lines maps fields to lines. | `runner/config/validate.go:56` | config.Config.Validate, config.Parse |
+| `checker.app` | `(a App)` | _(no doc comment)_ | `runner/config/validate.go:90` | config.Config.validate |
+| `checker.build` | `(b Build)` | _(no doc comment)_ | `runner/config/validate.go:116` | config.checker.app |
+| `checker.services` | `(svcs map[string]Service)` | _(no doc comment)_ | `runner/config/validate.go:136` | config.Config.validate |
+| `checker.users` | `(users []User)` | _(no doc comment)_ | `runner/config/validate.go:147` | config.Config.validate |
+| `checker.auth` | `(a Auth)` | _(no doc comment)_ | `runner/config/validate.go:169` | config.Config.validate |
+| `checker.suites` | `(suites []Suite)` | _(no doc comment)_ | `runner/config/validate.go:176` | config.Config.validate |
+| `checker.flows` | `(f Flows)` | _(no doc comment)_ | `runner/config/validate.go:202` | config.Config.validate |
+| `checker.security` | `(s Security)` | _(no doc comment)_ | `runner/config/validate.go:216` | config.Config.validate |
+| `checker.secret` | `(field string, name string)` | _(no doc comment)_ | `runner/config/validate.go:225` | config.checker.app, config.checker.auth, config.checker.users |
+| `checker.relPath` | `(field string, p string)` | relPath checks a path inside the repository. | `runner/config/validate.go:232` | config.checker.build, config.checker.suites |
+| `checker.urlPath` | `(field string, p string)` | urlPath checks a URL path on the app. | `runner/config/validate.go:242` | config.checker.app, config.checker.auth, config.checker.flows |
 
 ### `github.com/august-dev/august/runner/config/cmd/schemagen`
 | Name | Signature | Description | Defined in | Used by |
@@ -790,17 +790,57 @@
 | `writeExtra` | `(tw *archive/tar.Writer, prefix string, uid int, gid int, extra map[string]string) error` | _(no doc comment)_ | `runner/repo/tar.go:77` | repo.writeTar |
 | `copyFile` | `(fsys io/fs.FS, name string, w io.Writer) error` | _(no doc comment)_ | `runner/repo/tar.go:90` | repo.writeTar |
 
+### `github.com/august-dev/august/runner/report`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `parseJUnit` | `(r io.Reader) (*Report, error)` | _(no doc comment)_ | `runner/report/junit.go:56` | report.Parse |
+| `junit.start` | `(t encoding/xml.StartElement) error` | _(no doc comment)_ | `runner/report/junit.go:95` | report.parseJUnit |
+| `junit.newCase` | `(a map[string]string) *junitCase` | newCase opens a test case. | `runner/report/junit.go:127` | report.junit.start |
+| `junit.outcome` | `(name string, a map[string]string)` | outcome records a <failure>, <error>, <skipped> or a Surefire flaky run in the open case, or a failure directly in a suite. | `runner/report/junit.go:145` | report.junit.start |
+| `junit.output` | `()` | output collects <system-out> or <system-err> into the open case, else the open suite. | `runner/report/junit.go:181` | report.junit.start |
+| `junit.collect` | `(t *textBuf)` | _(no doc comment)_ | `runner/report/junit.go:190` | report.junit.outcome, report.junit.output |
+| `junit.suite` | `() *junitSuite` | _(no doc comment)_ | `runner/report/junit.go:197` | report.junit.end, report.junit.outcome, report.junit.output |
+| `junit.end` | `(name string) error` | _(no doc comment)_ | `runner/report/junit.go:204` | report.parseJUnit |
+| `junit.endSuite` | `(s *junitSuite) error` | endSuite reports a suite that failed outside its cases: a failure directly in it, or failures claimed with no case to show them. | `runner/report/junit.go:229` | report.junit.end |
+| `junit.add` | `(tc *junitCase) error` | _(no doc comment)_ | `runner/report/junit.go:248` | report.junit.end, report.junit.endSuite |
+| `attrs` | `(list []encoding/xml.Attr) map[string]string` | _(no doc comment)_ | `runner/report/junit.go:254` | report.junit.start |
+| `atoi` | `(s string) int` | atoi reads a count or line attribute; anything else is zero. | `runner/report/junit.go:263` | report.junit.newCase, report.junit.start, report.tap.endYAML, report.tap.line |
+| `Status.Failing` | `() bool` | Failing reports whether s fails the suite. | `runner/report/report.go:67` | report.builder.add, report.junit.outcome, report.tap.endYAML, report.tap.point, +3 more |
+| `Parse` | `(format string, r io.Reader) (*Report, error)` | Parse reads a report in format, one of Formats. | `runner/report/report.go:98` | suites.readReport |
+| `limitReader.Read` | `(p []byte) (int, error)` | _(no doc comment)_ | `runner/report/report.go:116` | exported API / interface |
+| `newBuilder` | `() *builder` | _(no doc comment)_ | `runner/report/report.go:136` | report.parseJUnit, report.parseTAP |
+| `builder.add` | `(c Case) error` | add keeps c; a passing case's text is dropped, as nothing shows it. | `runner/report/report.go:139` | report.junit.add, report.tap.checkPlan, report.tap.line, report.tap.point |
+| `builder.keep` | `(s string) string` | keep cuts s to MaxText and to what is left of the total. | `runner/report/report.go:156` | report.builder.add, report.tap.endYAML |
+| `builder.report` | `() *Report` | _(no doc comment)_ | `runner/report/report.go:162` | report.parseJUnit, report.parseTAP |
+| `textBuf.add` | `(s string)` | _(no doc comment)_ | `runner/report/report.go:167` | report.junit.collect, report.junit.endSuite, report.parseJUnit, report.tap.line |
+| `cut` | `(s string, n int) string` | cut shortens s to at most n bytes, on a rune boundary. | `runner/report/report.go:174` | report.builder.keep, report.oneLine, report.textBuf.add |
+| `oneLine` | `(s string) string` | oneLine collapses whitespace, so a name or message fits on one line. | `runner/report/report.go:185` | report.builder.add, report.tap.endYAML |
+| `parseTAP` | `(r io.Reader) (*Report, error)` | _(no doc comment)_ | `runner/report/tap.go:56` | report.Parse |
+| `readLine` | `(r *bufio.Reader) (string, error)` | readLine reads one line, keeping at most MaxText bytes of it. | `runner/report/tap.go:85` | report.parseTAP |
+| `tap.line` | `(raw string) error` | _(no doc comment)_ | `runner/report/tap.go:99` | report.parseTAP |
+| `tap.level` | `(depth int) *tapLevel` | level returns depth's level, opening it (and any above) if needed. | `runner/report/tap.go:138` | report.tap.line, report.tap.point |
+| `tap.point` | `(depth int, m []string) error` | point records a test point at depth; m is tapPoint's match. | `runner/report/tap.go:146` | report.tap.line |
+| `tap.childStart` | `(depth int) int` | childStart is where the cases of depth's subtests begin. | `runner/report/tap.go:186` | report.tap.point |
+| `tap.close` | `(depth int) error` | close checks the plans of the levels deeper than depth, deepest first. | `runner/report/tap.go:194` | report.parseTAP, report.tap.point |
+| `tap.checkPlan` | `(l *tapLevel) error` | checkPlan reports test points the plan announced that never came. | `runner/report/tap.go:204` | report.parseTAP, report.tap.close |
+| `tap.endYAML` | `()` | endYAML attaches a finished YAML block to its test point. | `runner/report/tap.go:216` | report.parseTAP, report.tap.line |
+| `splitDirective` | `(s string) (desc string, directive string)` | splitDirective splits a description at its first unescaped "#" and unescapes it. | `runner/report/tap.go:241` | report.tap.point |
+| `yamlValue` | `(y string, keys ...string) string` | yamlValue returns the first top-level key of keys in a YAML block: a plain or quoted scalar, or the first line of a block scalar. | `runner/report/tap.go:260` | report.tap.endYAML |
+| `nextIndented` | `(lines []string) string` | nextIndented is the first non-blank line of a block scalar. | `runner/report/tap.go:282` | report.yamlValue |
+
 ### `github.com/august-dev/august/runner/result`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Blocker.Fingerprint` | `() string` | Fingerprint identifies the blocker across runs, so the same failure on the next push is recognized as pre-existing. | `runner/result/blocker.go:41` | exported API / interface |
-| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:47` | boot.appFailed, boot.serviceFailed, boot.setupFailed, build.Error.Blocker |
+| `Fingerprint` | `(parts ...string) string` | Fingerprint hashes the parts that identify a finding (its kind of check, then what it is about) into a stable ID. | `runner/result/blocker.go:47` | result.Blocker.Fingerprint, suites.finding |
+| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:53` | boot.appFailed, boot.serviceFailed, boot.setupFailed, build.Error.Blocker |
 | `LogTail.limit` | `() int` | _(no doc comment)_ | `runner/result/logtail.go:15` | result.LogTail.String, result.LogTail.Write |
 | `LogTail.Write` | `(p []byte) (int, error)` | Write implements io.Writer; it never fails. | `runner/result/logtail.go:23` | exported API / interface |
-| `LogTail.String` | `() string` | String is the kept log. | `runner/result/logtail.go:32` | build.run, result.ReadTail |
+| `LogTail.String` | `() string` | String is the kept log. | `runner/result/logtail.go:32` | build.run, result.ReadTail, suites.runSuite |
 | `ReadTail` | `(r io.Reader) string` | ReadTail reads r to its end and returns its last MaxLogBytes; a read error ends it early with what was read. | `runner/result/logtail.go:41` | boot.logs |
-| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.composeFailed, boot.missingSecret, boot.planApp, boot.serviceImage, +4 more |
-| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, boot.composeFailed, githubapp.summary.annotations, result.CodeSpan |
+| `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.composeFailed, boot.missingSecret, boot.planApp, boot.serviceImage, +11 more |
+| `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, boot.composeFailed, githubapp.summary.annotations, result.CodeSpan, +4 more |
+| `CodeBlock` | `(s string, maxRunes int) string` | CodeBlock renders untrusted text, cut to its last maxRunes runes (a failure is at the end of a log), as a fenced code block. | `runner/result/markdown.go:35` | suites.exitFinding, suites.noResults, suites.testFinding |
 
 ### `github.com/august-dev/august/runner/sandbox`
 | Name | Signature | Description | Defined in | Used by |
@@ -893,6 +933,29 @@
 | `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:290` | sandboxtest.Run |
 | `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:308` | sandboxtest.Run |
 | `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:319` | sandboxtest.Run |
+
+### `github.com/august-dev/august/runner/suites`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `test.bucket` | `() string` | bucket is the one count a test adds to the summary. | `runner/suites/findings.go:70` | suites.moreFinding, suites.suiteFindings, suites.testFinding, suites.testFindings |
+| `identity` | `(c github.com/august-dev/august/runner/report.Case) (scope string, name string)` | identity is what names a test across runs: its class, or its suites when it has none, and its name, without the noise of addresses and timings. | `runner/suites/findings.go:82` | suites.merge |
+| `test.display` | `() string` | display is a test's name for people: jest-junit repeats the class in the name, so a name that contains it stands alone. | `runner/suites/findings.go:96` | suites.moreFinding, suites.testFinding |
+| `merge` | `(cases []github.com/august-dev/august/runner/report.Case) []*test` | merge groups a report's cases by test, in report order. | `runner/suites/findings.go:104` | suites.suiteFindings |
+| `outcome` | `(runs []ran) *Outcome` | outcome turns the suites' runs into the phase's findings and event. | `runner/suites/findings.go:126` | suites.Run |
+| `suiteFindings` | `(r ran, counts map[string]int, budget *int) []github.com/august-dev/august/runner/client.NewFinding` | suiteFindings is one suite's findings; it adds its tests to counts and takes the findings it lists from budget. | `runner/suites/findings.go:152` | suites.outcome |
+| `testFindings` | `(r ran, tests []*test, budget *int) []github.com/august-dev/august/runner/client.NewFinding` | testFindings lists the suite's failing and flaky tests, sorted so the same ones are listed each run, up to budget; the rest become one. | `runner/suites/findings.go:183` | suites.suiteFindings |
+| `testFinding` | `(r ran, t *test) github.com/august-dev/august/runner/client.NewFinding` | _(no doc comment)_ | `runner/suites/findings.go:203` | suites.testFindings |
+| `moreFinding` | `(r ran, rest []*test) github.com/august-dev/august/runner/client.NewFinding` | moreFinding stands for the tests past the budget. | `runner/suites/findings.go:235` | suites.testFindings |
+| `noResults` | `(r ran, what string, verb string, why string, fix string) github.com/august-dev/august/runner/client.NewFinding` | noResults is a blocker for a suite that gave no results. | `runner/suites/findings.go:251` | suites.suiteFindings |
+| `exitFinding` | `(r ran, sev github.com/august-dev/august/runner/client.Severity, verb string, why string) github.com/august-dev/august/runner/client.NewFinding` | exitFinding is a suite whose exit code is the problem. | `runner/suites/findings.go:262` | suites.suiteFindings |
+| `finding` | `(r ran, kind github.com/august-dev/august/runner/client.FindingKind, sev github.com/august-dev/august/runner/client.Severity, title string, detail string, id ...string) github.com/august-dev/august/runner/client.NewFinding` | finding fills in what every finding of the phase shares; id names what it is about within the suite, for its fingerprint. | `runner/suites/findings.go:276` | suites.exitFinding, suites.moreFinding, suites.noResults, suites.testFinding |
+| `location` | `(c github.com/august-dev/august/runner/report.Case, workdir string) *github.com/august-dev/august/runner/client.FindingLocation` | location is where the test is, when the report says and it is inside the repository: an absolute path must be under the working directory. | `runner/suites/findings.go:287` | suites.testFinding |
+| `reportProblem` | `(r ran) string` | _(no doc comment)_ | `runner/suites/findings.go:306` | suites.suiteFindings |
+| `reportFix` | `(r ran) string` | _(no doc comment)_ | `runner/suites/findings.go:317` | suites.suiteFindings |
+| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs every suite in order and returns the phase's findings and event. | `runner/suites/suites.go:68` | exported API / interface |
+| `env` | `(req Request) map[string]string` | env is a suite's environment: CI=true, which keeps test runners out of watch mode and interactive prompts unless the app's environment says otherwise, then the app's, then AUGUST_APP_URL. | `runner/suites/suites.go:83` | suites.runSuite |
+| `runSuite` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request, i int, s github.com/august-dev/august/runner/config.Suite) (ran, error)` | _(no doc comment)_ | `runner/suites/suites.go:90` | suites.Run |
+| `readReport` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, file string, format string) (*github.com/august-dev/august/runner/report.Report, error)` | readReport copies the report out of the container and parses it. | `runner/suites/suites.go:133` | suites.runSuite |
 
 ### `github.com/august-dev/august/runner/testbox`
 | Name | Signature | Description | Defined in | Used by |

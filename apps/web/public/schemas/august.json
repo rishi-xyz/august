@@ -355,12 +355,15 @@
             },
             "properties": {
               "format": {
+                "description": "Format is junit (JUnit XML) or tap (TAP 13 or 14).",
                 "enum": [
-                  "junit"
+                  "junit",
+                  "tap"
                 ],
                 "type": "string"
               },
               "path": {
+                "description": "Path is relative to the directory the command runs in: the app image's working directory.",
                 "not": {
                   "pattern": "^/|\\\\|(^|/)\\.\\.(/|$)"
                 },
@@ -370,7 +373,13 @@
             "type": "object"
           },
           "run": {
+            "description": "Run is the command, run through sh -c in a container from the app image, with the app's environment.",
             "pattern": "\\S",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Timeout bounds the command (default 15m).",
+            "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
             "type": "string"
           }
         },

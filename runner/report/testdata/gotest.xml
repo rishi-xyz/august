@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="4" failures="1" errors="1">
+	<testsuite name="example.com/shop/cart" tests="3" failures="1" errors="0" id="0" time="0.012" timestamp="2026-12-17T10:00:00Z">
+		<properties>
+			<property name="go.version" value="go1.27.3 linux/amd64"></property>
+		</properties>
+		<testcase name="TestAdd" classname="example.com/shop/cart" time="0.000"></testcase>
+		<testcase name="TestRemove/last_item" classname="example.com/shop/cart" time="0.001">
+			<failure message="Failed"><![CDATA[    cart_test.go:42: got 1 items, want 0]]></failure>
+		</testcase>
+		<testcase name="TestCheckout" classname="example.com/shop/cart" time="0.000">
+			<skipped message="Skipped"><![CDATA[    cart_test.go:50: needs a payment sandbox]]></skipped>
+		</testcase>
+	</testsuite>
+	<testsuite name="example.com/shop/broken" tests="1" failures="0" errors="1" id="1" time="0.000" timestamp="2026-12-17T10:00:00Z">
+		<testcase name="[build failed]" classname="example.com/shop/broken" time="0.000">
+			<error message="Build error"><![CDATA[broken/broken.go:3:1: syntax error: non-declaration statement outside function body]]></error>
+		</testcase>
+	</testsuite>
+</testsuites>

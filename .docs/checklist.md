@@ -63,7 +63,7 @@
 - [x] 4.3 Flow execution with Playwright: screenshots, video, trace, console/network capture
 - [ ] 4.4 Cached deterministic replay + self-healing
 - [ ] 4.5 Impact mode: diff → affected flows
-- [ ] 4.6 Existing test runner (JUnit/TAP parsing)
+- [x] 4.6 Existing test runner (JUnit/TAP parsing)
 - [ ] 4.7 Baseline security: Semgrep, osv-scanner, gitleaks, ZAP baseline against the sandbox only
 - [x] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
 

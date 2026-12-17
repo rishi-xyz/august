@@ -44,6 +44,10 @@ type Result struct {
 	URL string
 	// Users are the test accounts with their passwords, for the agent.
 	Users []User
+	// Image is the app image, and Env the environment the setup commands
+	// got, so later commands (the repository's test suites) run the same way.
+	Image string
+	Env   map[string]string
 }
 
 // User is a test account with its password.
@@ -87,7 +91,8 @@ func Boot(ctx context.Context, sb sandbox.Sandbox, req Request) (*Result, error)
 	}
 	// The setup step creates the test users, so it gets their passwords.
 	usersJSON, _ := json.Marshal(users) //nolint:gosec // G117: the passwords are meant for the setup commands
-	if err := runSetup(ctx, sb, plan.image, c.Setup, withEnv(plan.env, "AUGUST_TEST_USERS", string(usersJSON))); err != nil {
+	cmdEnv := withEnv(plan.env, "AUGUST_TEST_USERS", string(usersJSON))
+	if err := runSetup(ctx, sb, plan.image, c.Setup, cmdEnv); err != nil {
 		return nil, err
 	}
 	app, err := startApp(ctx, sb, plan)
@@ -101,7 +106,7 @@ func Boot(ctx context.Context, sb sandbox.Sandbox, req Request) (*Result, error)
 	if err := startCompose(ctx, sb, req.Root, plan.file, plan.after); err != nil {
 		return nil, err
 	}
-	return &Result{App: app, URL: base, Users: users}, nil
+	return &Result{App: app, URL: base, Users: users, Image: plan.image, Env: cmdEnv}, nil
 }
 
 // buildImage builds the app image and turns a build failure into a blocker.

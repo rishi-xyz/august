@@ -1,0 +1,17 @@
+TAP version 14
+pragma +strict
+1..6
+ok 1 - parses \# in a name # time=3ms
+not ok 2 - rounds totals
+  ---
+  message: "expected 10.00, got 9.99"
+  severity: fail
+  ...
+ok 3 - exports PDFs # SKIP no headless browser here
+not ok 4 - supports refunds # TODO not built yet
+    # Subtest: checkout
+    ok 1 - shows the total
+    1..3
+not ok 5 - checkout
+garbage that is not TAP
+not ok - an unnumbered failure

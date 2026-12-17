@@ -79,15 +79,22 @@ type Auth struct {
 
 // Suite is an existing test suite to run.
 type Suite struct {
-	Name   string `yaml:"name"`
+	Name string `yaml:"name"`
+	// Run is the command, run through sh -c in a container from the app
+	// image, with the app's environment.
 	Run    string `yaml:"run"`
 	Report Report `yaml:"report"`
+	// Timeout bounds the command (default 15m).
+	Timeout Duration `yaml:"timeout"`
 }
 
 // Report is where a suite writes its results.
 type Report struct {
+	// Format is junit (JUnit XML) or tap (TAP 13 or 14).
 	Format string `yaml:"format"`
-	Path   string `yaml:"path"`
+	// Path is relative to the directory the command runs in: the app
+	// image's working directory.
+	Path string `yaml:"path"`
 }
 
 // Flows configures the AI test agent.

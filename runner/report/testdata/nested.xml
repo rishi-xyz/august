@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<testsuites>
+  <testsuite name="e2e">
+    <testsuite name="checkout">
+      <testcase name="pays by card"><failure message="timeout">waited 5s for #pay</failure></testcase>
+    </testsuite>
+  </testsuite>
+  <testsuite name="crashed" tests="0" failures="0" errors="1">
+    <system-err>Error: Cannot find module './setup'</system-err>
+  </testsuite>
+  <testsuite name="hooks">
+    <error message="beforeAll hook failed">connection refused</error>
+    <testcase name="never ran"><skipped/></testcase>
+  </testsuite>
+</testsuites>

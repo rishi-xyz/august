@@ -1,0 +1,38 @@
+TAP version 13
+# Subtest: cart
+    # Subtest: adds an item
+    ok 1 - adds an item
+      ---
+      duration_ms: 0.41
+      ...
+    # Subtest: removes the last item
+    not ok 2 - removes the last item
+      ---
+      duration_ms: 0.73
+      location: 'src/cart.test.js:12:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+
+        1 !== 0
+
+      code: 'ERR_ASSERTION'
+      stack: |-
+        TestContext.<anonymous> (file:///app/src/cart.test.js:14:12)
+      ...
+    1..2
+not ok 1 - cart
+  ---
+  duration_ms: 1.5
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  ...
+# Subtest: health
+ok 2 - health
+  ---
+  duration_ms: 0.2
+  ...
+1..2
+# tests 3
+# pass 2
+# fail 1

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/august-dev/august/runner/report"
 	"github.com/august-dev/august/runner/sandbox"
 )
 
@@ -19,7 +20,7 @@ var (
 	ServiceKind = []string{"postgres", "mysql", "redis", "mailpit", "oidc"}
 	Severities  = []string{"critical", "high", "medium", "low", "info"}
 	DynamicScan = []string{"off", "passive"}
-	ReportKinds = []string{"junit"}
+	ReportKinds = report.Formats
 )
 
 // Bounds.
@@ -192,6 +193,9 @@ func (k *checker) suites(suites []Suite) {
 			k.add(field+".report.path", "is required with a format")
 		}
 		k.relPath(field+".report.path", s.Report.Path)
+		if t := time.Duration(s.Timeout); t < 0 || t > sandbox.MaxTTL {
+			k.add(field+".timeout", "%s is outside 0 to %s", t, sandbox.MaxTTL)
+		}
 	}
 }
 

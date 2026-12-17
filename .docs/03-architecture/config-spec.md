@@ -45,7 +45,8 @@ auth:
 tests:                            # existing suites
   - name: unit
     run: pnpm test -- --reporter=junit --outputFile=reports/unit.xml
-    report: { format: junit, path: reports/unit.xml }
+    report: { format: junit, path: reports/unit.xml }   # or tap; path relative to the image's WORKDIR
+    timeout: 15m                  # optional, the default
 
 flows:
   impact: true                    # impact mode (default true)
@@ -73,7 +74,7 @@ limits:
 - **Unknown keys are an error** (catches typos); there is a `x-` prefix for extensions.
 - **Every problem is reported at once,** with its field and line, as one Blocker finding (step `config`) that stops the run. `TestSpecExample` parses the example above, so it stays valid.
 - **Paths** (`dockerfile`, `compose`, report paths) must stay inside the repository. **Hosts** in `network.allow` follow the sandbox rules: names only, no IP addresses.
-- Values are checked against fixed lists: build presets `node python ruby go`; services `postgres mysql redis mailpit oidc` (`oidc` needs `users`); report format `junit`; `security.dynamic` `off passive`; `fail_on` uses the API's severities.
+- Values are checked against fixed lists: build presets `node python ruby go`; services `postgres mysql redis mailpit oidc` (`oidc` needs `users`); report format `junit` or `tap`; `security.dynamic` `off passive`; `fail_on` uses the API's severities.
 - Durations use Go syntax (`90s`, `15m`).
 - A secret that's referenced but missing → a **Blocker** naming it.
 
@@ -94,5 +95,6 @@ limits:
 - **Environment,** later entries winning: `POSTGRES_URL`, `MYSQL_URL`, `REDIS_URL`, `SMTP_URL` / `SMTP_HOST` / `SMTP_PORT` for the services, and `DATABASE_URL` when there is exactly one database; then `app.env`; then `PORT`; then `app.secrets`.
 - **Setup** commands run through `sh -c` with that environment plus `AUGUST_TEST_USERS`, a JSON list of `{role, email, password}`, so a seed script can create the users. Each has 10 minutes. The app itself never gets the users' passwords.
 - **Start:** `app.start` through `sh -c`, else the image's command. **Health:** `GET http://app:<port><health.path>` from inside the network must answer 2xx (redirects are not followed) within `health.timeout`. If the app exits first, the run stops at once with its log.
+- **Test suites** (`tests:`) run after boot in the same image and environment as setup, plus `CI=true` and `AUGUST_APP_URL`; see [test-phases](test-phases.md#existing-tests-phase-2-runnersuites).
 - When the file is absent, the resolved config (from detection) is shown in the dashboard and can be copied into a new file.
 - Schema versions: `version: 1` now; breaking changes bump the version, and the runner supports N and N-1.

@@ -38,8 +38,14 @@ type Blocker struct {
 
 // Fingerprint identifies the blocker across runs, so the same failure on
 // the next push is recognized as pre-existing.
-func (b Blocker) Fingerprint() string {
-	h := sha256.Sum256([]byte("blocker\x00" + string(b.Step) + "\x00" + b.Title))
+func (b Blocker) Fingerprint() string { return Fingerprint("blocker", string(b.Step), b.Title) }
+
+// Fingerprint hashes the parts that identify a finding (its kind of check,
+// then what it is about) into a stable ID. Callers pass identities only,
+// never timings or messages, so the same problem keeps its fingerprint
+// from run to run and is recognized as pre-existing.
+func Fingerprint(parts ...string) string {
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(h[:16])
 }
 

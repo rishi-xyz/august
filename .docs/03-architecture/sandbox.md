@@ -53,6 +53,7 @@ network: august-run-<id>   (internal, no default route)
   oidc       mock OpenID Connect provider            ← stub (services.oidc)
   egress     filtering proxy (allowlist only)        ← the ONLY way out
   agent      Playwright + Chromium (our image)       ← talks to app via http://app:<port>
+  tests-N    the repo's own test suites (app image)  ← untrusted; one at a time (test-phases.md)
 ```
 
 ## Networking

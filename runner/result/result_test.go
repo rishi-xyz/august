@@ -49,6 +49,24 @@ func TestFingerprint(t *testing.T) {
 	if a.Fingerprint() != b.Fingerprint() || a.Fingerprint() == c.Fingerprint() || len(a.Fingerprint()) != 32 {
 		t.Errorf("fingerprints %s %s %s", a.Fingerprint(), b.Fingerprint(), c.Fingerprint())
 	}
+	// Pinned: a changed hash would make every known finding look new.
+	// printf 'blocker\0build\0The build failed' | sha256sum | cut -c1-32
+	if got := (Blocker{Step: StepBuild, Title: "The build failed"}).Fingerprint(); got != "5202581dec2c7c80a3e00c73df3fc15e" {
+		t.Errorf("pinned fingerprint = %s", got)
+	}
+}
+
+func TestCodeBlock(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ in, want string }{
+		{"plain\n", "```text\nplain\n```"},
+		{"a ```` b", "`````text\na ```` b\n`````"},
+		{"0123456789abc", "```text\n…456789abc\n```"},
+	} {
+		if got := CodeBlock(tt.in, 10); got != tt.want {
+			t.Errorf("CodeBlock(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
 }
 
 func TestLogTailKeepsTheEnd(t *testing.T) {
