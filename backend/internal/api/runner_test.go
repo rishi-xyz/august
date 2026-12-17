@@ -14,6 +14,8 @@ import (
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 	"github.com/august-dev/august/backend/internal/token"
+
+	"github.com/august-dev/august/runner/llm"
 )
 
 // runnerEnv has two booting runs of acme-gh/web, each with a run token.
@@ -23,10 +25,10 @@ type runnerEnv struct {
 	tokA, tokB string
 }
 
-func newRunnerEnv(t *testing.T) runnerEnv {
+func newRunnerEnv(t *testing.T, opts ...func(*Options)) runnerEnv {
 	t.Helper()
 	s3 := testutil.NewS3(t)
-	e := runnerEnv{runsEnv: newRunsEnv(t, func(o *Options) { o.S3 = s3 })}
+	e := runnerEnv{runsEnv: newRunsEnv(t, append([]func(*Options){func(o *Options) { o.S3 = s3 }}, opts...)...)}
 	q := testutil.NewInserter(t, e.db)
 	org := e.me(t, e.owner.session).Orgs[0].Id
 	boot := func() (store.Run, string) {
@@ -60,12 +62,19 @@ func (e runnerEnv) mint(t *testing.T, run store.Run, ttl time.Duration) string {
 // call sends a runner request for run with tok; key is the Idempotency-Key ("" for none).
 func (e runnerEnv) call(t *testing.T, tok string, run store.Run, method, path, body, key string) *httptest.ResponseRecorder {
 	t.Helper()
-	h := map[string]string{}
+	return e.callWith(t, tok, run, method, path, body, map[string]string{"Idempotency-Key": key})
+}
+
+// callWith sends a runner request for run with tok and the non-empty headers h.
+func (e runnerEnv) callWith(t *testing.T, tok string, run store.Run, method, path, body string, h map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	for k, v := range h {
+		if v == "" {
+			delete(h, k)
+		}
+	}
 	if tok != "" {
 		h["Authorization"] = "Bearer " + tok
-	}
-	if key != "" {
-		h["Idempotency-Key"] = key
 	}
 	return e.do(t, req{method: method, path: "/v1/runner/runs/" + run.ID.String() + path, body: body, header: h})
 }
@@ -125,7 +134,8 @@ func TestRunnerConfig(t *testing.T) {
 		t.Fatalf("config: %d %s", rec.Code, rec.Body)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" || cfg.Run.Id != e.a.ID || cfg.Repo != "acme-gh/web" ||
-		cfg.CloneUrl != e.gh.URL+"/acme-gh/web.git" || len(cfg.Secrets) != 0 || cfg.CloneToken == nil {
+		cfg.CloneUrl != e.gh.URL+"/acme-gh/web.git" || len(cfg.Secrets) != 0 || cfg.CloneToken == nil ||
+		cfg.LlmModels.Judge != llm.PurposeModels["judge"] || cfg.LlmModels.Triage != llm.PurposeModels["triage"] {
 		t.Fatalf("config = %+v (%v)", cfg, rec.Header())
 	}
 	src, err := e.db.GetCloneSource(t.Context(), store.GetCloneSourceParams{OrgID: e.a.OrgID, RunID: e.a.ID})

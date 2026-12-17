@@ -58,7 +58,7 @@
 - [x] 3.8 Read `devcontainer.json` in detection: `forwardPorts` and the databases in its compose file fill gaps. Its image, Dockerfile and `postCreateCommand` are deliberately not used (an editing environment, not how to start the app; see sandbox.md)
 
 ## Phase 4: AI test agent
-- [ ] 4.1 LLM gateway (provider-agnostic, Claude default), token budgets, cost logging
+- [x] 4.1 LLM gateway (provider-agnostic, Claude default), token budgets, cost logging
 - [ ] 4.2 App exploration → flow graph
 - [ ] 4.3 Flow execution with Playwright: screenshots, video, trace, console/network capture
 - [ ] 4.4 Cached deterministic replay + self-healing

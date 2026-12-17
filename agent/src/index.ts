@@ -9,3 +9,11 @@ export {
   type LocatorCandidate,
   type LocatorKind,
 } from "./locator/strategy";
+export {
+  gatewayLLM,
+  type GatewayOptions,
+  type LLM,
+  type MessageParams,
+  type Models,
+  type Purpose,
+} from "./llm/gateway";

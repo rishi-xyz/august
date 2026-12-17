@@ -73,6 +73,8 @@
 | `Server.AcceptInvite` | `(ctx context.Context, req AcceptInviteRequestObject) (AcceptInviteResponseObject, error)` | AcceptInvite joins the signed-in user to the invite's org. | `backend/internal/api/invites.go:58` | exported API / interface |
 | `inviteProblem` | `(err error) error` | inviteProblem maps invite errors to problems; others pass through. | `backend/internal/api/invites.go:71` | api.Server.AcceptInvite, api.Server.CreateInvite, api.Server.RevokeInvite |
 | `toInvite` | `(i github.com/august-dev/august/backend/internal/store.Invite) Invite` | _(no doc comment)_ | `backend/internal/api/invites.go:87` | api.Server.CreateInvite, api.Server.ListInvites |
+| `Server.llmMessages` | `(w net/http.ResponseWriter, r *net/http.Request)` | llmMessages forwards one Messages request through the gateway. | `backend/internal/api/llm.go:25` | api.newHandler |
+| `writeJSON` | `(w net/http.ResponseWriter, status int, body []byte)` | writeJSON writes a JSON body as is, never to be sniffed as a page. | `backend/internal/api/llm.go:63` | api.Server.llmMessages |
 | `Server.GetMe` | `(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error)` | GetMe returns the signed-in user, their orgs with roles, and the CSRF token. | `backend/internal/api/me.go:12` | exported API / interface |
 | `Server.ListMySessions` | `(ctx context.Context, _ ListMySessionsRequestObject) (ListMySessionsResponseObject, error)` | ListMySessions lists the signed-in user's active sessions. | `backend/internal/api/me.go:29` | exported API / interface |
 | `Server.RevokeMySession` | `(ctx context.Context, req RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)` | RevokeMySession signs one of the user's sessions out (204 even if it was already gone). | `backend/internal/api/me.go:49` | exported API / interface |
@@ -92,29 +94,29 @@
 | `recorder.WriteHeader` | `(status int)` | WriteHeader records the status. | `backend/internal/api/runner.go:137` | exported API / interface |
 | `recorder.Write` | `(b []byte) (int, error)` | Write records the body. | `backend/internal/api/runner.go:143` | exported API / interface |
 | `withRun` | `(ctx context.Context, run github.com/august-dev/august/backend/internal/store.Run) context.Context` | _(no doc comment)_ | `backend/internal/api/runner.go:151` | api.Server.runnerAuth |
-| `runFrom` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/store.Run, bool)` | runFrom returns the run set by runnerAuth. | `backend/internal/api/runner.go:156` | api.guard.middleware, api.tokenRun |
+| `runFrom` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/store.Run, bool)` | runFrom returns the run set by runnerAuth. | `backend/internal/api/runner.go:156` | api.Server.llmMessages, api.guard.middleware, api.tokenRun |
 | `tokenRun` | `(ctx context.Context) (github.com/august-dev/august/backend/internal/store.Run, error)` | tokenRun returns the run of a runner operation. | `backend/internal/api/runner.go:163` | api.Server.CompleteRunnerArtifact, api.Server.GetRunnerConfig, api.Server.PostRunnerEvents, api.Server.PostRunnerResults, +1 more |
-| `Server.GetRunnerConfig` | `(ctx context.Context, _ GetRunnerConfigRequestObject) (GetRunnerConfigResponseObject, error)` | GetRunnerConfig tells the runner what to test and how to fetch it. | `backend/internal/api/runner_ops.go:21` | exported API / interface |
-| `Server.PostRunnerEvents` | `(ctx context.Context, req PostRunnerEventsRequestObject) (PostRunnerEventsResponseObject, error)` | PostRunnerEvents records phase progress. | `backend/internal/api/runner_ops.go:41` | exported API / interface |
-| `Server.PrepareRunnerArtifacts` | `(ctx context.Context, req PrepareRunnerArtifactsRequestObject) (PrepareRunnerArtifactsResponseObject, error)` | PrepareRunnerArtifacts records a batch of artifacts and returns their upload URLs. | `backend/internal/api/runner_ops.go:62` | exported API / interface |
-| `Server.CompleteRunnerArtifact` | `(ctx context.Context, req CompleteRunnerArtifactRequestObject) (CompleteRunnerArtifactResponseObject, error)` | CompleteRunnerArtifact confirms an upload of the run's own artifact. | `backend/internal/api/runner_ops.go:94` | exported API / interface |
-| `Server.PostRunnerResults` | `(ctx context.Context, req PostRunnerResultsRequestObject) (PostRunnerResultsResponseObject, error)` | PostRunnerResults records the run's findings and finishes it. | `backend/internal/api/runner_ops.go:117` | exported API / interface |
-| `toResult` | `(f NewFinding) (github.com/august-dev/august/backend/internal/results.Finding, error)` | toResult converts a reported finding. | `backend/internal/api/runner_ops.go:140` | api.Server.PostRunnerResults |
-| `runnerError` | `(err error) error` | runnerError maps results and state-machine errors to problems. | `backend/internal/api/runner_ops.go:166` | api.Server.PostRunnerEvents, api.Server.PostRunnerResults |
-| `toArtifact` | `(a github.com/august-dev/august/backend/internal/store.Artifact) Artifact` | toArtifact converts a stored artifact. | `backend/internal/api/runner_ops.go:179` | api.Server.CompleteRunnerArtifact, api.Server.ListRunArtifacts, api.Server.PrepareRunnerArtifacts |
+| `Server.GetRunnerConfig` | `(ctx context.Context, _ GetRunnerConfigRequestObject) (GetRunnerConfigResponseObject, error)` | GetRunnerConfig tells the runner what to test and how to fetch it. | `backend/internal/api/runner_ops.go:23` | exported API / interface |
+| `Server.PostRunnerEvents` | `(ctx context.Context, req PostRunnerEventsRequestObject) (PostRunnerEventsResponseObject, error)` | PostRunnerEvents records phase progress. | `backend/internal/api/runner_ops.go:50` | exported API / interface |
+| `Server.PrepareRunnerArtifacts` | `(ctx context.Context, req PrepareRunnerArtifactsRequestObject) (PrepareRunnerArtifactsResponseObject, error)` | PrepareRunnerArtifacts records a batch of artifacts and returns their upload URLs. | `backend/internal/api/runner_ops.go:71` | exported API / interface |
+| `Server.CompleteRunnerArtifact` | `(ctx context.Context, req CompleteRunnerArtifactRequestObject) (CompleteRunnerArtifactResponseObject, error)` | CompleteRunnerArtifact confirms an upload of the run's own artifact. | `backend/internal/api/runner_ops.go:103` | exported API / interface |
+| `Server.PostRunnerResults` | `(ctx context.Context, req PostRunnerResultsRequestObject) (PostRunnerResultsResponseObject, error)` | PostRunnerResults records the run's findings and finishes it. | `backend/internal/api/runner_ops.go:126` | exported API / interface |
+| `toResult` | `(f NewFinding) (github.com/august-dev/august/backend/internal/results.Finding, error)` | toResult converts a reported finding. | `backend/internal/api/runner_ops.go:149` | api.Server.PostRunnerResults |
+| `runnerError` | `(err error) error` | runnerError maps results and state-machine errors to problems. | `backend/internal/api/runner_ops.go:175` | api.Server.PostRunnerEvents, api.Server.PostRunnerResults |
+| `toArtifact` | `(a github.com/august-dev/august/backend/internal/store.Artifact) Artifact` | toArtifact converts a stored artifact. | `backend/internal/api/runner_ops.go:188` | api.Server.CompleteRunnerArtifact, api.Server.ListRunArtifacts, api.Server.PrepareRunnerArtifacts |
 | `Server.ListRuns` | `(ctx context.Context, req ListRunsRequestObject) (ListRunsResponseObject, error)` | ListRuns lists the org's runs, newest first. | `backend/internal/api/runs.go:20` | exported API / interface |
 | `Server.GetRun` | `(ctx context.Context, req GetRunRequestObject) (GetRunResponseObject, error)` | GetRun returns one run. | `backend/internal/api/runs.go:46` | exported API / interface |
 | `Server.CancelRun` | `(ctx context.Context, req CancelRunRequestObject) (CancelRunResponseObject, error)` | CancelRun cancels a run that is queued, booting or testing. | `backend/internal/api/runs.go:62` | exported API / interface |
 | `Server.StartRun` | `(ctx context.Context, req StartRunRequestObject) (StartRunResponseObject, error)` | StartRun queues a manual run on a branch's latest commit. | `backend/internal/api/runs.go:87` | exported API / interface |
 | `toRun` | `(r github.com/august-dev/august/backend/internal/store.Run, repoFullName string) Run` | toRun maps a run to the API shape. | `backend/internal/api/runs.go:113` | api.Server.CancelRun, api.Server.GetRun, api.Server.GetRunnerConfig, api.Server.ListRuns, +1 more |
-| `New` | `(o Options) (net/http.Handler, error)` | New builds the services and returns the handler for the whole API. | `backend/internal/api/server.go:54` | api.serve |
-| `newHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | newHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:91` | api.New |
-| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:129` | exported API / interface |
-| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:133` | api.Server.CancelRun, api.Server.CompleteRunnerArtifact, api.Server.DownloadArtifact, api.Server.GetRun, +17 more |
-| `tooManyRequests` | `(err error, detail string) error` | tooManyRequests answers 429 with Retry-After from a rate-limit error. | `backend/internal/api/server.go:136` | api.Server.RequestMagicLink, api.guard.limitAuth, api.inviteProblem |
-| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:142` | api.Server.replay, api.Server.runOfToken, api.serve |
-| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:148` | api.InternalError, api.Server.githubWebhook, api.Server.replay, api.Server.runOfToken, +2 more |
-| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:163` | exported API / interface |
+| `New` | `(o Options) (net/http.Handler, error)` | New builds the services and returns the handler for the whole API. | `backend/internal/api/server.go:59` | api.serve |
+| `newHandler` | `(s *Server, publicURL *net/url.URL) (net/http.Handler, error)` | newHandler returns the http.Handler that serves the whole API through the generated router. publicURL is the dashboard origin that browser requests must come from. | `backend/internal/api/server.go:97` | api.New |
+| `problemError.Error` | `() string` | Error describes the problem. | `backend/internal/api/server.go:136` | exported API / interface |
+| `problem` | `(status int, detail string) error` | problem returns an error answered as an RFC 9457 problem with status. detail is shown to the caller, so it must not leak internals. | `backend/internal/api/server.go:140` | api.Server.CancelRun, api.Server.CompleteRunnerArtifact, api.Server.DownloadArtifact, api.Server.GetRun, +17 more |
+| `tooManyRequests` | `(err error, detail string) error` | tooManyRequests answers 429 with Retry-After from a rate-limit error. | `backend/internal/api/server.go:143` | api.Server.RequestMagicLink, api.guard.limitAuth, api.inviteProblem |
+| `InternalError` | `(w net/http.ResponseWriter, r *net/http.Request)` | InternalError writes a 500 problem without detail, so internals never leak. | `backend/internal/api/server.go:149` | api.Server.llmMessages, api.Server.replay, api.Server.runOfToken, api.serve |
+| `WriteProblem` | `(w net/http.ResponseWriter, r *net/http.Request, status int, detail string)` | WriteProblem writes an RFC 9457 problem response for status, tagged with the request ID. detail must be safe to show to the caller; pass "" to omit it. | `backend/internal/api/server.go:155` | api.InternalError, api.Server.githubWebhook, api.Server.llmMessages, api.Server.replay, +3 more |
+| `Server.GetHealthz` | `(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error)` | GetHealthz answers liveness probes. | `backend/internal/api/server.go:170` | exported API / interface |
 
 ### `github.com/august-dev/august/backend/internal/app`
 | Name | Signature | Description | Defined in | Used by |
@@ -178,14 +180,21 @@
 ### `github.com/august-dev/august/backend/internal/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:91` | app.Run, migrate.run |
-| `loadWeb` | `(cfg *Config, getenv func(string) string) error` | loadWeb reads the settings for users and browsers: public URL, mail and GitHub. | `backend/internal/config/config.go:138` | config.Load |
-| `loadS3` | `(getenv func(string) string) (S3, error)` | loadS3 reads the AUGUST_S3_* settings. | `backend/internal/config/config.go:196` | config.Load |
-| `loadGitHubApp` | `(getenv func(string) string) (*GitHubApp, error)` | loadGitHubApp reads the App settings; it returns nil when none are set. | `backend/internal/config/config.go:238` | config.loadWeb |
-| `readRSAKey` | `(path string) (*crypto/rsa.PrivateKey, error)` | readRSAKey reads a PEM RSA private key in PKCS #1 (as GitHub issues it) or PKCS #8 form. | `backend/internal/config/config.go:263` | config.loadGitHubApp |
-| `parsePrefixes` | `(s string) ([]net/netip.Prefix, error)` | parseHTTPURL parses s, which must be an absolute http(s) URL with a host. parsePrefixes reads a comma-separated list of CIDR prefixes or single addresses (a /32 or /128). | `backend/internal/config/config.go:289` | config.Load |
-| `parseHTTPURL` | `(s string) (*net/url.URL, error)` | _(no doc comment)_ | `backend/internal/config/config.go:309` | config.Load, config.loadS3, config.loadWeb |
-| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:321` | config.Load, config.loadS3, config.loadWeb |
+| `Load` | `(getenv func(string) string) (Config, error)` | Load reads configuration through getenv (normally os.Getenv) and validates it. | `backend/internal/config/config.go:108` | app.Run, migrate.run |
+| `loadWeb` | `(cfg *Config, getenv func(string) string) error` | loadWeb reads the settings for users and browsers: public URL, mail and GitHub. | `backend/internal/config/config.go:158` | config.Load |
+| `loadLLM` | `(getenv func(string) string) (LLM, error)` | loadLLM reads the LLM gateway's settings. | `backend/internal/config/config.go:216` | config.Load |
+| `loadS3` | `(getenv func(string) string) (S3, error)` | loadS3 reads the AUGUST_S3_* settings. | `backend/internal/config/config.go:234` | config.Load |
+| `loadGitHubApp` | `(getenv func(string) string) (*GitHubApp, error)` | loadGitHubApp reads the App settings; it returns nil when none are set. | `backend/internal/config/config.go:276` | config.loadWeb |
+| `readRSAKey` | `(path string) (*crypto/rsa.PrivateKey, error)` | readRSAKey reads a PEM RSA private key in PKCS #1 (as GitHub issues it) or PKCS #8 form. | `backend/internal/config/config.go:301` | config.loadGitHubApp |
+| `parsePrefixes` | `(s string) ([]net/netip.Prefix, error)` | parseHTTPURL parses s, which must be an absolute http(s) URL with a host. parsePrefixes reads a comma-separated list of CIDR prefixes or single addresses (a /32 or /128). | `backend/internal/config/config.go:327` | config.Load |
+| `parseHTTPURL` | `(s string) (*net/url.URL, error)` | _(no doc comment)_ | `backend/internal/config/config.go:347` | config.Load, config.loadLLM, config.loadS3, config.loadWeb |
+| `withDefault` | `(v string, def string) string` | withDefault returns v trimmed, or def when v is empty. | `backend/internal/config/config.go:359` | config.Load, config.loadLLM, config.loadS3, config.loadWeb |
+
+### `github.com/august-dev/august/backend/internal/gateway`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(s *github.com/august-dev/august/backend/internal/store.Store, c github.com/august-dev/august/backend/internal/config.LLM) *Service` | New returns a Service; without an API key every call fails with ErrDisabled. | `backend/internal/gateway/gateway.go:37` | api.New |
+| `Service.Call` | `(ctx context.Context, run github.com/august-dev/august/backend/internal/store.Run, purpose github.com/august-dev/august/backend/internal/store.LlmPurpose, body []byte) ([]byte, error)` | Call forwards one Messages request for run and returns the provider's reply. | `backend/internal/gateway/gateway.go:48` | api.Server.llmMessages |
 
 ### `github.com/august-dev/august/backend/internal/github`
 | Name | Signature | Description | Defined in | Used by |
@@ -512,7 +521,9 @@
 ### `github.com/august-dev/august/runner/apitest`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Enum` | `(t testing.TB, schema string) []string` | Enum returns the enum values of components.schemas[schema] in api/openapi.yaml, in order. | `runner/apitest/apitest.go:16` | exported API / interface |
+| `load` | `(t testing.TB, v any)` | load decodes api/openapi.yaml into v. | `runner/apitest/apitest.go:15` | apitest.Enum, apitest.Operation |
+| `Enum` | `(t testing.TB, schema string) []string` | Enum returns the enum values of components.schemas[schema] in api/openapi.yaml, in order. | `runner/apitest/apitest.go:29` | exported API / interface |
+| `Operation` | `(t testing.TB, method string, path string) (string, []Param)` | Operation returns the ID and own parameters (not the path's) of method (lowercase, e.g. "post") on path in api/openapi.yaml. | `runner/apitest/apitest.go:59` | exported API / interface |
 
 ### `github.com/august-dev/august/runner/boot`
 | Name | Signature | Description | Defined in | Used by |
@@ -717,6 +728,18 @@
 | `random` | `() string` | _(no doc comment)_ | `runner/idp/idp.go:346` | idp.Provider.authorize, idp.Provider.token |
 | `b64` | `(b []byte) string` | _(no doc comment)_ | `runner/idp/idp.go:348` | idp.Provider.idToken, idp.Provider.jwks, idp.subject |
 
+### `github.com/august-dev/august/runner/llm`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `Upstream.Error` | `() string` | Error describes the provider's answer. | `runner/llm/llm.go:47` | exported API / interface |
+| `Check` | `(body []byte) (Request, error)` | Check parses body and refuses what a gateway does not forward: unpriced models, streaming, oversized replies, and anything that runs on the provider's side (server tools such as web search or code execution, MCP servers, containers), which would give a sandboxed agent a way out past its egress allowlist. | `runner/llm/llm.go:62` | gateway.Service.Call |
+| `present` | `(v encoding/json.RawMessage) bool` | present reports whether a JSON field was set to something other than null. | `runner/llm/llm.go:97` | llm.Check |
+| `NewClient` | `(apiKey string, base *net/url.URL) *Client` | NewClient returns a Client for apiKey; base, when set, replaces Anthropic's address (tests, a corporate proxy). | `runner/llm/llm.go:113` | gateway.New |
+| `Client.Forward` | `(ctx context.Context, r Request) (Call, error)` | Forward sends r and prices the reply. | `runner/llm/llm.go:123` | gateway.Service.Call |
+| `usd` | `(s string) github.com/shopspring/decimal.Decimal` | usd parses a price; the table below is constant, so a bad entry is a bug. | `runner/llm/prices.go:22` | unused |
+| `Usage.prompt` | `() int64` | prompt is every input token of the request, cached or not. | `runner/llm/prices.go:71` | llm.Model.Cost |
+| `Model.Cost` | `(u Usage) github.com/shopspring/decimal.Decimal` | Cost is what u costs on m. | `runner/llm/prices.go:77` | llm.Client.Forward |
+
 ### `github.com/august-dev/august/runner/repo`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
@@ -843,6 +866,12 @@
 ### `agent`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
+| `Purpose` | `type = components["schemas"]["LLMPurpose"]` | What a call is for; it picks the model and labels the cost. | `agent/src/llm/gateway.ts:13` | agent/src/llm/gateway.ts:(module) |
+| `Models` | `type = components["schemas"]["LLMModels"]` | The model for each purpose, from the runner's config. | `agent/src/llm/gateway.ts:15` | agent/src/llm/gateway.ts:(module) |
+| `MessageParams` | `type = Omit<Anthropic.MessageCreateParamsNonStreaming, "model">` | A Messages request without the model, which the purpose picks. | `agent/src/llm/gateway.ts:26` | agent/src/llm/gateway.ts:(module) |
+| `LLM` | `interface` | Sends the agent's model calls. | `agent/src/llm/gateway.ts:29` | agent/src/llm/gateway.ts:gatewayLLM |
+| `GatewayOptions` | `interface` | Where the gateway is and how to reach it. | `agent/src/llm/gateway.ts:35` | agent/src/llm/gateway.ts:gatewayLLM |
+| `gatewayLLM` | `(o: GatewayOptions): LLM` | Returns an LLM that calls the gateway for one run. | `agent/src/llm/gateway.ts:49` | exported API / framework |
 | `LocatorKind` | `type = "role" \| "label" \| "testId" \| "text" \| "css"` | The kinds of locator the agent can record, matching Playwright's locator APIs. | `agent/src/locator/strategy.ts:9` | agent/src/locator/strategy.ts:(module), agent/src/locator/strategy.ts:LOCATOR_PREFERENCE, agent/src/locator/strategy.ts:rank |
 | `LOCATOR_PREFERENCE` | `readonly LocatorKind[]` | Preference order, most stable first. | `agent/src/locator/strategy.ts:12` | agent/src/locator/strategy.ts:rank |
 | `LocatorCandidate` | `interface` | One way to find an element, e.g. `{ kind: "role", value: "button", name: "Save" }`. | `agent/src/locator/strategy.ts:21` | agent/src/locator/strategy.ts:pickBestLocator |

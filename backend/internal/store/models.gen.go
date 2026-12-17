@@ -470,6 +470,70 @@ func AllFlowVersionStatusValues() []FlowVersionStatus {
 	}
 }
 
+type LlmPurpose string
+
+const (
+	LlmPurposeExplore LlmPurpose = "explore"
+	LlmPurposeHeal    LlmPurpose = "heal"
+	LlmPurposeJudge   LlmPurpose = "judge"
+	LlmPurposeTriage  LlmPurpose = "triage"
+)
+
+func (e *LlmPurpose) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LlmPurpose(s)
+	case string:
+		*e = LlmPurpose(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LlmPurpose: %T", src)
+	}
+	return nil
+}
+
+type NullLlmPurpose struct {
+	LlmPurpose LlmPurpose
+	Valid      bool // Valid is true if LlmPurpose is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLlmPurpose) Scan(value interface{}) error {
+	if value == nil {
+		ns.LlmPurpose, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LlmPurpose.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLlmPurpose) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LlmPurpose), nil
+}
+
+func (e LlmPurpose) Valid() bool {
+	switch e {
+	case LlmPurposeExplore,
+		LlmPurposeHeal,
+		LlmPurposeJudge,
+		LlmPurposeTriage:
+		return true
+	}
+	return false
+}
+
+func AllLlmPurposeValues() []LlmPurpose {
+	return []LlmPurpose{
+		LlmPurposeExplore,
+		LlmPurposeHeal,
+		LlmPurposeJudge,
+		LlmPurposeTriage,
+	}
+}
+
 type MemberRole string
 
 const (
@@ -1156,6 +1220,21 @@ type Invite struct {
 	AcceptedAt *time.Time
 	AcceptedBy *uuid.UUID
 	RevokedAt  *time.Time
+}
+
+type LlmCall struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	RunID            uuid.UUID
+	Purpose          LlmPurpose
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheWriteTokens int64
+	CacheReadTokens  int64
+	CostUsd          decimal.Decimal
+	LatencyMs        int32
+	CreatedAt        time.Time
 }
 
 type LoginToken struct {

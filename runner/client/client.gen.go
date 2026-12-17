@@ -18,31 +18,31 @@ import (
 
 // Defines values for ArtifactKind.
 const (
-	Har        ArtifactKind = "har"
-	Log        ArtifactKind = "log"
-	Report     ArtifactKind = "report"
-	Sarif      ArtifactKind = "sarif"
-	Screenshot ArtifactKind = "screenshot"
-	Trace      ArtifactKind = "trace"
-	Video      ArtifactKind = "video"
+	ArtifactKindHar        ArtifactKind = "har"
+	ArtifactKindLog        ArtifactKind = "log"
+	ArtifactKindReport     ArtifactKind = "report"
+	ArtifactKindSarif      ArtifactKind = "sarif"
+	ArtifactKindScreenshot ArtifactKind = "screenshot"
+	ArtifactKindTrace      ArtifactKind = "trace"
+	ArtifactKindVideo      ArtifactKind = "video"
 )
 
 // Valid indicates whether the value is a known member of the ArtifactKind enum.
 func (e ArtifactKind) Valid() bool {
 	switch e {
-	case Har:
+	case ArtifactKindHar:
 		return true
-	case Log:
+	case ArtifactKindLog:
 		return true
-	case Report:
+	case ArtifactKindReport:
 		return true
-	case Sarif:
+	case ArtifactKindSarif:
 		return true
-	case Screenshot:
+	case ArtifactKindScreenshot:
 		return true
-	case Trace:
+	case ArtifactKindTrace:
 		return true
-	case Video:
+	case ArtifactKindVideo:
 		return true
 	default:
 		return false
@@ -51,31 +51,31 @@ func (e ArtifactKind) Valid() bool {
 
 // Defines values for Capability.
 const (
-	ManageMembers Capability = "manage_members"
-	ManageOrg     Capability = "manage_org"
-	ManageRepos   Capability = "manage_repos"
-	ManageTokens  Capability = "manage_tokens"
-	OperateRuns   Capability = "operate_runs"
-	Triage        Capability = "triage"
-	View          Capability = "view"
+	CapabilityManageMembers Capability = "manage_members"
+	CapabilityManageOrg     Capability = "manage_org"
+	CapabilityManageRepos   Capability = "manage_repos"
+	CapabilityManageTokens  Capability = "manage_tokens"
+	CapabilityOperateRuns   Capability = "operate_runs"
+	CapabilityTriage        Capability = "triage"
+	CapabilityView          Capability = "view"
 )
 
 // Valid indicates whether the value is a known member of the Capability enum.
 func (e Capability) Valid() bool {
 	switch e {
-	case ManageMembers:
+	case CapabilityManageMembers:
 		return true
-	case ManageOrg:
+	case CapabilityManageOrg:
 		return true
-	case ManageRepos:
+	case CapabilityManageRepos:
 		return true
-	case ManageTokens:
+	case CapabilityManageTokens:
 		return true
-	case OperateRuns:
+	case CapabilityOperateRuns:
 		return true
-	case Triage:
+	case CapabilityTriage:
 		return true
-	case View:
+	case CapabilityView:
 		return true
 	default:
 		return false
@@ -114,13 +114,37 @@ func (e FindingKind) Valid() bool {
 
 // Defines values for HealthStatus.
 const (
-	Ok HealthStatus = "ok"
+	HealthStatusOk HealthStatus = "ok"
 )
 
 // Valid indicates whether the value is a known member of the HealthStatus enum.
 func (e HealthStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case HealthStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LLMPurpose.
+const (
+	LLMPurposeExplore LLMPurpose = "explore"
+	LLMPurposeHeal    LLMPurpose = "heal"
+	LLMPurposeJudge   LLMPurpose = "judge"
+	LLMPurposeTriage  LLMPurpose = "triage"
+)
+
+// Valid indicates whether the value is a known member of the LLMPurpose enum.
+func (e LLMPurpose) Valid() bool {
+	switch e {
+	case LLMPurposeExplore:
+		return true
+	case LLMPurposeHeal:
+		return true
+	case LLMPurposeJudge:
+		return true
+	case LLMPurposeTriage:
 		return true
 	default:
 		return false
@@ -153,19 +177,19 @@ func (e MemberRole) Valid() bool {
 
 // Defines values for OrgPlan.
 const (
-	Enterprise OrgPlan = "enterprise"
-	Free       OrgPlan = "free"
-	Team       OrgPlan = "team"
+	OrgPlanEnterprise OrgPlan = "enterprise"
+	OrgPlanFree       OrgPlan = "free"
+	OrgPlanTeam       OrgPlan = "team"
 )
 
 // Valid indicates whether the value is a known member of the OrgPlan enum.
 func (e OrgPlan) Valid() bool {
 	switch e {
-	case Enterprise:
+	case OrgPlanEnterprise:
 		return true
-	case Free:
+	case OrgPlanFree:
 		return true
-	case Team:
+	case OrgPlanTeam:
 		return true
 	default:
 		return false
@@ -231,16 +255,16 @@ func (e PhaseStatus) Valid() bool {
 
 // Defines values for RunMode.
 const (
-	Cloud      RunMode = "cloud"
-	Selfhosted RunMode = "selfhosted"
+	RunModeCloud      RunMode = "cloud"
+	RunModeSelfhosted RunMode = "selfhosted"
 )
 
 // Valid indicates whether the value is a known member of the RunMode enum.
 func (e RunMode) Valid() bool {
 	switch e {
-	case Cloud:
+	case RunModeCloud:
 		return true
-	case Selfhosted:
+	case RunModeSelfhosted:
 		return true
 	default:
 		return false
@@ -291,19 +315,19 @@ func (e RunStatus) Valid() bool {
 
 // Defines values for RunTrigger.
 const (
-	Manual      RunTrigger = "manual"
-	PullRequest RunTrigger = "pull_request"
-	Push        RunTrigger = "push"
+	RunTriggerManual      RunTrigger = "manual"
+	RunTriggerPullRequest RunTrigger = "pull_request"
+	RunTriggerPush        RunTrigger = "push"
 )
 
 // Valid indicates whether the value is a known member of the RunTrigger enum.
 func (e RunTrigger) Valid() bool {
 	switch e {
-	case Manual:
+	case RunTriggerManual:
 		return true
-	case PullRequest:
+	case RunTriggerPullRequest:
 		return true
-	case Push:
+	case RunTriggerPush:
 		return true
 	default:
 		return false
@@ -426,6 +450,17 @@ type Invite struct {
 	InvitedBy *openapi_types.UUID `json:"invited_by,omitempty"`
 	Role      MemberRole          `json:"role"`
 }
+
+// LLMModels The model the agent calls for each LLMPurpose, all offered by the LLM gateway.
+type LLMModels struct {
+	Explore string `json:"explore"`
+	Heal    string `json:"heal"`
+	Judge   string `json:"judge"`
+	Triage  string `json:"triage"`
+}
+
+// LLMPurpose What a model call is for, which also picks its model tier: judge (small), explore and heal (mid), triage (top).
+type LLMPurpose string
 
 // MagicLinkRequest defines model for MagicLinkRequest.
 type MagicLinkRequest struct {
@@ -581,6 +616,9 @@ type RunnerConfig struct {
 
 	// CloneUrl HTTPS URL to fetch head_sha from.
 	CloneUrl string `json:"clone_url"`
+
+	// LlmModels The model the agent calls for each LLMPurpose, all offered by the LLM gateway.
+	LlmModels LLMModels `json:"llm_models"`
 
 	// Repo owner/name on GitHub.
 	Repo string `json:"repo"`
@@ -763,6 +801,14 @@ type PostRunnerEventsParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// LlmMessagesJSONBody defines body for LlmMessages for application/json ContentType.
+type LlmMessagesJSONBody = map[string]any
+
+// LlmMessagesParams defines parameters for LlmMessages.
+type LlmMessagesParams struct {
+	XAugustPurpose LLMPurpose `json:"X-August-Purpose"`
+}
+
 // PostRunnerResultsParams defines parameters for PostRunnerResults.
 type PostRunnerResultsParams struct {
 	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
@@ -804,6 +850,9 @@ type PrepareRunnerArtifactsJSONRequestBody = PrepareArtifacts
 
 // PostRunnerEventsJSONRequestBody defines body for PostRunnerEvents for application/json ContentType.
 type PostRunnerEventsJSONRequestBody = RunnerEvents
+
+// LlmMessagesJSONRequestBody defines body for LlmMessages for application/json ContentType.
+type LlmMessagesJSONRequestBody = LlmMessagesJSONBody
 
 // PostRunnerResultsJSONRequestBody defines body for PostRunnerResults for application/json ContentType.
 type PostRunnerResultsJSONRequestBody = RunnerResults
@@ -1213,6 +1262,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
 	PostRunnerEvents(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmMessagesWithBody Call a model through the LLM gateway
+	//
+	// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+	LlmMessagesWithBody(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LlmMessages Call a model through the LLM gateway
+	//
+	// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+	LlmMessages(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, body LlmMessagesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostRunnerResultsWithBody Report the run's findings and finish it
 	//
@@ -2035,6 +2102,44 @@ func (c *Client) PostRunnerEventsWithBody(ctx context.Context, runId RunnerRunID
 // Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
 func (c *Client) PostRunnerEvents(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostRunnerEventsRequest(c.Server, runId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmMessagesWithBody Call a model through the LLM gateway
+//
+// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+func (c *Client) LlmMessagesWithBody(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmMessagesRequestWithBody(c.Server, runId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LlmMessages Call a model through the LLM gateway
+//
+// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+func (c *Client) LlmMessages(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, body LlmMessagesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLlmMessagesRequest(c.Server, runId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3800,6 +3905,66 @@ func NewPostRunnerEventsRequestWithBody(server string, runId RunnerRunID, params
 	return req, nil
 }
 
+// NewLlmMessagesRequest calls the generic LlmMessages builder with application/json body
+func NewLlmMessagesRequest(server string, runId RunnerRunID, params *LlmMessagesParams, body LlmMessagesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLlmMessagesRequestWithBody(server, runId, params, "application/json", bodyReader)
+}
+
+// NewLlmMessagesRequestWithBody constructs an http.Request for the LlmMessages method, with any body, and a specified content type
+func NewLlmMessagesRequestWithBody(server string, runId RunnerRunID, params *LlmMessagesParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/llm/v1/messages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-August-Purpose", params.XAugustPurpose, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-August-Purpose", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewPostRunnerResultsRequest calls the generic PostRunnerResults builder with application/json body
 func NewPostRunnerResultsRequest(server string, runId RunnerRunID, params *PostRunnerResultsParams, body PostRunnerResultsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -4285,6 +4450,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
 	PostRunnerEventsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerEventsResponse, error)
+
+	// LlmMessagesWithBodyWithResponse Call a model through the LLM gateway
+	//
+	// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+	LlmMessagesWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LlmMessagesResponse, error)
+
+	// LlmMessagesWithResponse Call a model through the LLM gateway
+	//
+	// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+	LlmMessagesWithResponse(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, body LlmMessagesJSONRequestBody, reqEditors ...RequestEditorFn) (*LlmMessagesResponse, error)
 
 	// PostRunnerResultsWithBodyWithResponse Report the run's findings and finish it
 	//
@@ -6208,6 +6391,103 @@ func (r PostRunnerEventsResponse) ContentType() string {
 	return ""
 }
 
+type LlmMessagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *map[string]any
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON502 the response for an HTTP 502 `application/problem+json` response
+	ApplicationproblemJSON502 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LlmMessagesResponse) GetJSON200() *map[string]any {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON502 returns the response for an HTTP 502 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON502() *Problem {
+	return r.ApplicationproblemJSON502
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r LlmMessagesResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r LlmMessagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LlmMessagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LlmMessagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LlmMessagesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostRunnerResultsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -6943,6 +7223,36 @@ func (c *ClientWithResponses) PostRunnerEventsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePostRunnerEventsResponse(rsp)
+}
+
+// LlmMessagesWithBodyWithResponse Call a model through the LLM gateway
+//
+// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+func (c *ClientWithResponses) LlmMessagesWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LlmMessagesResponse, error) {
+	rsp, err := c.LlmMessagesWithBody(ctx, runId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmMessagesResponse(rsp)
+}
+
+// LlmMessagesWithResponse Call a model through the LLM gateway
+//
+// Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/llm/v1/messages (the `LlmMessages` operationId).
+func (c *ClientWithResponses) LlmMessagesWithResponse(ctx context.Context, runId RunnerRunID, params *LlmMessagesParams, body LlmMessagesJSONRequestBody, reqEditors ...RequestEditorFn) (*LlmMessagesResponse, error) {
+	rsp, err := c.LlmMessages(ctx, runId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLlmMessagesResponse(rsp)
 }
 
 // PostRunnerResultsWithBodyWithResponse Report the run's findings and finish it
@@ -8407,6 +8717,88 @@ func ParsePostRunnerEventsResponse(rsp *http.Response) (*PostRunnerEventsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLlmMessagesResponse parses an HTTP response from a LlmMessagesWithResponse call
+func ParseLlmMessagesResponse(rsp *http.Response) (*LlmMessagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LlmMessagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON502 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

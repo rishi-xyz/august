@@ -15,6 +15,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 const (
@@ -47,6 +49,7 @@ func defaults() Config {
 		Env: EnvLocal, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, DatabaseURL: dbURL,
 		PublicURL: mustURL("http://localhost:3000"), SMTPURL: mustURL(smtpURL), MailFrom: "August <noreply@localhost>",
 		RunTimeout: 30 * time.Minute, S3: S3{Region: "us-east-1", Bucket: "artifacts"},
+		LLM: LLM{RunBudgetUSD: decimal.RequireFromString("5")},
 	}
 }
 
@@ -64,9 +67,11 @@ func TestLoad(t *testing.T) {
 				"AUGUST_ENV": "production", "AUGUST_HTTP_ADDR": ":9000", "AUGUST_OPS_ADDR": ":9100",
 				"AUGUST_LOG_LEVEL": "debug", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example:4318",
 				"AUGUST_PUBLIC_URL": "https://app.example.com/", "AUGUST_MAIL_FROM": "A <a@example.com>",
-				"AUGUST_RUN_TIMEOUT": "45m",
+				"AUGUST_RUN_TIMEOUT": "45m", "AUGUST_ANTHROPIC_API_KEY": " sk-test ", "AUGUST_ANTHROPIC_BASE_URL": "http://127.0.0.1:9999",
+				"AUGUST_LLM_RUN_BUDGET_USD": "2.50",
 			},
 			edit: func(c *Config) {
+				c.LLM = LLM{AnthropicAPIKey: "sk-test", AnthropicBaseURL: mustURL("http://127.0.0.1:9999"), RunBudgetUSD: decimal.RequireFromString("2.50")}
 				c.Env, c.HTTPAddr, c.OpsAddr, c.LogLevel, c.RunTimeout = EnvProduction, ":9000", ":9100", slog.LevelDebug, 45*time.Minute
 				c.OTLPEndpoint, c.PublicURL, c.MailFrom = "https://otel.example:4318", mustURL("https://app.example.com"), "A <a@example.com>"
 			},
@@ -188,6 +193,9 @@ func TestLoadInvalid(t *testing.T) {
 		"s3 key without secret":        {"AUGUST_S3_ACCESS_KEY": "ak"},
 		"s3 endpoint not a url":        {"AUGUST_S3_ENDPOINT": "seaweedfs:8333"},
 		"run timeout too short":        {"AUGUST_RUN_TIMEOUT": "5s"},
+		"llm budget not a number":      {"AUGUST_LLM_RUN_BUDGET_USD": "lots"},
+		"llm budget zero":              {"AUGUST_LLM_RUN_BUDGET_USD": "0"},
+		"anthropic url not http":       {"AUGUST_ANTHROPIC_BASE_URL": "ftp://x"},
 		"unknown env":                  {"AUGUST_ENV": "prod"},
 		"bad log level":                {"AUGUST_LOG_LEVEL": "loud"},
 		"otlp endpoint without scheme": {"OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318"},

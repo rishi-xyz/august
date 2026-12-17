@@ -4,3 +4,8 @@ output: client.gen.go
 generate:
   models: true
   client: true
+compatibility:
+  # Prefix every enum constant with its type (RunStatusQueued, OrgPlanFree).
+  # Otherwise a value shared by two enums renames both types' constants,
+  # breaking code far from the change (E-010).
+  always-prefix-enum-values: true

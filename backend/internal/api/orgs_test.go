@@ -60,7 +60,7 @@ func TestCreateOrgAndMe(t *testing.T) {
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &o) != nil {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)
 	}
-	if o.Role != MemberRoleOwner || o.Plan != Free || !slices.Contains(o.Capabilities, ManageOrg) {
+	if o.Role != MemberRoleOwner || o.Plan != OrgPlanFree || !slices.Contains(o.Capabilities, CapabilityManageOrg) {
 		t.Errorf("org = %+v", o)
 	}
 	if me := a.me(t, owner.session); len(me.Orgs) != 1 || me.Orgs[0].Slug != "acme" || len(me.Orgs[0].Capabilities) != 7 {

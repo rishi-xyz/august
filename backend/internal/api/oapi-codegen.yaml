@@ -11,6 +11,12 @@ output-options:
   # Generate every schema, not only those referenced by an operation, so shared
   # types such as Problem have one Go definition (rule R2).
   skip-prune: true
-  # Served by a plain handler: the webhook signature covers the raw body,
-  # which the generated server would decode first.
-  exclude-operation-ids: [githubWebhook]
+  # Served by plain handlers: the webhook signature covers the raw body, and
+  # the LLM gateway forwards the body as is; the generated server would
+  # decode both first.
+  exclude-operation-ids: [githubWebhook, llmMessages]
+compatibility:
+  # Prefix every enum constant with its type (RunStatusQueued, OrgPlanFree).
+  # Otherwise a value shared by two enums renames both types' constants,
+  # breaking code far from the change (E-010).
+  always-prefix-enum-values: true

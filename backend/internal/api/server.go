@@ -20,6 +20,7 @@ import (
 	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/blob"
 	"github.com/august-dev/august/backend/internal/config"
+	"github.com/august-dev/august/backend/internal/gateway"
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/invite"
@@ -29,6 +30,8 @@ import (
 	"github.com/august-dev/august/backend/internal/results"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
+
+	"github.com/august-dev/august/runner/llm"
 )
 
 // maxBodyBytes caps a request body. Large uploads go straight to object
@@ -45,6 +48,8 @@ type Options struct {
 	GitHub *config.GitHub
 	// S3 is artifact storage.
 	S3 config.S3
+	// LLM is the gateway's provider key and budget.
+	LLM config.LLM
 	// HTTPClient calls GitHub; nil uses one with a 10-second timeout.
 	HTTPClient *http.Client
 }
@@ -66,7 +71,7 @@ func New(o Options) (http.Handler, error) {
 	inv := invite.New(invite.Options{Store: o.Store, Jobs: q, PublicURL: o.PublicURL, Log: o.Log})
 	return newHandler(&Server{
 		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)),
-		Results: results.New(o.Store, q), Jobs: q, Store: o.Store, Log: o.Log,
+		Results: results.New(o.Store, q), LLM: gateway.New(o.Store, o.LLM), Jobs: q, Store: o.Store, Log: o.Log,
 	}, o.PublicURL)
 }
 
@@ -78,6 +83,7 @@ type Server struct {
 	GitHub    *githubapp.Service
 	Artifacts *artifact.Service
 	Results   *results.Service
+	LLM       *gateway.Service
 	Jobs      jobs.Enqueuer
 	Store     *store.Store
 	Log       *slog.Logger
@@ -114,6 +120,7 @@ func newHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("POST /v1/github/webhook", http.MaxBytesHandler(http.HandlerFunc(s.githubWebhook), github.MaxWebhookBody))
 	mux.Handle(runnerPrefix+"{run_id}/", http.MaxBytesHandler(s.runnerAuth(api), maxBodyBytes))
+	mux.Handle("POST "+llmPath, http.MaxBytesHandler(s.runnerAuth(http.HandlerFunc(s.llmMessages)), llm.MaxBody))
 	mux.Handle("/", api)
 	return mux, nil
 }
@@ -161,5 +168,5 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, status int, detail str
 
 // GetHealthz answers liveness probes.
 func (*Server) GetHealthz(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error) {
-	return GetHealthz200JSONResponse{Status: Ok}, nil
+	return GetHealthz200JSONResponse{Status: HealthStatusOk}, nil
 }

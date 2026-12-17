@@ -15,6 +15,8 @@ import (
 	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/results"
 	"github.com/august-dev/august/backend/internal/store"
+
+	"github.com/august-dev/august/runner/llm"
 )
 
 // GetRunnerConfig tells the runner what to test and how to fetch it.
@@ -29,7 +31,14 @@ func (s *Server) GetRunnerConfig(ctx context.Context, _ GetRunnerConfigRequestOb
 	}
 	// Repository secrets arrive with the settings page (checklist 5.7); a
 	// run from a fork never gets them (threat T5).
-	cfg := RunnerConfig{Run: toRun(run, clone.Repo), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: map[string]string{}}
+	m := llm.PurposeModels
+	cfg := RunnerConfig{
+		Run: toRun(run, clone.Repo), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: map[string]string{},
+		LlmModels: LLMModels{
+			Explore: m[string(LLMPurposeExplore)], Heal: m[string(LLMPurposeHeal)],
+			Judge: m[string(LLMPurposeJudge)], Triage: m[string(LLMPurposeTriage)],
+		},
+	}
 	if clone.Token != "" {
 		cfg.CloneToken = &clone.Token
 	}

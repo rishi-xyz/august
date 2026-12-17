@@ -55,7 +55,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `POST /v1/runner/runs/{run}/events` | Phase updates, ≤ 100 per batch. The boot phase passing moves the run booting → testing. Built in 3.6 |
 | `POST /v1/runner/runs/{run}/artifacts` · `POST …/artifacts/{id}/complete` | Request presigned PUT URLs for a batch of artifacts (≤ 100), then confirm each upload (`internal/artifact`, 2.7). A runner completes only its own run's artifacts. Built in 3.6 |
 | `POST /v1/runner/runs/{run}/results` | Final normalized results ([test-phases](test-phases.md#normalized-result-shared-schema-in-apiopenapiyaml)), sent once; evidence must be the run's own artifacts. A blocker ends a booting run as **blocked**. Otherwise the run goes testing → triaging → reporting → **failed** if a new finding is at least `fail_on` (default `high`), else **passed**: a stand-in until AI triage (phase 5). Built in 3.6 (`internal/results`) |
-| `POST /v1/runner/llm/messages` | (cloud) LLM proxy: budget-checked, cost-logged |
+| `POST /v1/runner/runs/{run}/llm/v1/messages` | The LLM gateway: Anthropic's Messages API, budget-checked and cost-logged, with `X-August-Purpose`. Built in 4.1; see below |
 
 ### Run tokens and retries (built in 3.6)
 - **Minting:** the orchestrate job mints a token just before it launches the sandbox. Only its SHA-256 is stored, one per run; a relaunch replaces it, so the old one stops working. It lasts `AUGUST_RUN_TIMEOUT` + 10 minutes.
@@ -67,6 +67,15 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
   4. The run must be booting or testing (409 otherwise).
 - **Replies kept:** every non-5xx response to a keyed POST is stored per run for 7 days. A 5xx is not stored, so a retry runs again. Two concurrent requests with one key both run; the runner sends a key's retries one at a time.
 - A session cookie never opens these endpoints, and the guard refuses a run-token operation that `runnerAuth` did not authenticate.
+
+### LLM gateway (built in 4.1)
+- **Shape:** the route is Anthropic's Messages API under the run, so the agent points Anthropic's SDK at `<api>/v1/runner/runs/{run}/llm` with the run token as its auth token, and the SDK adds `/v1/messages`. `runnerAuth` checks the token like any runner call. It is operation `llmMessages` in the contract but a plain handler (`internal/api/llm.go`), so the body reaches the provider byte for byte; a test keeps the handler's path and header in step with the contract.
+- **Purpose:** `X-August-Purpose` (`LLMPurpose`: explore, heal, judge, triage) labels the cost. `RunnerConfig.llm_models` gives the agent the model for each purpose (`runner/llm.PurposeModels`: judge → Haiku 5.5, explore and heal → Sonnet 5.5, triage → Opus 5.5).
+- **Policy** (`runner/llm.Check`): only the priced models in `runner/llm.Models`; `max_tokens` 1–32,000; no streaming; only the agent's own tools, so no server tools (web search, code execution), MCP servers or containers, which would run outside the sandbox's egress allowlist. Bodies up to 20 MiB, for screenshots.
+- **Budget:** a run may spend `AUGUST_LLM_RUN_BUDGET_USD` (default 5). The gateway checks `runs.cost_usd` before forwarding and answers 403 once it is spent. Calls in flight together can each overshoot by their own cost.
+- **Accounting:** each call adds a row to `llm_calls` (tokens by kind, cost, latency) and its cost to `runs.cost_usd`, in one statement. Cost uses the price table in `runner/llm/prices.go`, checked against Anthropic's pricing page; Haiku 5.5 prompts over 100,000 tokens use its higher prices.
+- **Errors:** the provider's own errors pass through with their status, except a refused key (401/403), which becomes 502: the gateway's key is wrong, not the run's token. No key configured: 503.
+- **Self-hosted (phase 6):** the runner will serve the same route from `runner/llm` with the customer's key and an in-memory budget, so the agent has one code path.
 
 ### Artifact storage (built in 2.7)
 - **Keys are IDs only:** `orgs/<org>/runs/<run>/<artifact>`. A file name is stored as data and sent back in `Content-Disposition`; it never reaches a storage path.

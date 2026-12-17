@@ -45,9 +45,9 @@ Tool-call arguments are validated with zod. Anything outside the tool set is rej
 5. **New routes** in the diff with no flow trigger a targeted **explore**.
 
 ## LLM gateway
-- **Cloud:** the agent calls the control-plane **LLM proxy** with the per-run token. The proxy holds provider keys, enforces budgets, records `llm_calls` (tokens, cost, purpose), and applies prompt caching.
-- **Self-hosted:** the agent calls the customer's provider directly with a BYO key, under the same budget logic in-process.
-- Provider-agnostic interface; Claude by default. Tiering: small model for judge and summaries, mid model for explore and heal, top model only for hard triage. Model IDs and prices are config, checked against current provider docs at implementation time.
+- **Cloud:** the agent calls the control-plane **LLM gateway** with the per-run token. The gateway holds the provider key, enforces the run's budget, and records `llm_calls` (tokens, cost, purpose). Prompt caching is the agent's to request (`cache_control`); the gateway forwards the request unchanged, so cached prefixes stay stable. Built in 4.1 ([api](api.md#llm-gateway-built-in-41)).
+- **Self-hosted:** the runner serves the same gateway route with the customer's own key and keeps the budget in memory, using the same model list, prices and policy (`runner/llm`). The agent never holds a provider key and has one code path (`agent/src/llm/gateway.ts`).
+- Provider-agnostic interface (`LLM` in the agent); Claude by default, through Anthropic's SDK. Tiering: small model for judge and summaries, mid model for explore and heal, top model only for hard triage. The tiers, model IDs and prices live once in `runner/llm`, checked against Anthropic's pricing page on 2026-12-16; runners receive the tiers in their config.
 - Prompts are versioned files (`agent/src/llm/prompts/*.md`) ([ai-safety](../rules/coding/ai-safety.md)).
 
 ## Capture (every flow run)

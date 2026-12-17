@@ -711,6 +711,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/runner/runs/{run_id}/llm/v1/messages": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Call a model through the LLM gateway
+     * @description Anthropic's Messages API, forwarded for a cloud run's agent: point Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run token as its auth token. The gateway holds the provider key, allows only priced models and the agent's own tools (no server tools, MCP servers or containers), refuses streaming and a run whose budget is spent, and logs each call's tokens and cost. The provider's own errors pass through unchanged. Served outside the generated server because the body is forwarded byte for byte.
+     */
+    post: operations["llmMessages"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -943,6 +966,7 @@ export interface components {
     };
     RunnerConfig: {
       run: components["schemas"]["Run"];
+      llm_models: components["schemas"]["LLMModels"];
       /** @description owner/name on GitHub. */
       repo: string;
       /** @description HTTPS URL to fetch head_sha from. */
@@ -956,6 +980,18 @@ export interface components {
     };
     /** @enum {string} */
     PhaseStatus: "pending" | "running" | "passed" | "failed" | "skipped";
+    /**
+     * @description What a model call is for, which also picks its model tier: judge (small), explore and heal (mid), triage (top).
+     * @enum {string}
+     */
+    LLMPurpose: "explore" | "heal" | "judge" | "triage";
+    /** @description The model the agent calls for each LLMPurpose, all offered by the LLM gateway. */
+    LLMModels: {
+      explore: string;
+      heal: string;
+      judge: string;
+      triage: string;
+    };
     RunnerEvent: {
       phase: components["schemas"]["Phase"];
       status: components["schemas"]["PhaseStatus"];
@@ -2044,6 +2080,43 @@ export interface operations {
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
       422: components["responses"]["Problem"];
+    };
+  };
+  llmMessages: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-August-Purpose": components["schemas"]["LLMPurpose"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description The provider's Messages API response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": Record<string, never>;
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Problem"];
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      413: components["responses"]["Problem"];
+      502: components["responses"]["Problem"];
+      503: components["responses"]["Problem"];
     };
   };
 }

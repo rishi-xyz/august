@@ -20,7 +20,7 @@ func main() {
 // serve runs the public API on the configured address until ctx is canceled.
 func serve(ctx context.Context, d app.Deps) error {
 	h, err := api.New(api.Options{
-		Store: d.Store, Log: d.Log, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHub, S3: d.Config.S3,
+		Store: d.Store, Log: d.Log, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHub, S3: d.Config.S3, LLM: d.Config.LLM,
 	})
 	if err != nil {
 		return err

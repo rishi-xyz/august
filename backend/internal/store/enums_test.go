@@ -29,6 +29,7 @@ func TestEnumsMatchOpenAPI(t *testing.T) {
 		{"RunTrigger", values(store.AllRunTriggerValues())},
 		{"RunMode", values(store.AllRunModeValues())},
 		{"ArtifactKind", values(store.AllArtifactKindValues())},
+		{"LLMPurpose", values(store.AllLlmPurposeValues())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.schema, func(t *testing.T) {

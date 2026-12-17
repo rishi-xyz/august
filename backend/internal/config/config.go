@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 // Environment names a deployment environment.
@@ -68,6 +70,21 @@ type Config struct {
 	// reaper times it out; it matches the sandbox TTL
 	// (.docs/03-architecture/sandbox.md). AUGUST_RUN_TIMEOUT, e.g. "30m".
 	RunTimeout time.Duration
+	// LLM is the gateway the cloud agent calls (.docs/03-architecture/test-agent.md#llm-gateway).
+	LLM LLM
+}
+
+// LLM configures the LLM gateway.
+type LLM struct {
+	// AnthropicAPIKey is the provider key the gateway holds; "" turns the
+	// gateway off (it answers 503). AUGUST_ANTHROPIC_API_KEY.
+	AnthropicAPIKey string
+	// AnthropicBaseURL overrides the API's address (tests, a proxy); nil
+	// means Anthropic's own. AUGUST_ANTHROPIC_BASE_URL.
+	AnthropicBaseURL *url.URL
+	// RunBudgetUSD is what one run may spend on model calls.
+	// AUGUST_LLM_RUN_BUDGET_USD, default 5.
+	RunBudgetUSD decimal.Decimal
 }
 
 // GitHub configures the GitHub App. Its client ID and secret sign users in
@@ -126,6 +143,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("%w: AUGUST_TRUSTED_PROXIES: %w", ErrInvalid, err)
 	}
 	if cfg.S3, err = loadS3(getenv); err != nil {
+		return Config{}, err
+	}
+	if cfg.LLM, err = loadLLM(getenv); err != nil {
 		return Config{}, err
 	}
 	if err := loadWeb(&cfg, getenv); err != nil {
@@ -190,6 +210,24 @@ type S3 struct {
 	// chain (e.g. a workload's IAM role).
 	AccessKey string
 	SecretKey string
+}
+
+// loadLLM reads the LLM gateway's settings.
+func loadLLM(getenv func(string) string) (LLM, error) {
+	l := LLM{AnthropicAPIKey: strings.TrimSpace(getenv("AUGUST_ANTHROPIC_API_KEY"))}
+	if v := strings.TrimSpace(getenv("AUGUST_ANTHROPIC_BASE_URL")); v != "" {
+		u, err := parseHTTPURL(v)
+		if err != nil {
+			return LLM{}, fmt.Errorf("%w: AUGUST_ANTHROPIC_BASE_URL: %w", ErrInvalid, err)
+		}
+		l.AnthropicBaseURL = u
+	}
+	b, err := decimal.NewFromString(withDefault(getenv("AUGUST_LLM_RUN_BUDGET_USD"), "5"))
+	if err != nil || !b.IsPositive() {
+		return LLM{}, fmt.Errorf("%w: AUGUST_LLM_RUN_BUDGET_USD must be a positive amount, e.g. 5 or 2.50", ErrInvalid)
+	}
+	l.RunBudgetUSD = b
+	return l, nil
 }
 
 // loadS3 reads the AUGUST_S3_* settings.

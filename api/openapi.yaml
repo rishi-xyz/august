@@ -665,6 +665,48 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/llm/v1/messages:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+    post:
+      operationId: llmMessages
+      summary: Call a model through the LLM gateway
+      description: >
+        Anthropic's Messages API, forwarded for a cloud run's agent: point
+        Anthropic's SDK at <api>/v1/runner/runs/{run_id}/llm with the run
+        token as its auth token. The gateway holds the provider key, allows
+        only priced models and the agent's own tools (no server tools, MCP
+        servers or containers), refuses streaming and a run whose budget is
+        spent, and logs each call's tokens and cost. The provider's own
+        errors pass through unchanged. Served outside the generated server
+        because the body is forwarded byte for byte.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      parameters:
+        - name: X-August-Purpose
+          in: header
+          required: true
+          schema: { $ref: "#/components/schemas/LLMPurpose" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "A Messages API request (https://platform.claude.com/docs/en/api/messages)." }
+      responses:
+        "200":
+          description: The provider's Messages API response.
+          content:
+            application/json:
+              schema: { type: object }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
 components:
   parameters:
     RunnerRunID:
@@ -946,9 +988,10 @@ components:
         step_index: { type: integer }
     RunnerConfig:
       type: object
-      required: [run, repo, clone_url, secrets]
+      required: [run, repo, clone_url, secrets, llm_models]
       properties:
         run: { $ref: "#/components/schemas/Run" }
+        llm_models: { $ref: "#/components/schemas/LLMModels" }
         repo: { type: string, description: owner/name on GitHub. }
         clone_url: { type: string, description: HTTPS URL to fetch head_sha from. }
         clone_token:
@@ -961,6 +1004,21 @@ components:
     PhaseStatus:
       type: string
       enum: [pending, running, passed, failed, skipped]
+    LLMPurpose:
+      type: string
+      description: >
+        What a model call is for, which also picks its model tier: judge
+        (small), explore and heal (mid), triage (top).
+      enum: [explore, heal, judge, triage]
+    LLMModels:
+      type: object
+      description: The model the agent calls for each LLMPurpose, all offered by the LLM gateway.
+      required: [explore, heal, judge, triage]
+      properties:
+        explore: { type: string }
+        heal: { type: string }
+        judge: { type: string }
+        triage: { type: string }
     RunnerEvent:
       type: object
       required: [phase, status]
