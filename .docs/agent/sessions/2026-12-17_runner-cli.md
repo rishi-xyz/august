@@ -4,9 +4,11 @@ date: 2026-12-17
 status: done
 ---
 
-# 2026-12-17 — Package the runner CLI (6.1) and the GitHub Action (6.2)
+# 2026-12-17 — Package the runner CLI (6.1)
 
 ## Summary
+**Correction (coordinator, 2026-12-19):** only 6.1 was committed. The agent stopped before writing `action/` and the CI `action` job, so the 6.2 decisions below (composite Action, `action/checksums.txt`, example workflow) are the plan for 6.2, not built work.
+
 Gave the `august` CLI its self-hosted command surface (`run`, `validate`, stable exit codes, GitHub annotations), reproducible static release builds with checksums, a release workflow that publishes only on a tag, an agent image with Playwright's headless shell, NOTICE files, and a composite GitHub Action that runs a checksum-pinned CLI release on the customer's runner.
 
 ## Decisions
