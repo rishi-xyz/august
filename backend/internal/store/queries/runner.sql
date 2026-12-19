@@ -33,10 +33,6 @@ ON CONFLICT (run_id, phase) DO UPDATE SET
   summary     = CASE WHEN EXCLUDED.summary = '{}'::jsonb THEN run_phases.summary ELSE EXCLUDED.summary END
 WHERE run_phases.status NOT IN ('passed', 'failed', 'skipped');
 
--- name: GetArtifactRun :one
--- The run an artifact belongs to, so a runner can complete only its own.
-SELECT run_id FROM artifacts WHERE org_id = @org_id AND id = @id;
-
 -- name: GetCloneSource :one
 -- Where a run's repository lives on GitHub.
 SELECT p.full_name, p.github_repo_id, i.github_installation_id FROM runs r

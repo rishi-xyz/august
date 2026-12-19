@@ -12,23 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const getArtifactRun = `-- name: GetArtifactRun :one
-SELECT run_id FROM artifacts WHERE org_id = $1 AND id = $2
-`
-
-type GetArtifactRunParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
-}
-
-// The run an artifact belongs to, so a runner can complete only its own.
-func (q *Queries) GetArtifactRun(ctx context.Context, arg GetArtifactRunParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getArtifactRun, arg.OrgID, arg.ID)
-	var run_id uuid.UUID
-	err := row.Scan(&run_id)
-	return run_id, err
-}
-
 const getCloneSource = `-- name: GetCloneSource :one
 SELECT p.full_name, p.github_repo_id, i.github_installation_id FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id

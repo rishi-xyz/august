@@ -11,6 +11,25 @@ import (
 	"github.com/google/uuid"
 )
 
+const countRunArtifacts = `-- name: CountRunArtifacts :one
+SELECT count(*)::integer FROM artifacts
+WHERE org_id = $1 AND run_id = $2 AND id = ANY($3::uuid[])
+`
+
+type CountRunArtifactsParams struct {
+	OrgID uuid.UUID
+	RunID uuid.UUID
+	Ids   []uuid.UUID
+}
+
+// How many of ids are artifacts of the run.
+func (q *Queries) CountRunArtifacts(ctx context.Context, arg CountRunArtifactsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countRunArtifacts, arg.OrgID, arg.RunID, arg.Ids)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createArtifact = `-- name: CreateArtifact :one
 INSERT INTO artifacts (id, org_id, run_id, kind, s3_key, name, content_type, bytes, sha256)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)

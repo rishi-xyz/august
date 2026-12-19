@@ -42,7 +42,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs (built in 2.6): keyset-paged list (`before`, `limit` ≤ 100, `next_before`); a manual run starts at a branch's head, read through the App | viewer / member |
 | `GET …/runs/{run}/events` | Server-Sent Events: live phase updates (with phase events, 3.x / 5.4) | viewer |
 | `GET …/runs/{run}/findings` · `PATCH …/findings/{id}` | Findings; triage status | viewer / member |
-| `GET …/flows` · `POST …/flows/{flow}/versions/{v}/approve` · `GET …/export` | Flows; approve; export Playwright | viewer / member |
+| `GET …/flows` · `GET …/flows/{flow}/versions` · `POST …/versions/{v}/approve` · `GET …/versions/{v}/export` | Flows (by repo with `repo_id`); versions newest first; approve for replay (`triage` capability); download the Playwright script. Built in 4.4, see [flows](#flows-built-in-44) | viewer / member / viewer |
 | `GET …/runs/{run}/artifacts` · `GET …/artifacts/{id}/download` | A run's uploaded artifacts; download = 302 to a 5-minute presigned URL, `Cache-Control: no-store` (built in 2.7) | viewer |
 | `GET …/metrics` | Trends: pass rate, flake rate, duration, cost | viewer |
 | `GET/POST/DELETE /v1/orgs/{org}/tokens` | Runner API tokens | admin |
@@ -55,6 +55,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `POST /v1/runner/runs/{run}/events` | Phase updates, ≤ 100 per batch. The boot phase passing moves the run booting → testing. Built in 3.6 |
 | `POST /v1/runner/runs/{run}/artifacts` · `POST …/artifacts/{id}/complete` | Request presigned PUT URLs for a batch of artifacts (≤ 100), then confirm each upload (`internal/artifact`, 2.7). A runner completes only its own run's artifacts. Built in 3.6 |
 | `POST /v1/runner/runs/{run}/results` | Final normalized results ([test-phases](test-phases.md#normalized-result-shared-schema-in-apiopenapiyaml)), sent once; evidence must be the run's own artifacts. A blocker ends a booting run as **blocked**. Otherwise the run moves to **triaging** (the response's status), keeping `fail_on` (default `high`); the `run.triage` job concludes it ([triage rules](test-phases.md#triage-rules)). Findings are kept one per fingerprint; a finding may carry `reproduction` (the runner's replays). Built in 3.6 (`internal/results`); triage in 4.8 |
+| `GET /v1/runner/runs/{run}/flows` · `POST …/flow-drafts` · `POST …/flow-versions/{version}/healed` · `POST …/flow-runs` | The repository's approved flows to replay; save explored drafts; save a healed version; record a flow run step by step. Built in 4.4, see [flows](#flows-built-in-44) |
 | `POST /v1/runner/runs/{run}/llm/v1/messages` | The LLM gateway: Anthropic's Messages API, budget-checked and cost-logged, with `X-August-Purpose`. Built in 4.1; see below |
 
 ### Run tokens and retries (built in 3.6)
@@ -77,6 +78,13 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Errors:** the provider's own errors pass through with their status, except a refused key (401/403), which becomes 502: the gateway's key is wrong, not the run's token. No key configured: 503.
 - **In-process (built in 4.8):** the triage job calls `gateway.Service.Call` directly with purpose `triage`, under the same policy, budget and accounting as the route.
 - **Self-hosted (phase 6):** the runner will serve the same route from `runner/llm` with the customer's key and an in-memory budget, so the agent has one code path.
+
+### Flows (built in 4.4)
+Storage rules are in [data-model](data-model.md#flows-built-in-44); the agent side is in [test-agent](test-agent.md).
+- **Steps are checked against the contract.** The generated server does not check lengths, item counts, enums or `oneOf`, so the flow handlers check each body against its schema in the embedded spec (`conform` in `internal/api/flows.go`): a step outside the closed `Step` set, an extra property, more than 100 steps or 8 drafts gets 422. Stored steps are replayed in later runs, so nothing else gets in.
+- **Runner scope.** A runner sees and heals only its own repository's flows (another repository's or org's version: 404), and a flow run's screenshots must be its own run's artifacts (422). Drafts and healed versions with the steps of a live version return that version, so a retry without a key stores nothing twice; flow runs need the `Idempotency-Key` for safe retries.
+- **Approval** needs the `triage` capability (member and up, [roles](../04-frontend/auth-and-rbac.md)). Approving retires the flow's approved version; approving the approved version again changes nothing; a retired version cannot be approved (409). Replay (`GET …/flows`) returns only approved versions, so a draft or healed version runs only after a person approves it.
+- **Export** serves the version's script as `<slug>.v<version>.spec.ts`, `text/plain` with `nosniff`, as an attachment: it is never rendered.
 
 ### Artifact storage (built in 2.7)
 - **Keys are IDs only:** `orgs/<org>/runs/<run>/<artifact>`. A file name is stored as data and sent back in `Content-Disposition`; it never reaches a storage path.

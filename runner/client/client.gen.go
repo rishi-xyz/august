@@ -6,6 +6,8 @@ package client
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -112,6 +114,96 @@ func (e FindingKind) Valid() bool {
 	}
 }
 
+// Defines values for FlowOrigin.
+const (
+	FlowOriginExplored FlowOrigin = "explored"
+	FlowOriginManual   FlowOrigin = "manual"
+)
+
+// Valid indicates whether the value is a known member of the FlowOrigin enum.
+func (e FlowOrigin) Valid() bool {
+	switch e {
+	case FlowOriginExplored:
+		return true
+	case FlowOriginManual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FlowRunMode.
+const (
+	FlowRunModeExplore FlowRunMode = "explore"
+	FlowRunModeHeal    FlowRunMode = "heal"
+	FlowRunModeReplay  FlowRunMode = "replay"
+)
+
+// Valid indicates whether the value is a known member of the FlowRunMode enum.
+func (e FlowRunMode) Valid() bool {
+	switch e {
+	case FlowRunModeExplore:
+		return true
+	case FlowRunModeHeal:
+		return true
+	case FlowRunModeReplay:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FlowRunStatus.
+const (
+	FlowRunStatusFailed  FlowRunStatus = "failed"
+	FlowRunStatusPassed  FlowRunStatus = "passed"
+	FlowRunStatusPending FlowRunStatus = "pending"
+	FlowRunStatusRunning FlowRunStatus = "running"
+	FlowRunStatusSkipped FlowRunStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the FlowRunStatus enum.
+func (e FlowRunStatus) Valid() bool {
+	switch e {
+	case FlowRunStatusFailed:
+		return true
+	case FlowRunStatusPassed:
+		return true
+	case FlowRunStatusPending:
+		return true
+	case FlowRunStatusRunning:
+		return true
+	case FlowRunStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FlowVersionStatus.
+const (
+	FlowVersionStatusApproved FlowVersionStatus = "approved"
+	FlowVersionStatusDraft    FlowVersionStatus = "draft"
+	FlowVersionStatusHealed   FlowVersionStatus = "healed"
+	FlowVersionStatusRetired  FlowVersionStatus = "retired"
+)
+
+// Valid indicates whether the value is a known member of the FlowVersionStatus enum.
+func (e FlowVersionStatus) Valid() bool {
+	switch e {
+	case FlowVersionStatusApproved:
+		return true
+	case FlowVersionStatusDraft:
+		return true
+	case FlowVersionStatusHealed:
+		return true
+	case FlowVersionStatusRetired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -145,6 +237,33 @@ func (e LLMPurpose) Valid() bool {
 	case LLMPurposeJudge:
 		return true
 	case LLMPurposeTriage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LocatorKind.
+const (
+	LocatorKindCss    LocatorKind = "css"
+	LocatorKindLabel  LocatorKind = "label"
+	LocatorKindRole   LocatorKind = "role"
+	LocatorKindTestId LocatorKind = "testId"
+	LocatorKindText   LocatorKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the LocatorKind enum.
+func (e LocatorKind) Valid() bool {
+	switch e {
+	case LocatorKindCss:
+		return true
+	case LocatorKindLabel:
+		return true
+	case LocatorKindRole:
+		return true
+	case LocatorKindTestId:
+		return true
+	case LocatorKindText:
 		return true
 	default:
 		return false
@@ -361,6 +480,183 @@ func (e Severity) Valid() bool {
 	}
 }
 
+// Defines values for StepAction.
+const (
+	StepActionAssertText    StepAction = "assert_text"
+	StepActionAssertVisible StepAction = "assert_visible"
+	StepActionClick         StepAction = "click"
+	StepActionFill          StepAction = "fill"
+	StepActionGoto          StepAction = "goto"
+	StepActionPress         StepAction = "press"
+	StepActionSelect        StepAction = "select"
+	StepActionWaitFor       StepAction = "wait_for"
+)
+
+// Valid indicates whether the value is a known member of the StepAction enum.
+func (e StepAction) Valid() bool {
+	switch e {
+	case StepActionAssertText:
+		return true
+	case StepActionAssertVisible:
+		return true
+	case StepActionClick:
+		return true
+	case StepActionFill:
+		return true
+	case StepActionGoto:
+		return true
+	case StepActionPress:
+		return true
+	case StepActionSelect:
+		return true
+	case StepActionWaitFor:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepAssertTextAction.
+const (
+	StepAssertTextActionAssertText StepAssertTextAction = "assert_text"
+)
+
+// Valid indicates whether the value is a known member of the StepAssertTextAction enum.
+func (e StepAssertTextAction) Valid() bool {
+	switch e {
+	case StepAssertTextActionAssertText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepAssertVisibleAction.
+const (
+	StepAssertVisibleActionAssertVisible StepAssertVisibleAction = "assert_visible"
+)
+
+// Valid indicates whether the value is a known member of the StepAssertVisibleAction enum.
+func (e StepAssertVisibleAction) Valid() bool {
+	switch e {
+	case StepAssertVisibleActionAssertVisible:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepClickAction.
+const (
+	StepClickActionClick StepClickAction = "click"
+)
+
+// Valid indicates whether the value is a known member of the StepClickAction enum.
+func (e StepClickAction) Valid() bool {
+	switch e {
+	case StepClickActionClick:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepFillAction.
+const (
+	StepFillActionFill StepFillAction = "fill"
+)
+
+// Valid indicates whether the value is a known member of the StepFillAction enum.
+func (e StepFillAction) Valid() bool {
+	switch e {
+	case StepFillActionFill:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepGotoAction.
+const (
+	StepGotoActionGoto StepGotoAction = "goto"
+)
+
+// Valid indicates whether the value is a known member of the StepGotoAction enum.
+func (e StepGotoAction) Valid() bool {
+	switch e {
+	case StepGotoActionGoto:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepPressAction.
+const (
+	StepPressActionPress StepPressAction = "press"
+)
+
+// Valid indicates whether the value is a known member of the StepPressAction enum.
+func (e StepPressAction) Valid() bool {
+	switch e {
+	case StepPressActionPress:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepSelectAction.
+const (
+	StepSelectActionSelect StepSelectAction = "select"
+)
+
+// Valid indicates whether the value is a known member of the StepSelectAction enum.
+func (e StepSelectAction) Valid() bool {
+	switch e {
+	case StepSelectActionSelect:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepStatus.
+const (
+	StepStatusFailed  StepStatus = "failed"
+	StepStatusPassed  StepStatus = "passed"
+	StepStatusSkipped StepStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the StepStatus enum.
+func (e StepStatus) Valid() bool {
+	switch e {
+	case StepStatusFailed:
+		return true
+	case StepStatusPassed:
+		return true
+	case StepStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepWaitForAction.
+const (
+	StepWaitForActionWaitFor StepWaitForAction = "wait_for"
+)
+
+// Valid indicates whether the value is a known member of the StepWaitForAction enum.
+func (e StepWaitForAction) Valid() bool {
+	switch e {
+	case StepWaitForActionWaitFor:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptInvite defines model for AcceptInvite.
 type AcceptInvite struct {
 	Token string `json:"token"`
@@ -423,12 +719,123 @@ type FindingLocation struct {
 	Url       *string             `json:"url,omitempty"`
 }
 
+// Flow defines model for Flow.
+type Flow struct {
+	// ApprovedVersion Absent until a version is approved.
+	ApprovedVersion *int32             `json:"approved_version,omitempty"`
+	CreatedAt       time.Time          `json:"created_at"`
+	Id              openapi_types.UUID `json:"id"`
+	LatestVersion   int32              `json:"latest_version"`
+	Name            string             `json:"name"`
+	Origin          FlowOrigin         `json:"origin"`
+
+	// PendingReview Draft and healed versions awaiting review.
+	PendingReview int32              `json:"pending_review"`
+	RepoId        openapi_types.UUID `json:"repo_id"`
+	Slug          string             `json:"slug"`
+
+	// Smoke Always replayed
+	Smoke bool `json:"smoke"`
+}
+
+// FlowDraft A flow exploring recorded (agent/src/explore/explore.ts, checked against this at compile time).
+type FlowDraft struct {
+	Description string `json:"description"`
+	Name        string `json:"name"`
+
+	// Script The flow as a Playwright Test file, for review and export; never run by August.
+	Script FlowScript `json:"script"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps FlowSteps `json:"steps"`
+}
+
+// FlowDrafts defines model for FlowDrafts.
+type FlowDrafts struct {
+	Drafts []FlowDraft `json:"drafts"`
+}
+
+// FlowOrigin defines model for FlowOrigin.
+type FlowOrigin string
+
+// FlowRun defines model for FlowRun.
+type FlowRun struct {
+	CreatedAt     time.Time          `json:"created_at"`
+	DurationMs    int32              `json:"duration_ms"`
+	FlowVersionId openapi_types.UUID `json:"flow_version_id"`
+	Id            openapi_types.UUID `json:"id"`
+	Mode          FlowRunMode        `json:"mode"`
+	RunId         openapi_types.UUID `json:"run_id"`
+	Status        FlowRunStatus      `json:"status"`
+}
+
+// FlowRunMode defines model for FlowRunMode.
+type FlowRunMode string
+
+// FlowRunReport defines model for FlowRunReport.
+type FlowRunReport struct {
+	DurationMs int32 `json:"duration_ms"`
+
+	// FlowVersionId The version that ran.
+	FlowVersionId openapi_types.UUID `json:"flow_version_id"`
+	Mode          FlowRunMode        `json:"mode"`
+	Status        FlowRunStatus      `json:"status"`
+	Steps         []StepResult       `json:"steps"`
+}
+
+// FlowRunStatus defines model for FlowRunStatus.
+type FlowRunStatus string
+
+// FlowScript The flow as a Playwright Test file, for review and export; never run by August.
+type FlowScript = string
+
+// FlowSteps A flow's steps in order. The API checks every step against Step.
+type FlowSteps = []Step
+
+// FlowVersion Immutable once written; only its status moves (draft or healed → approved → retired).
+type FlowVersion struct {
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+
+	// ApprovedBy The approving user, unless they were deleted.
+	ApprovedBy       *openapi_types.UUID `json:"approved_by,omitempty"`
+	CreatedAt        time.Time           `json:"created_at"`
+	CreatedFromRunId *openapi_types.UUID `json:"created_from_run_id,omitempty"`
+	Description      string              `json:"description"`
+	FlowId           openapi_types.UUID  `json:"flow_id"`
+
+	// HealedFrom The version this one healed.
+	HealedFrom *openapi_types.UUID `json:"healed_from,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+
+	// Script The flow as a Playwright Test file, for review and export; never run by August.
+	Script FlowScript `json:"script"`
+
+	// Status draft (explored, awaiting review), approved (what replay runs; one per flow), healed (replay healed a locator, awaiting review), retired.
+	Status FlowVersionStatus `json:"status"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps   FlowSteps `json:"steps"`
+	Version int32     `json:"version"`
+}
+
+// FlowVersionStatus draft (explored, awaiting review), approved (what replay runs; one per flow), healed (replay healed a locator, awaiting review), retired.
+type FlowVersionStatus string
+
 // GitHubInstallation defines model for GitHubInstallation.
 type GitHubInstallation struct {
 	// AccountLogin The GitHub user or organization the App is installed on.
 	AccountLogin string             `json:"account_login"`
 	Id           openapi_types.UUID `json:"id"`
 	Suspended    bool               `json:"suspended"`
+}
+
+// HealedVersion defines model for HealedVersion.
+type HealedVersion struct {
+	// Script The flow as a Playwright Test file, for review and export; never run by August.
+	Script FlowScript `json:"script"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps FlowSteps `json:"steps"`
 }
 
 // Health defines model for Health.
@@ -461,6 +868,9 @@ type LLMModels struct {
 
 // LLMPurpose What a model call is for, which also picks its model tier: judge (small), explore and heal (mid), triage (top).
 type LLMPurpose string
+
+// LocatorKind How a target names its element, most stable first (agent/src/locator/strategy.ts).
+type LocatorKind string
 
 // MagicLinkRequest defines model for MagicLinkRequest.
 type MagicLinkRequest struct {
@@ -555,6 +965,26 @@ type Problem struct {
 
 	// Type URI identifying the problem type
 	Type string `json:"type"`
+}
+
+// ReplayFlow defines model for ReplayFlow.
+type ReplayFlow struct {
+	FlowId openapi_types.UUID `json:"flow_id"`
+	Name   string             `json:"name"`
+	Slug   string             `json:"slug"`
+	Smoke  bool               `json:"smoke"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps   FlowSteps `json:"steps"`
+	Version int32     `json:"version"`
+
+	// VersionId The approved version; send it with the flow run.
+	VersionId openapi_types.UUID `json:"version_id"`
+}
+
+// ReplayFlows defines model for ReplayFlows.
+type ReplayFlows struct {
+	Flows []ReplayFlow `json:"flows"`
 }
 
 // Repo defines model for Repo.
@@ -653,6 +1083,11 @@ type RunnerEvents struct {
 	Events []RunnerEvent `json:"events"`
 }
 
+// RunnerFlowVersions defines model for RunnerFlowVersions.
+type RunnerFlowVersions struct {
+	Versions []FlowVersion `json:"versions"`
+}
+
 // RunnerOutcome defines model for RunnerOutcome.
 type RunnerOutcome struct {
 	// Findings Findings stored
@@ -693,6 +1128,140 @@ type StartRun struct {
 	Branch *string `json:"branch,omitempty"`
 }
 
+// Step One action or assertion of a flow, as the agent records and replays it (agent/src/explore/steps.ts, checked against this at compile time).
+type Step struct {
+	union json.RawMessage
+}
+
+// StepAction defines model for StepAction.
+type StepAction string
+
+// StepAssertText defines model for StepAssertText.
+type StepAssertText struct {
+	Action StepAssertTextAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+	Text   string `json:"text"`
+}
+
+// StepAssertTextAction defines model for StepAssertText.Action.
+type StepAssertTextAction string
+
+// StepAssertVisible defines model for StepAssertVisible.
+type StepAssertVisible struct {
+	Action StepAssertVisibleAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepAssertVisibleAction defines model for StepAssertVisible.Action.
+type StepAssertVisibleAction string
+
+// StepClick defines model for StepClick.
+type StepClick struct {
+	Action StepClickAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepClickAction defines model for StepClick.Action.
+type StepClickAction string
+
+// StepFill defines model for StepFill.
+type StepFill struct {
+	Action StepFillAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+
+	// Value {{name}} inserts a test-user variable.
+	Value string `json:"value"`
+}
+
+// StepFillAction defines model for StepFill.Action.
+type StepFillAction string
+
+// StepGoto defines model for StepGoto.
+type StepGoto struct {
+	Action StepGotoAction `json:"action"`
+
+	// Url A path in the app or a URL on its origin.
+	Url string `json:"url"`
+}
+
+// StepGotoAction defines model for StepGoto.Action.
+type StepGotoAction string
+
+// StepPress defines model for StepPress.
+type StepPress struct {
+	Action StepPressAction `json:"action"`
+	Key    string          `json:"key"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepPressAction defines model for StepPress.Action.
+type StepPressAction string
+
+// StepResult defines model for StepResult.
+type StepResult struct {
+	Action StepAction `json:"action"`
+
+	// Code The step as Playwright code.
+	Code       string `json:"code"`
+	DurationMs int32  `json:"duration_ms"`
+
+	// Error Why the step failed, scrubbed of test-user values.
+	Error *string `json:"error,omitempty"`
+
+	// HealedFrom The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	HealedFrom *Target `json:"healed_from,omitempty"`
+
+	// Screenshot An uploaded artifact of this run.
+	Screenshot *openapi_types.UUID `json:"screenshot,omitempty"`
+	Status     StepStatus          `json:"status"`
+}
+
+// StepSelect defines model for StepSelect.
+type StepSelect struct {
+	Action StepSelectAction `json:"action"`
+	Option string           `json:"option"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepSelectAction defines model for StepSelect.Action.
+type StepSelectAction string
+
+// StepStatus defines model for StepStatus.
+type StepStatus string
+
+// StepWaitFor defines model for StepWaitFor.
+type StepWaitFor struct {
+	Action StepWaitForAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepWaitForAction defines model for StepWaitFor.Action.
+type StepWaitForAction string
+
+// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+type Target struct {
+	// Kind How a target names its element, most stable first (agent/src/locator/strategy.ts).
+	Kind LocatorKind `json:"kind"`
+
+	// Name The accessible name, for role.
+	Name  *string `json:"name,omitempty"`
+	Value string  `json:"value"`
+}
+
 // UpdateMember defines model for UpdateMember.
 type UpdateMember struct {
 	Role MemberRole `json:"role"`
@@ -715,6 +1284,12 @@ type User struct {
 	Id        openapi_types.UUID  `json:"id"`
 	Name      string              `json:"name"`
 }
+
+// FlowID defines model for FlowID.
+type FlowID = openapi_types.UUID
+
+// FlowVersionNumber defines model for FlowVersionNumber.
+type FlowVersionNumber = int32
 
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
@@ -787,6 +1362,12 @@ type GithubWebhookParams struct {
 	XHubSignature256 string `json:"X-Hub-Signature-256"`
 }
 
+// ListFlowsParams defines parameters for ListFlows.
+type ListFlowsParams struct {
+	// RepoId Only this repository's flows.
+	RepoId *openapi_types.UUID `form:"repo_id,omitempty" json:"repo_id,omitempty"`
+}
+
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	// RepoId Only this repository's runs.
@@ -811,6 +1392,24 @@ type CompleteRunnerArtifactParams struct {
 
 // PostRunnerEventsParams defines parameters for PostRunnerEvents.
 type PostRunnerEventsParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerFlowDraftsParams defines parameters for PostRunnerFlowDrafts.
+type PostRunnerFlowDraftsParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerFlowRunParams defines parameters for PostRunnerFlowRun.
+type PostRunnerFlowRunParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerHealedVersionParams defines parameters for PostRunnerHealedVersion.
+type PostRunnerHealedVersionParams struct {
 	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
@@ -865,11 +1464,337 @@ type PrepareRunnerArtifactsJSONRequestBody = PrepareArtifacts
 // PostRunnerEventsJSONRequestBody defines body for PostRunnerEvents for application/json ContentType.
 type PostRunnerEventsJSONRequestBody = RunnerEvents
 
+// PostRunnerFlowDraftsJSONRequestBody defines body for PostRunnerFlowDrafts for application/json ContentType.
+type PostRunnerFlowDraftsJSONRequestBody = FlowDrafts
+
+// PostRunnerFlowRunJSONRequestBody defines body for PostRunnerFlowRun for application/json ContentType.
+type PostRunnerFlowRunJSONRequestBody = FlowRunReport
+
+// PostRunnerHealedVersionJSONRequestBody defines body for PostRunnerHealedVersion for application/json ContentType.
+type PostRunnerHealedVersionJSONRequestBody = HealedVersion
+
 // LlmMessagesJSONRequestBody defines body for LlmMessages for application/json ContentType.
 type LlmMessagesJSONRequestBody = LlmMessagesJSONBody
 
 // PostRunnerResultsJSONRequestBody defines body for PostRunnerResults for application/json ContentType.
 type PostRunnerResultsJSONRequestBody = RunnerResults
+
+// AsStepGoto returns the union data inside the Step as a StepGoto
+func (t Step) AsStepGoto() (StepGoto, error) {
+	var body StepGoto
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepGoto overwrites any union data inside the Step as the provided StepGoto
+func (t *Step) FromStepGoto(v StepGoto) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"goto"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepGoto performs a merge with any union data inside the Step, using the provided StepGoto
+func (t *Step) MergeStepGoto(v StepGoto) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"goto"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepClick returns the union data inside the Step as a StepClick
+func (t Step) AsStepClick() (StepClick, error) {
+	var body StepClick
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepClick overwrites any union data inside the Step as the provided StepClick
+func (t *Step) FromStepClick(v StepClick) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"click"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepClick performs a merge with any union data inside the Step, using the provided StepClick
+func (t *Step) MergeStepClick(v StepClick) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"click"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepFill returns the union data inside the Step as a StepFill
+func (t Step) AsStepFill() (StepFill, error) {
+	var body StepFill
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepFill overwrites any union data inside the Step as the provided StepFill
+func (t *Step) FromStepFill(v StepFill) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"fill"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepFill performs a merge with any union data inside the Step, using the provided StepFill
+func (t *Step) MergeStepFill(v StepFill) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"fill"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepSelect returns the union data inside the Step as a StepSelect
+func (t Step) AsStepSelect() (StepSelect, error) {
+	var body StepSelect
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepSelect overwrites any union data inside the Step as the provided StepSelect
+func (t *Step) FromStepSelect(v StepSelect) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"select"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepSelect performs a merge with any union data inside the Step, using the provided StepSelect
+func (t *Step) MergeStepSelect(v StepSelect) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"select"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepPress returns the union data inside the Step as a StepPress
+func (t Step) AsStepPress() (StepPress, error) {
+	var body StepPress
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepPress overwrites any union data inside the Step as the provided StepPress
+func (t *Step) FromStepPress(v StepPress) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"press"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepPress performs a merge with any union data inside the Step, using the provided StepPress
+func (t *Step) MergeStepPress(v StepPress) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"press"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepAssertVisible returns the union data inside the Step as a StepAssertVisible
+func (t Step) AsStepAssertVisible() (StepAssertVisible, error) {
+	var body StepAssertVisible
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepAssertVisible overwrites any union data inside the Step as the provided StepAssertVisible
+func (t *Step) FromStepAssertVisible(v StepAssertVisible) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_visible"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepAssertVisible performs a merge with any union data inside the Step, using the provided StepAssertVisible
+func (t *Step) MergeStepAssertVisible(v StepAssertVisible) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_visible"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepAssertText returns the union data inside the Step as a StepAssertText
+func (t Step) AsStepAssertText() (StepAssertText, error) {
+	var body StepAssertText
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepAssertText overwrites any union data inside the Step as the provided StepAssertText
+func (t *Step) FromStepAssertText(v StepAssertText) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_text"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepAssertText performs a merge with any union data inside the Step, using the provided StepAssertText
+func (t *Step) MergeStepAssertText(v StepAssertText) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_text"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepWaitFor returns the union data inside the Step as a StepWaitFor
+func (t Step) AsStepWaitFor() (StepWaitFor, error) {
+	var body StepWaitFor
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepWaitFor overwrites any union data inside the Step as the provided StepWaitFor
+func (t *Step) FromStepWaitFor(v StepWaitFor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"wait_for"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepWaitFor performs a merge with any union data inside the Step, using the provided StepWaitFor
+func (t *Step) MergeStepWaitFor(v StepWaitFor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"wait_for"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t Step) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"action"`
+	}
+	err := runtime.JSONUnmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t Step) ValueByDiscriminator() (any, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "assert_text":
+		return t.AsStepAssertText()
+	case "assert_visible":
+		return t.AsStepAssertVisible()
+	case "click":
+		return t.AsStepClick()
+	case "fill":
+		return t.AsStepFill()
+	case "goto":
+		return t.AsStepGoto()
+	case "press":
+		return t.AsStepPress()
+	case "select":
+		return t.AsStepSelect()
+	case "wait_for":
+		return t.AsStepWaitFor()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t Step) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *Step) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -1108,6 +2033,30 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 	DownloadArtifact(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListFlows The org's flows, by repository and slug
+	//
+	// Corresponds with GET /v1/orgs/{org}/flows (the `ListFlows` operationId).
+	ListFlows(ctx context.Context, org OrgSlug, params *ListFlowsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListFlowVersions A flow's versions, newest first
+	//
+	// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions (the `ListFlowVersions` operationId).
+	ListFlowVersions(ctx context.Context, org OrgSlug, flowId FlowID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveFlowVersion Approve a draft or healed version for replay
+	//
+	// Replay runs the approved version, so the flow's previously approved version is retired. Approving the approved version again changes nothing; a retired version cannot be approved (409).
+	//
+	// Corresponds with POST /v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve (the `ApproveFlowVersion` operationId).
+	ApproveFlowVersion(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportFlowVersion Download a version as a Playwright Test file
+	//
+	// The script the runner recorded with the version, as an attachment named <slug>.v<version>.spec.ts. Test-user values are read from the AUGUST_VARS environment variable, never stored in the script.
+	//
+	// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions/{version}/export (the `ExportFlowVersion` operationId).
+	ExportFlowVersion(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// StartGithubInstall Start connecting GitHub (browser navigation)
 	//
 	// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -1276,6 +2225,67 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
 	PostRunnerEvents(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerFlowDraftsWithBody Save the flows exploring recorded, as drafts for review
+	//
+	// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+	PostRunnerFlowDraftsWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerFlowDrafts Save the flows exploring recorded, as drafts for review
+	//
+	// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+	PostRunnerFlowDrafts(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, body PostRunnerFlowDraftsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerFlowRunWithBody Record how running one flow version went, step by step
+	//
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+	PostRunnerFlowRunWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerFlowRun Record how running one flow version went, step by step
+	//
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+	PostRunnerFlowRun(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, body PostRunnerFlowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerHealedVersionWithBody Save a healed version for review
+	//
+	// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+	PostRunnerHealedVersionWithBody(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunnerHealedVersion Save a healed version for review
+	//
+	// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+	PostRunnerHealedVersion(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, body PostRunnerHealedVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunnerFlows The repository's approved flows, to replay
+	//
+	// Each flow's approved version with its structured steps. Replay runs the steps, never generated code, and calls no model.
+	//
+	// Corresponds with GET /v1/runner/runs/{run_id}/flows (the `ListRunnerFlows` operationId).
+	ListRunnerFlows(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// LlmMessagesWithBody Call a model through the LLM gateway
 	//
@@ -1707,6 +2717,70 @@ func (c *Client) DownloadArtifact(ctx context.Context, org OrgSlug, artifactId o
 	return c.Client.Do(req)
 }
 
+// ListFlows The org's flows, by repository and slug
+//
+// Corresponds with GET /v1/orgs/{org}/flows (the `ListFlows` operationId).
+func (c *Client) ListFlows(ctx context.Context, org OrgSlug, params *ListFlowsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFlowsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListFlowVersions A flow's versions, newest first
+//
+// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions (the `ListFlowVersions` operationId).
+func (c *Client) ListFlowVersions(ctx context.Context, org OrgSlug, flowId FlowID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFlowVersionsRequest(c.Server, org, flowId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveFlowVersion Approve a draft or healed version for replay
+//
+// Replay runs the approved version, so the flow's previously approved version is retired. Approving the approved version again changes nothing; a retired version cannot be approved (409).
+//
+// Corresponds with POST /v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve (the `ApproveFlowVersion` operationId).
+func (c *Client) ApproveFlowVersion(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveFlowVersionRequest(c.Server, org, flowId, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportFlowVersion Download a version as a Playwright Test file
+//
+// The script the runner recorded with the version, as an attachment named <slug>.v<version>.spec.ts. Test-user values are read from the AUGUST_VARS environment variable, never stored in the script.
+//
+// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions/{version}/export (the `ExportFlowVersion` operationId).
+func (c *Client) ExportFlowVersion(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportFlowVersionRequest(c.Server, org, flowId, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // StartGithubInstall Start connecting GitHub (browser navigation)
 //
 // Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -2116,6 +3190,137 @@ func (c *Client) PostRunnerEventsWithBody(ctx context.Context, runId RunnerRunID
 // Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
 func (c *Client) PostRunnerEvents(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostRunnerEventsRequest(c.Server, runId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerFlowDraftsWithBody Save the flows exploring recorded, as drafts for review
+//
+// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+func (c *Client) PostRunnerFlowDraftsWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerFlowDraftsRequestWithBody(c.Server, runId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerFlowDrafts Save the flows exploring recorded, as drafts for review
+//
+// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+func (c *Client) PostRunnerFlowDrafts(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, body PostRunnerFlowDraftsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerFlowDraftsRequest(c.Server, runId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerFlowRunWithBody Record how running one flow version went, step by step
+//
+// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+func (c *Client) PostRunnerFlowRunWithBody(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerFlowRunRequestWithBody(c.Server, runId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerFlowRun Record how running one flow version went, step by step
+//
+// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+func (c *Client) PostRunnerFlowRun(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, body PostRunnerFlowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerFlowRunRequest(c.Server, runId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerHealedVersionWithBody Save a healed version for review
+//
+// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+func (c *Client) PostRunnerHealedVersionWithBody(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerHealedVersionRequestWithBody(c.Server, runId, versionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunnerHealedVersion Save a healed version for review
+//
+// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+func (c *Client) PostRunnerHealedVersion(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, body PostRunnerHealedVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunnerHealedVersionRequest(c.Server, runId, versionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunnerFlows The repository's approved flows, to replay
+//
+// Each flow's approved version with its structured steps. Replay runs the steps, never generated code, and calls no model.
+//
+// Corresponds with GET /v1/runner/runs/{run_id}/flows (the `ListRunnerFlows` operationId).
+func (c *Client) ListRunnerFlows(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunnerFlowsRequest(c.Server, runId)
 	if err != nil {
 		return nil, err
 	}
@@ -3036,6 +4241,204 @@ func NewDownloadArtifactRequest(server string, org OrgSlug, artifactId openapi_t
 	return req, nil
 }
 
+// NewListFlowsRequest constructs an http.Request for the ListFlows method
+func NewListFlowsRequest(server string, org OrgSlug, params *ListFlowsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/flows"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.RepoId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo_id", *params.RepoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListFlowVersionsRequest constructs an http.Request for the ListFlowVersions method
+func NewListFlowVersionsRequest(server string, org OrgSlug, flowId FlowID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flow_id", flowId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/flows/" + pathParam1 + "/versions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApproveFlowVersionRequest constructs an http.Request for the ApproveFlowVersion method
+func NewApproveFlowVersionRequest(server string, org OrgSlug, flowId FlowID, version FlowVersionNumber) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flow_id", flowId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int32"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/flows/" + pathParam1 + "/versions/" + pathParam2 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewExportFlowVersionRequest constructs an http.Request for the ExportFlowVersion method
+func NewExportFlowVersionRequest(server string, org OrgSlug, flowId FlowID, version FlowVersionNumber) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flow_id", flowId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int32"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/flows/" + pathParam1 + "/versions/" + pathParam2 + "/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewStartGithubInstallRequest constructs an http.Request for the StartGithubInstall method
 func NewStartGithubInstallRequest(server string, org OrgSlug) (*http.Request, error) {
 	var err error
@@ -3919,6 +5322,233 @@ func NewPostRunnerEventsRequestWithBody(server string, runId RunnerRunID, params
 	return req, nil
 }
 
+// NewPostRunnerFlowDraftsRequest calls the generic PostRunnerFlowDrafts builder with application/json body
+func NewPostRunnerFlowDraftsRequest(server string, runId RunnerRunID, params *PostRunnerFlowDraftsParams, body PostRunnerFlowDraftsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunnerFlowDraftsRequestWithBody(server, runId, params, "application/json", bodyReader)
+}
+
+// NewPostRunnerFlowDraftsRequestWithBody constructs an http.Request for the PostRunnerFlowDrafts method, with any body, and a specified content type
+func NewPostRunnerFlowDraftsRequestWithBody(server string, runId RunnerRunID, params *PostRunnerFlowDraftsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/flow-drafts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewPostRunnerFlowRunRequest calls the generic PostRunnerFlowRun builder with application/json body
+func NewPostRunnerFlowRunRequest(server string, runId RunnerRunID, params *PostRunnerFlowRunParams, body PostRunnerFlowRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunnerFlowRunRequestWithBody(server, runId, params, "application/json", bodyReader)
+}
+
+// NewPostRunnerFlowRunRequestWithBody constructs an http.Request for the PostRunnerFlowRun method, with any body, and a specified content type
+func NewPostRunnerFlowRunRequestWithBody(server string, runId RunnerRunID, params *PostRunnerFlowRunParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/flow-runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewPostRunnerHealedVersionRequest calls the generic PostRunnerHealedVersion builder with application/json body
+func NewPostRunnerHealedVersionRequest(server string, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, body PostRunnerHealedVersionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunnerHealedVersionRequestWithBody(server, runId, versionId, params, "application/json", bodyReader)
+}
+
+// NewPostRunnerHealedVersionRequestWithBody constructs an http.Request for the PostRunnerHealedVersion method, with any body, and a specified content type
+func NewPostRunnerHealedVersionRequestWithBody(server string, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "version_id", versionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/flow-versions/" + pathParam1 + "/healed"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListRunnerFlowsRequest constructs an http.Request for the ListRunnerFlows method
+func NewListRunnerFlowsRequest(server string, runId RunnerRunID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/runner/runs/" + pathParam0 + "/flows"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewLlmMessagesRequest calls the generic LlmMessages builder with application/json body
 func NewLlmMessagesRequest(server string, runId RunnerRunID, params *LlmMessagesParams, body LlmMessagesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -4270,6 +5900,38 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 	DownloadArtifactWithResponse(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadArtifactResponse, error)
 
+	// ListFlowsWithResponse The org's flows, by repository and slug
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/flows (the `ListFlows` operationId).
+	ListFlowsWithResponse(ctx context.Context, org OrgSlug, params *ListFlowsParams, reqEditors ...RequestEditorFn) (*ListFlowsResponse, error)
+
+	// ListFlowVersionsWithResponse A flow's versions, newest first
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions (the `ListFlowVersions` operationId).
+	ListFlowVersionsWithResponse(ctx context.Context, org OrgSlug, flowId FlowID, reqEditors ...RequestEditorFn) (*ListFlowVersionsResponse, error)
+
+	// ApproveFlowVersionWithResponse Approve a draft or healed version for replay
+	//
+	// Replay runs the approved version, so the flow's previously approved version is retired. Approving the approved version again changes nothing; a retired version cannot be approved (409).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve (the `ApproveFlowVersion` operationId).
+	ApproveFlowVersionWithResponse(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*ApproveFlowVersionResponse, error)
+
+	// ExportFlowVersionWithResponse Download a version as a Playwright Test file
+	//
+	// The script the runner recorded with the version, as an attachment named <slug>.v<version>.spec.ts. Test-user values are read from the AUGUST_VARS environment variable, never stored in the script.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions/{version}/export (the `ExportFlowVersion` operationId).
+	ExportFlowVersionWithResponse(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*ExportFlowVersionResponse, error)
+
 	// StartGithubInstallWithResponse Start connecting GitHub (browser navigation)
 	//
 	// Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -4464,6 +6126,69 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/runner/runs/{run_id}/events (the `PostRunnerEvents` operationId).
 	PostRunnerEventsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerEventsParams, body PostRunnerEventsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerEventsResponse, error)
+
+	// PostRunnerFlowDraftsWithBodyWithResponse Save the flows exploring recorded, as drafts for review
+	//
+	// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+	PostRunnerFlowDraftsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerFlowDraftsResponse, error)
+
+	// PostRunnerFlowDraftsWithResponse Save the flows exploring recorded, as drafts for review
+	//
+	// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+	PostRunnerFlowDraftsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, body PostRunnerFlowDraftsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerFlowDraftsResponse, error)
+
+	// PostRunnerFlowRunWithBodyWithResponse Record how running one flow version went, step by step
+	//
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+	PostRunnerFlowRunWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerFlowRunResponse, error)
+
+	// PostRunnerFlowRunWithResponse Record how running one flow version went, step by step
+	//
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+	PostRunnerFlowRunWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, body PostRunnerFlowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerFlowRunResponse, error)
+
+	// PostRunnerHealedVersionWithBodyWithResponse Save a healed version for review
+	//
+	// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+	PostRunnerHealedVersionWithBodyWithResponse(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerHealedVersionResponse, error)
+
+	// PostRunnerHealedVersionWithResponse Save a healed version for review
+	//
+	// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+	PostRunnerHealedVersionWithResponse(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, body PostRunnerHealedVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerHealedVersionResponse, error)
+
+	// ListRunnerFlowsWithResponse The repository's approved flows, to replay
+	//
+	// Each flow's approved version with its structured steps. Replay runs the steps, never generated code, and calls no model.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/runner/runs/{run_id}/flows (the `ListRunnerFlows` operationId).
+	ListRunnerFlowsWithResponse(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*ListRunnerFlowsResponse, error)
 
 	// LlmMessagesWithBodyWithResponse Call a model through the LLM gateway
 	//
@@ -5361,6 +7086,205 @@ func (r DownloadArtifactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DownloadArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListFlowsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Flow
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFlowsResponse) GetJSON200() *[]Flow {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFlowsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFlowsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFlowsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFlowsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListFlowVersionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]FlowVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFlowVersionsResponse) GetJSON200() *[]FlowVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListFlowVersionsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFlowVersionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFlowVersionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFlowVersionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFlowVersionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApproveFlowVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FlowVersion
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApproveFlowVersionResponse) GetJSON200() *FlowVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ApproveFlowVersionResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApproveFlowVersionResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ApproveFlowVersionResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r ApproveFlowVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveFlowVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveFlowVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApproveFlowVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportFlowVersionResponse200Headers the declared response headers of an HTTP 200 response for ExportFlowVersion
+type ExportFlowVersionResponse200Headers struct {
+	ContentDisposition *string
+}
+
+type ExportFlowVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ExportFlowVersionResponse200Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportFlowVersionResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportFlowVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportFlowVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportFlowVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportFlowVersionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6405,6 +8329,275 @@ func (r PostRunnerEventsResponse) ContentType() string {
 	return ""
 }
 
+type PostRunnerFlowDraftsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerFlowVersions
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostRunnerFlowDraftsResponse) GetJSON200() *RunnerFlowVersions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PostRunnerFlowDraftsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PostRunnerFlowDraftsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PostRunnerFlowDraftsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PostRunnerFlowDraftsResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunnerFlowDraftsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunnerFlowDraftsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunnerFlowDraftsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunnerFlowDraftsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunnerFlowRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *FlowRun
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostRunnerFlowRunResponse) GetJSON201() *FlowRun {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PostRunnerFlowRunResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PostRunnerFlowRunResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PostRunnerFlowRunResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PostRunnerFlowRunResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunnerFlowRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunnerFlowRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunnerFlowRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunnerFlowRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunnerHealedVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FlowVersion
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostRunnerHealedVersionResponse) GetJSON200() *FlowVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PostRunnerHealedVersionResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PostRunnerHealedVersionResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PostRunnerHealedVersionResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PostRunnerHealedVersionResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunnerHealedVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunnerHealedVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunnerHealedVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunnerHealedVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRunnerFlowsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReplayFlows
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunnerFlowsResponse) GetJSON200() *ReplayFlows {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListRunnerFlowsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRunnerFlowsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ListRunnerFlowsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunnerFlowsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunnerFlowsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunnerFlowsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunnerFlowsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type LlmMessagesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -6894,6 +9087,62 @@ func (c *ClientWithResponses) DownloadArtifactWithResponse(ctx context.Context, 
 	return ParseDownloadArtifactResponse(rsp)
 }
 
+// ListFlowsWithResponse The org's flows, by repository and slug
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/flows (the `ListFlows` operationId).
+func (c *ClientWithResponses) ListFlowsWithResponse(ctx context.Context, org OrgSlug, params *ListFlowsParams, reqEditors ...RequestEditorFn) (*ListFlowsResponse, error) {
+	rsp, err := c.ListFlows(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFlowsResponse(rsp)
+}
+
+// ListFlowVersionsWithResponse A flow's versions, newest first
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions (the `ListFlowVersions` operationId).
+func (c *ClientWithResponses) ListFlowVersionsWithResponse(ctx context.Context, org OrgSlug, flowId FlowID, reqEditors ...RequestEditorFn) (*ListFlowVersionsResponse, error) {
+	rsp, err := c.ListFlowVersions(ctx, org, flowId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFlowVersionsResponse(rsp)
+}
+
+// ApproveFlowVersionWithResponse Approve a draft or healed version for replay
+//
+// Replay runs the approved version, so the flow's previously approved version is retired. Approving the approved version again changes nothing; a retired version cannot be approved (409).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve (the `ApproveFlowVersion` operationId).
+func (c *ClientWithResponses) ApproveFlowVersionWithResponse(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*ApproveFlowVersionResponse, error) {
+	rsp, err := c.ApproveFlowVersion(ctx, org, flowId, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveFlowVersionResponse(rsp)
+}
+
+// ExportFlowVersionWithResponse Download a version as a Playwright Test file
+//
+// The script the runner recorded with the version, as an attachment named <slug>.v<version>.spec.ts. Test-user values are read from the AUGUST_VARS environment variable, never stored in the script.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/flows/{flow_id}/versions/{version}/export (the `ExportFlowVersion` operationId).
+func (c *ClientWithResponses) ExportFlowVersionWithResponse(ctx context.Context, org OrgSlug, flowId FlowID, version FlowVersionNumber, reqEditors ...RequestEditorFn) (*ExportFlowVersionResponse, error) {
+	rsp, err := c.ExportFlowVersion(ctx, org, flowId, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportFlowVersionResponse(rsp)
+}
+
 // StartGithubInstallWithResponse Start connecting GitHub (browser navigation)
 //
 // Redirects to GitHub's install page for the August GitHub App. 404 when no App is configured.
@@ -7237,6 +9486,111 @@ func (c *ClientWithResponses) PostRunnerEventsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePostRunnerEventsResponse(rsp)
+}
+
+// PostRunnerFlowDraftsWithBodyWithResponse Save the flows exploring recorded, as drafts for review
+//
+// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+func (c *ClientWithResponses) PostRunnerFlowDraftsWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerFlowDraftsResponse, error) {
+	rsp, err := c.PostRunnerFlowDraftsWithBody(ctx, runId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerFlowDraftsResponse(rsp)
+}
+
+// PostRunnerFlowDraftsWithResponse Save the flows exploring recorded, as drafts for review
+//
+// Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-drafts (the `PostRunnerFlowDrafts` operationId).
+func (c *ClientWithResponses) PostRunnerFlowDraftsWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowDraftsParams, body PostRunnerFlowDraftsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerFlowDraftsResponse, error) {
+	rsp, err := c.PostRunnerFlowDrafts(ctx, runId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerFlowDraftsResponse(rsp)
+}
+
+// PostRunnerFlowRunWithBodyWithResponse Record how running one flow version went, step by step
+//
+// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+func (c *ClientWithResponses) PostRunnerFlowRunWithBodyWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerFlowRunResponse, error) {
+	rsp, err := c.PostRunnerFlowRunWithBody(ctx, runId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerFlowRunResponse(rsp)
+}
+
+// PostRunnerFlowRunWithResponse Record how running one flow version went, step by step
+//
+// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-runs (the `PostRunnerFlowRun` operationId).
+func (c *ClientWithResponses) PostRunnerFlowRunWithResponse(ctx context.Context, runId RunnerRunID, params *PostRunnerFlowRunParams, body PostRunnerFlowRunJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerFlowRunResponse, error) {
+	rsp, err := c.PostRunnerFlowRun(ctx, runId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerFlowRunResponse(rsp)
+}
+
+// PostRunnerHealedVersionWithBodyWithResponse Save a healed version for review
+//
+// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+func (c *ClientWithResponses) PostRunnerHealedVersionWithBodyWithResponse(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunnerHealedVersionResponse, error) {
+	rsp, err := c.PostRunnerHealedVersionWithBody(ctx, runId, versionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerHealedVersionResponse(rsp)
+}
+
+// PostRunnerHealedVersionWithResponse Save a healed version for review
+//
+// A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed (the `PostRunnerHealedVersion` operationId).
+func (c *ClientWithResponses) PostRunnerHealedVersionWithResponse(ctx context.Context, runId RunnerRunID, versionId openapi_types.UUID, params *PostRunnerHealedVersionParams, body PostRunnerHealedVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunnerHealedVersionResponse, error) {
+	rsp, err := c.PostRunnerHealedVersion(ctx, runId, versionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunnerHealedVersionResponse(rsp)
+}
+
+// ListRunnerFlowsWithResponse The repository's approved flows, to replay
+//
+// Each flow's approved version with its structured steps. Replay runs the steps, never generated code, and calls no model.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/runner/runs/{run_id}/flows (the `ListRunnerFlows` operationId).
+func (c *ClientWithResponses) ListRunnerFlowsWithResponse(ctx context.Context, runId RunnerRunID, reqEditors ...RequestEditorFn) (*ListRunnerFlowsResponse, error) {
+	rsp, err := c.ListRunnerFlows(ctx, runId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunnerFlowsResponse(rsp)
 }
 
 // LlmMessagesWithBodyWithResponse Call a model through the LLM gateway
@@ -7952,6 +10306,151 @@ func ParseDownloadArtifactResponse(rsp *http.Response) (*DownloadArtifactRespons
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseListFlowsResponse parses an HTTP response from a ListFlowsWithResponse call
+func ParseListFlowsResponse(rsp *http.Response) (*ListFlowsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFlowsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Flow
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListFlowVersionsResponse parses an HTTP response from a ListFlowVersionsWithResponse call
+func ParseListFlowVersionsResponse(rsp *http.Response) (*ListFlowVersionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFlowVersionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []FlowVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveFlowVersionResponse parses an HTTP response from a ApproveFlowVersionWithResponse call
+func ParseApproveFlowVersionResponse(rsp *http.Response) (*ApproveFlowVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveFlowVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FlowVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseExportFlowVersionResponse parses an HTTP response from a ExportFlowVersionWithResponse call
+func ParseExportFlowVersionResponse(rsp *http.Response) (*ExportFlowVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportFlowVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ExportFlowVersionResponse200Headers
+		if values := rsp.Header.Values("Content-Disposition"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Disposition", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentDisposition = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil
@@ -8731,6 +11230,215 @@ func ParsePostRunnerEventsResponse(rsp *http.Response) (*PostRunnerEventsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostRunnerFlowDraftsResponse parses an HTTP response from a PostRunnerFlowDraftsWithResponse call
+func ParsePostRunnerFlowDraftsResponse(rsp *http.Response) (*PostRunnerFlowDraftsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunnerFlowDraftsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerFlowVersions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostRunnerFlowRunResponse parses an HTTP response from a PostRunnerFlowRunWithResponse call
+func ParsePostRunnerFlowRunResponse(rsp *http.Response) (*PostRunnerFlowRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunnerFlowRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest FlowRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostRunnerHealedVersionResponse parses an HTTP response from a PostRunnerHealedVersionWithResponse call
+func ParsePostRunnerHealedVersionResponse(rsp *http.Response) (*PostRunnerHealedVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunnerHealedVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FlowVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunnerFlowsResponse parses an HTTP response from a ListRunnerFlowsWithResponse call
+func ParseListRunnerFlowsResponse(rsp *http.Response) (*ListRunnerFlowsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunnerFlowsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReplayFlows
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

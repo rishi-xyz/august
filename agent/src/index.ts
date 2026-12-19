@@ -2,7 +2,8 @@
  * Public entry of the August test agent (Apache-2.0). The agent runs in its own
  * container inside the run sandbox and drives a headless browser against the
  * app under test. Built so far: the LLM gateway client (4.1), exploration
- * (4.2) and flow runs with capture (4.3); replay and heal follow in phase 4.
+ * (4.2), flow runs with capture (4.3), and replay with self-healing plus the
+ * bodies it sends the control plane (4.4).
  */
 export {
   LOCATOR_PREFERENCE,
@@ -40,3 +41,10 @@ export {
   type StepResult,
   type StepStatus,
 } from "./run/run";
+export {
+  flowRunReport,
+  healedVersion,
+  type FlowRunReport,
+  type HealedVersion,
+  type ReplayFlow,
+} from "./run/report";

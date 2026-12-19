@@ -105,11 +105,9 @@ func (s *Server) CompleteRunnerArtifact(ctx context.Context, req CompleteRunnerA
 	if err != nil {
 		return nil, err
 	}
-	owner, err := s.Store.GetArtifactRun(ctx, store.GetArtifactRunParams{OrgID: run.OrgID, ID: req.ArtifactId})
-	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != run.ID) {
+	if err := artifact.CheckOwned(ctx, s.Store.Queries, run, []uuid.UUID{req.ArtifactId}); errors.Is(err, artifact.ErrNotOwned) {
 		return nil, problem(http.StatusNotFound, "no such artifact")
-	}
-	if err != nil {
+	} else if err != nil {
 		return nil, err
 	}
 	a, err := s.Artifacts.Complete(ctx, run.OrgID, req.ArtifactId)

@@ -526,6 +526,99 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/flows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /** The org's flows, by repository and slug */
+    get: operations["listFlows"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/flows/{flow_id}/versions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        flow_id: components["parameters"]["FlowID"];
+      };
+      cookie?: never;
+    };
+    /** A flow's versions, newest first */
+    get: operations["listFlowVersions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        flow_id: components["parameters"]["FlowID"];
+        /** @description The version number */
+        version: components["parameters"]["FlowVersionNumber"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve a draft or healed version for replay
+     * @description Replay runs the approved version, so the flow's previously approved version is retired. Approving the approved version again changes nothing; a retired version cannot be approved (409).
+     */
+    post: operations["approveFlowVersion"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/flows/{flow_id}/versions/{version}/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        flow_id: components["parameters"]["FlowID"];
+        /** @description The version number */
+        version: components["parameters"]["FlowVersionNumber"];
+      };
+      cookie?: never;
+    };
+    /**
+     * Download a version as a Playwright Test file
+     * @description The script the runner recorded with the version, as an attachment named <slug>.v<version>.spec.ts. Test-user values are read from the AUGUST_VARS environment variable, never stored in the script.
+     */
+    get: operations["exportFlowVersion"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/github/setup": {
     parameters: {
       query?: never;
@@ -705,6 +798,109 @@ export interface paths {
      * @description Sent once. A blocker finding ends a booting run as blocked. Otherwise the run moves to triaging, and the triage job concludes it: it fails when an open new blocker, bug or security finding is at least as severe as fail_on (.docs/03-architecture/test-phases.md#triage-rules).
      */
     post: operations["postRunnerResults"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/flows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    /**
+     * The repository's approved flows, to replay
+     * @description Each flow's approved version with its structured steps. Replay runs the steps, never generated code, and calls no model.
+     */
+    get: operations["listRunnerFlows"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/flow-drafts": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Save the flows exploring recorded, as drafts for review
+     * @description Each draft becomes a draft version of the repository's flow with the same slug (made from its name), created if missing. A draft whose steps equal a live (not retired) version of that flow is not stored again: that version is returned.
+     */
+    post: operations["postRunnerFlowDrafts"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/flow-versions/{version_id}/healed": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+        /** @description The version that was healed, one of the run's repository's. */
+        version_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Save a healed version for review
+     * @description A new version of the same flow, with status healed and healed_from set, made by a replay whose broken locators were healed. Like a draft, steps equal to a live version's return that version.
+     */
+    post: operations["postRunnerHealedVersion"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs/{run_id}/flow-runs": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record how running one flow version went, step by step
+     * @description The version must be one of the run's repository's, and every screenshot an artifact of this run.
+     */
+    post: operations["postRunnerFlowRun"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1086,6 +1282,256 @@ export interface components {
       reproduction?: components["schemas"]["Reproduction"];
       status: components["schemas"]["FindingStatus"];
     };
+    /**
+     * @description How a target names its element, most stable first (agent/src/locator/strategy.ts).
+     * @enum {string}
+     */
+    LocatorKind: "role" | "label" | "testId" | "text" | "css";
+    /** @description The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort. */
+    Target: {
+      kind: components["schemas"]["LocatorKind"];
+      value: string;
+      /** @description The accessible name, for role. */
+      name?: string;
+    };
+    /** @enum {string} */
+    StepAction:
+      | "goto"
+      | "click"
+      | "fill"
+      | "select"
+      | "press"
+      | "assert_visible"
+      | "assert_text"
+      | "wait_for";
+    StepGoto: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "goto";
+      /** @description A path in the app or a URL on its origin. */
+      url: string;
+    };
+    StepClick: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "click";
+      target: components["schemas"]["Target"];
+    };
+    StepFill: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "fill";
+      target: components["schemas"]["Target"];
+      /** @description {{name}} inserts a test-user variable. */
+      value: string;
+    };
+    StepSelect: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "select";
+      target: components["schemas"]["Target"];
+      option: string;
+    };
+    StepPress: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "press";
+      target: components["schemas"]["Target"];
+      key: string;
+    };
+    StepAssertVisible: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "assert_visible";
+      target: components["schemas"]["Target"];
+    };
+    StepAssertText: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "assert_text";
+      target: components["schemas"]["Target"];
+      text: string;
+    };
+    StepWaitFor: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "wait_for";
+      target: components["schemas"]["Target"];
+    };
+    /** @description One action or assertion of a flow, as the agent records and replays it (agent/src/explore/steps.ts, checked against this at compile time). */
+    Step:
+      | components["schemas"]["StepGoto"]
+      | components["schemas"]["StepClick"]
+      | components["schemas"]["StepFill"]
+      | components["schemas"]["StepSelect"]
+      | components["schemas"]["StepPress"]
+      | components["schemas"]["StepAssertVisible"]
+      | components["schemas"]["StepAssertText"]
+      | components["schemas"]["StepWaitFor"];
+    /** @description A flow's steps in order. The API checks every step against Step. */
+    FlowSteps: components["schemas"]["Step"][];
+    /** @description The flow as a Playwright Test file, for review and export; never run by August. */
+    FlowScript: string;
+    /** @enum {string} */
+    FlowOrigin: "explored" | "manual";
+    /**
+     * @description draft (explored, awaiting review), approved (what replay runs; one per flow), healed (replay healed a locator, awaiting review), retired.
+     * @enum {string}
+     */
+    FlowVersionStatus: "draft" | "approved" | "healed" | "retired";
+    /** @enum {string} */
+    FlowRunMode: "replay" | "heal" | "explore";
+    /** @enum {string} */
+    FlowRunStatus: "pending" | "running" | "passed" | "failed" | "skipped";
+    /** @enum {string} */
+    StepStatus: "passed" | "failed" | "skipped";
+    Flow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      repo_id: string;
+      name: string;
+      slug: string;
+      origin: components["schemas"]["FlowOrigin"];
+      /** @description Always replayed */
+      smoke: boolean;
+      /** Format: int32 */
+      latest_version: number;
+      /**
+       * Format: int32
+       * @description Absent until a version is approved.
+       */
+      approved_version?: number;
+      /**
+       * Format: int32
+       * @description Draft and healed versions awaiting review.
+       */
+      pending_review: number;
+      /** Format: date-time */
+      created_at: string;
+    };
+    /** @description Immutable once written; only its status moves (draft or healed → approved → retired). */
+    FlowVersion: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      flow_id: string;
+      /** Format: int32 */
+      version: number;
+      status: components["schemas"]["FlowVersionStatus"];
+      description: string;
+      steps: components["schemas"]["FlowSteps"];
+      script: components["schemas"]["FlowScript"];
+      /**
+       * Format: uuid
+       * @description The version this one healed.
+       */
+      healed_from?: string;
+      /** Format: uuid */
+      created_from_run_id?: string;
+      /** Format: date-time */
+      created_at: string;
+      /**
+       * Format: uuid
+       * @description The approving user, unless they were deleted.
+       */
+      approved_by?: string;
+      /** Format: date-time */
+      approved_at?: string;
+    };
+    ReplayFlow: {
+      /** Format: uuid */
+      flow_id: string;
+      slug: string;
+      name: string;
+      smoke: boolean;
+      /**
+       * Format: uuid
+       * @description The approved version; send it with the flow run.
+       */
+      version_id: string;
+      /** Format: int32 */
+      version: number;
+      steps: components["schemas"]["FlowSteps"];
+    };
+    ReplayFlows: {
+      flows: components["schemas"]["ReplayFlow"][];
+    };
+    /** @description A flow exploring recorded (agent/src/explore/explore.ts, checked against this at compile time). */
+    FlowDraft: {
+      name: string;
+      description: string;
+      steps: components["schemas"]["FlowSteps"];
+      script: components["schemas"]["FlowScript"];
+    };
+    FlowDrafts: {
+      drafts: components["schemas"]["FlowDraft"][];
+    };
+    RunnerFlowVersions: {
+      versions: components["schemas"]["FlowVersion"][];
+    };
+    HealedVersion: {
+      steps: components["schemas"]["FlowSteps"];
+      script: components["schemas"]["FlowScript"];
+    };
+    StepResult: {
+      action: components["schemas"]["StepAction"];
+      /** @description The step as Playwright code. */
+      code: string;
+      status: components["schemas"]["StepStatus"];
+      /** Format: int32 */
+      duration_ms: number;
+      /** @description Why the step failed, scrubbed of test-user values. */
+      error?: string;
+      /**
+       * Format: uuid
+       * @description An uploaded artifact of this run.
+       */
+      screenshot?: string;
+      healed_from?: components["schemas"]["Target"];
+    };
+    FlowRunReport: {
+      /**
+       * Format: uuid
+       * @description The version that ran.
+       */
+      flow_version_id: string;
+      mode: components["schemas"]["FlowRunMode"];
+      status: components["schemas"]["FlowRunStatus"];
+      /** Format: int32 */
+      duration_ms: number;
+      steps: components["schemas"]["StepResult"][];
+    };
+    FlowRun: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      run_id: string;
+      /** Format: uuid */
+      flow_version_id: string;
+      mode: components["schemas"]["FlowRunMode"];
+      status: components["schemas"]["FlowRunStatus"];
+      /** Format: int32 */
+      duration_ms: number;
+      /** Format: date-time */
+      created_at: string;
+    };
   };
   responses: {
     /** @description RFC 9457 problem details. */
@@ -1114,6 +1560,9 @@ export interface components {
     RunnerRunID: string;
     /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
     IdempotencyKey: string;
+    FlowID: string;
+    /** @description The version number */
+    FlowVersionNumber: number;
     /** @description GitHub's authorization code. */
     OAuthCode: string;
     /** @description Must match the flow's state cookie. */
@@ -1857,6 +2306,114 @@ export interface operations {
       404: components["responses"]["Problem"];
     };
   };
+  listFlows: {
+    parameters: {
+      query?: {
+        /** @description Only this repository's flows. */
+        repo_id?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Flows. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Flow"][];
+        };
+      };
+    };
+  };
+  listFlowVersions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        flow_id: components["parameters"]["FlowID"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Versions, with their steps and script. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlowVersion"][];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  approveFlowVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        flow_id: components["parameters"]["FlowID"];
+        /** @description The version number */
+        version: components["parameters"]["FlowVersionNumber"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The approved version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlowVersion"];
+        };
+      };
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+    };
+  };
+  exportFlowVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        flow_id: components["parameters"]["FlowID"];
+        /** @description The version number */
+        version: components["parameters"]["FlowVersionNumber"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The script. */
+      200: {
+        headers: {
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
   githubSetup: {
     parameters: {
       query?: {
@@ -2087,6 +2644,136 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RunnerOutcome"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  listRunnerFlows: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Approved flows, by slug. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReplayFlows"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+    };
+  };
+  postRunnerFlowDrafts: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FlowDrafts"];
+      };
+    };
+    responses: {
+      /** @description One version per draft, in order. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunnerFlowVersions"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  postRunnerHealedVersion: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+        /** @description The version that was healed, one of the run's repository's. */
+        version_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HealedVersion"];
+      };
+    };
+    responses: {
+      /** @description The healed version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlowVersion"];
+        };
+      };
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  postRunnerFlowRun: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description Must be the run the bearer's run token belongs to. */
+        run_id: components["parameters"]["RunnerRunID"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FlowRunReport"];
+      };
+    };
+    responses: {
+      /** @description Recorded. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlowRun"];
         };
       };
       401: components["responses"]["Problem"];

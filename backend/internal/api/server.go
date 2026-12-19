@@ -20,6 +20,7 @@ import (
 	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/blob"
 	"github.com/august-dev/august/backend/internal/config"
+	"github.com/august-dev/august/backend/internal/flow"
 	"github.com/august-dev/august/backend/internal/gateway"
 	"github.com/august-dev/august/backend/internal/github"
 	"github.com/august-dev/august/backend/internal/githubapp"
@@ -71,7 +72,7 @@ func New(o Options) (http.Handler, error) {
 	inv := invite.New(invite.Options{Store: o.Store, Jobs: q, PublicURL: o.PublicURL, Log: o.Log})
 	return newHandler(&Server{
 		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)),
-		Results: results.New(o.Store, q), LLM: gateway.New(o.Store, o.LLM), Jobs: q, Store: o.Store, Log: o.Log,
+		Results: results.New(o.Store, q), LLM: gateway.New(o.Store, o.LLM), Flows: flow.New(o.Store), Jobs: q, Store: o.Store, Log: o.Log,
 	}, o.PublicURL)
 }
 
@@ -84,6 +85,7 @@ type Server struct {
 	Artifacts *artifact.Service
 	Results   *results.Service
 	LLM       *gateway.Service
+	Flows     *flow.Service
 	Jobs      jobs.Enqueuer
 	Store     *store.Store
 	Log       *slog.Logger

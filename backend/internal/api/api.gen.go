@@ -10,6 +10,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -143,6 +144,96 @@ func (e FindingStatus) Valid() bool {
 	}
 }
 
+// Defines values for FlowOrigin.
+const (
+	FlowOriginExplored FlowOrigin = "explored"
+	FlowOriginManual   FlowOrigin = "manual"
+)
+
+// Valid indicates whether the value is a known member of the FlowOrigin enum.
+func (e FlowOrigin) Valid() bool {
+	switch e {
+	case FlowOriginExplored:
+		return true
+	case FlowOriginManual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FlowRunMode.
+const (
+	FlowRunModeExplore FlowRunMode = "explore"
+	FlowRunModeHeal    FlowRunMode = "heal"
+	FlowRunModeReplay  FlowRunMode = "replay"
+)
+
+// Valid indicates whether the value is a known member of the FlowRunMode enum.
+func (e FlowRunMode) Valid() bool {
+	switch e {
+	case FlowRunModeExplore:
+		return true
+	case FlowRunModeHeal:
+		return true
+	case FlowRunModeReplay:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FlowRunStatus.
+const (
+	FlowRunStatusFailed  FlowRunStatus = "failed"
+	FlowRunStatusPassed  FlowRunStatus = "passed"
+	FlowRunStatusPending FlowRunStatus = "pending"
+	FlowRunStatusRunning FlowRunStatus = "running"
+	FlowRunStatusSkipped FlowRunStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the FlowRunStatus enum.
+func (e FlowRunStatus) Valid() bool {
+	switch e {
+	case FlowRunStatusFailed:
+		return true
+	case FlowRunStatusPassed:
+		return true
+	case FlowRunStatusPending:
+		return true
+	case FlowRunStatusRunning:
+		return true
+	case FlowRunStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FlowVersionStatus.
+const (
+	FlowVersionStatusApproved FlowVersionStatus = "approved"
+	FlowVersionStatusDraft    FlowVersionStatus = "draft"
+	FlowVersionStatusHealed   FlowVersionStatus = "healed"
+	FlowVersionStatusRetired  FlowVersionStatus = "retired"
+)
+
+// Valid indicates whether the value is a known member of the FlowVersionStatus enum.
+func (e FlowVersionStatus) Valid() bool {
+	switch e {
+	case FlowVersionStatusApproved:
+		return true
+	case FlowVersionStatusDraft:
+		return true
+	case FlowVersionStatusHealed:
+		return true
+	case FlowVersionStatusRetired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -176,6 +267,33 @@ func (e LLMPurpose) Valid() bool {
 	case LLMPurposeJudge:
 		return true
 	case LLMPurposeTriage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LocatorKind.
+const (
+	LocatorKindCss    LocatorKind = "css"
+	LocatorKindLabel  LocatorKind = "label"
+	LocatorKindRole   LocatorKind = "role"
+	LocatorKindTestId LocatorKind = "testId"
+	LocatorKindText   LocatorKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the LocatorKind enum.
+func (e LocatorKind) Valid() bool {
+	switch e {
+	case LocatorKindCss:
+		return true
+	case LocatorKindLabel:
+		return true
+	case LocatorKindRole:
+		return true
+	case LocatorKindTestId:
+		return true
+	case LocatorKindText:
 		return true
 	default:
 		return false
@@ -392,6 +510,183 @@ func (e Severity) Valid() bool {
 	}
 }
 
+// Defines values for StepAction.
+const (
+	StepActionAssertText    StepAction = "assert_text"
+	StepActionAssertVisible StepAction = "assert_visible"
+	StepActionClick         StepAction = "click"
+	StepActionFill          StepAction = "fill"
+	StepActionGoto          StepAction = "goto"
+	StepActionPress         StepAction = "press"
+	StepActionSelect        StepAction = "select"
+	StepActionWaitFor       StepAction = "wait_for"
+)
+
+// Valid indicates whether the value is a known member of the StepAction enum.
+func (e StepAction) Valid() bool {
+	switch e {
+	case StepActionAssertText:
+		return true
+	case StepActionAssertVisible:
+		return true
+	case StepActionClick:
+		return true
+	case StepActionFill:
+		return true
+	case StepActionGoto:
+		return true
+	case StepActionPress:
+		return true
+	case StepActionSelect:
+		return true
+	case StepActionWaitFor:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepAssertTextAction.
+const (
+	StepAssertTextActionAssertText StepAssertTextAction = "assert_text"
+)
+
+// Valid indicates whether the value is a known member of the StepAssertTextAction enum.
+func (e StepAssertTextAction) Valid() bool {
+	switch e {
+	case StepAssertTextActionAssertText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepAssertVisibleAction.
+const (
+	StepAssertVisibleActionAssertVisible StepAssertVisibleAction = "assert_visible"
+)
+
+// Valid indicates whether the value is a known member of the StepAssertVisibleAction enum.
+func (e StepAssertVisibleAction) Valid() bool {
+	switch e {
+	case StepAssertVisibleActionAssertVisible:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepClickAction.
+const (
+	StepClickActionClick StepClickAction = "click"
+)
+
+// Valid indicates whether the value is a known member of the StepClickAction enum.
+func (e StepClickAction) Valid() bool {
+	switch e {
+	case StepClickActionClick:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepFillAction.
+const (
+	StepFillActionFill StepFillAction = "fill"
+)
+
+// Valid indicates whether the value is a known member of the StepFillAction enum.
+func (e StepFillAction) Valid() bool {
+	switch e {
+	case StepFillActionFill:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepGotoAction.
+const (
+	StepGotoActionGoto StepGotoAction = "goto"
+)
+
+// Valid indicates whether the value is a known member of the StepGotoAction enum.
+func (e StepGotoAction) Valid() bool {
+	switch e {
+	case StepGotoActionGoto:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepPressAction.
+const (
+	StepPressActionPress StepPressAction = "press"
+)
+
+// Valid indicates whether the value is a known member of the StepPressAction enum.
+func (e StepPressAction) Valid() bool {
+	switch e {
+	case StepPressActionPress:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepSelectAction.
+const (
+	StepSelectActionSelect StepSelectAction = "select"
+)
+
+// Valid indicates whether the value is a known member of the StepSelectAction enum.
+func (e StepSelectAction) Valid() bool {
+	switch e {
+	case StepSelectActionSelect:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepStatus.
+const (
+	StepStatusFailed  StepStatus = "failed"
+	StepStatusPassed  StepStatus = "passed"
+	StepStatusSkipped StepStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the StepStatus enum.
+func (e StepStatus) Valid() bool {
+	switch e {
+	case StepStatusFailed:
+		return true
+	case StepStatusPassed:
+		return true
+	case StepStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepWaitForAction.
+const (
+	StepWaitForActionWaitFor StepWaitForAction = "wait_for"
+)
+
+// Valid indicates whether the value is a known member of the StepWaitForAction enum.
+func (e StepWaitForAction) Valid() bool {
+	switch e {
+	case StepWaitForActionWaitFor:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptInvite defines model for AcceptInvite.
 type AcceptInvite struct {
 	Token string `json:"token"`
@@ -489,12 +784,123 @@ type FindingLocation struct {
 // FindingStatus defines model for FindingStatus.
 type FindingStatus string
 
+// Flow defines model for Flow.
+type Flow struct {
+	// ApprovedVersion Absent until a version is approved.
+	ApprovedVersion *int32             `json:"approved_version,omitempty"`
+	CreatedAt       time.Time          `json:"created_at"`
+	Id              openapi_types.UUID `json:"id"`
+	LatestVersion   int32              `json:"latest_version"`
+	Name            string             `json:"name"`
+	Origin          FlowOrigin         `json:"origin"`
+
+	// PendingReview Draft and healed versions awaiting review.
+	PendingReview int32              `json:"pending_review"`
+	RepoId        openapi_types.UUID `json:"repo_id"`
+	Slug          string             `json:"slug"`
+
+	// Smoke Always replayed
+	Smoke bool `json:"smoke"`
+}
+
+// FlowDraft A flow exploring recorded (agent/src/explore/explore.ts, checked against this at compile time).
+type FlowDraft struct {
+	Description string `json:"description"`
+	Name        string `json:"name"`
+
+	// Script The flow as a Playwright Test file, for review and export; never run by August.
+	Script FlowScript `json:"script"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps FlowSteps `json:"steps"`
+}
+
+// FlowDrafts defines model for FlowDrafts.
+type FlowDrafts struct {
+	Drafts []FlowDraft `json:"drafts"`
+}
+
+// FlowOrigin defines model for FlowOrigin.
+type FlowOrigin string
+
+// FlowRun defines model for FlowRun.
+type FlowRun struct {
+	CreatedAt     time.Time          `json:"created_at"`
+	DurationMs    int32              `json:"duration_ms"`
+	FlowVersionId openapi_types.UUID `json:"flow_version_id"`
+	Id            openapi_types.UUID `json:"id"`
+	Mode          FlowRunMode        `json:"mode"`
+	RunId         openapi_types.UUID `json:"run_id"`
+	Status        FlowRunStatus      `json:"status"`
+}
+
+// FlowRunMode defines model for FlowRunMode.
+type FlowRunMode string
+
+// FlowRunReport defines model for FlowRunReport.
+type FlowRunReport struct {
+	DurationMs int32 `json:"duration_ms"`
+
+	// FlowVersionId The version that ran.
+	FlowVersionId openapi_types.UUID `json:"flow_version_id"`
+	Mode          FlowRunMode        `json:"mode"`
+	Status        FlowRunStatus      `json:"status"`
+	Steps         []StepResult       `json:"steps"`
+}
+
+// FlowRunStatus defines model for FlowRunStatus.
+type FlowRunStatus string
+
+// FlowScript The flow as a Playwright Test file, for review and export; never run by August.
+type FlowScript = string
+
+// FlowSteps A flow's steps in order. The API checks every step against Step.
+type FlowSteps = []Step
+
+// FlowVersion Immutable once written; only its status moves (draft or healed → approved → retired).
+type FlowVersion struct {
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+
+	// ApprovedBy The approving user, unless they were deleted.
+	ApprovedBy       *openapi_types.UUID `json:"approved_by,omitempty"`
+	CreatedAt        time.Time           `json:"created_at"`
+	CreatedFromRunId *openapi_types.UUID `json:"created_from_run_id,omitempty"`
+	Description      string              `json:"description"`
+	FlowId           openapi_types.UUID  `json:"flow_id"`
+
+	// HealedFrom The version this one healed.
+	HealedFrom *openapi_types.UUID `json:"healed_from,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+
+	// Script The flow as a Playwright Test file, for review and export; never run by August.
+	Script FlowScript `json:"script"`
+
+	// Status draft (explored, awaiting review), approved (what replay runs; one per flow), healed (replay healed a locator, awaiting review), retired.
+	Status FlowVersionStatus `json:"status"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps   FlowSteps `json:"steps"`
+	Version int32     `json:"version"`
+}
+
+// FlowVersionStatus draft (explored, awaiting review), approved (what replay runs; one per flow), healed (replay healed a locator, awaiting review), retired.
+type FlowVersionStatus string
+
 // GitHubInstallation defines model for GitHubInstallation.
 type GitHubInstallation struct {
 	// AccountLogin The GitHub user or organization the App is installed on.
 	AccountLogin string             `json:"account_login"`
 	Id           openapi_types.UUID `json:"id"`
 	Suspended    bool               `json:"suspended"`
+}
+
+// HealedVersion defines model for HealedVersion.
+type HealedVersion struct {
+	// Script The flow as a Playwright Test file, for review and export; never run by August.
+	Script FlowScript `json:"script"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps FlowSteps `json:"steps"`
 }
 
 // Health defines model for Health.
@@ -527,6 +933,9 @@ type LLMModels struct {
 
 // LLMPurpose What a model call is for, which also picks its model tier: judge (small), explore and heal (mid), triage (top).
 type LLMPurpose string
+
+// LocatorKind How a target names its element, most stable first (agent/src/locator/strategy.ts).
+type LocatorKind string
 
 // MagicLinkRequest defines model for MagicLinkRequest.
 type MagicLinkRequest struct {
@@ -621,6 +1030,26 @@ type Problem struct {
 
 	// Type URI identifying the problem type
 	Type string `json:"type"`
+}
+
+// ReplayFlow defines model for ReplayFlow.
+type ReplayFlow struct {
+	FlowId openapi_types.UUID `json:"flow_id"`
+	Name   string             `json:"name"`
+	Slug   string             `json:"slug"`
+	Smoke  bool               `json:"smoke"`
+
+	// Steps A flow's steps in order. The API checks every step against Step.
+	Steps   FlowSteps `json:"steps"`
+	Version int32     `json:"version"`
+
+	// VersionId The approved version; send it with the flow run.
+	VersionId openapi_types.UUID `json:"version_id"`
+}
+
+// ReplayFlows defines model for ReplayFlows.
+type ReplayFlows struct {
+	Flows []ReplayFlow `json:"flows"`
 }
 
 // Repo defines model for Repo.
@@ -719,6 +1148,11 @@ type RunnerEvents struct {
 	Events []RunnerEvent `json:"events"`
 }
 
+// RunnerFlowVersions defines model for RunnerFlowVersions.
+type RunnerFlowVersions struct {
+	Versions []FlowVersion `json:"versions"`
+}
+
 // RunnerOutcome defines model for RunnerOutcome.
 type RunnerOutcome struct {
 	// Findings Findings stored
@@ -759,6 +1193,140 @@ type StartRun struct {
 	Branch *string `json:"branch,omitempty"`
 }
 
+// Step One action or assertion of a flow, as the agent records and replays it (agent/src/explore/steps.ts, checked against this at compile time).
+type Step struct {
+	union json.RawMessage
+}
+
+// StepAction defines model for StepAction.
+type StepAction string
+
+// StepAssertText defines model for StepAssertText.
+type StepAssertText struct {
+	Action StepAssertTextAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+	Text   string `json:"text"`
+}
+
+// StepAssertTextAction defines model for StepAssertText.Action.
+type StepAssertTextAction string
+
+// StepAssertVisible defines model for StepAssertVisible.
+type StepAssertVisible struct {
+	Action StepAssertVisibleAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepAssertVisibleAction defines model for StepAssertVisible.Action.
+type StepAssertVisibleAction string
+
+// StepClick defines model for StepClick.
+type StepClick struct {
+	Action StepClickAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepClickAction defines model for StepClick.Action.
+type StepClickAction string
+
+// StepFill defines model for StepFill.
+type StepFill struct {
+	Action StepFillAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+
+	// Value {{name}} inserts a test-user variable.
+	Value string `json:"value"`
+}
+
+// StepFillAction defines model for StepFill.Action.
+type StepFillAction string
+
+// StepGoto defines model for StepGoto.
+type StepGoto struct {
+	Action StepGotoAction `json:"action"`
+
+	// Url A path in the app or a URL on its origin.
+	Url string `json:"url"`
+}
+
+// StepGotoAction defines model for StepGoto.Action.
+type StepGotoAction string
+
+// StepPress defines model for StepPress.
+type StepPress struct {
+	Action StepPressAction `json:"action"`
+	Key    string          `json:"key"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepPressAction defines model for StepPress.Action.
+type StepPressAction string
+
+// StepResult defines model for StepResult.
+type StepResult struct {
+	Action StepAction `json:"action"`
+
+	// Code The step as Playwright code.
+	Code       string `json:"code"`
+	DurationMs int32  `json:"duration_ms"`
+
+	// Error Why the step failed, scrubbed of test-user values.
+	Error *string `json:"error,omitempty"`
+
+	// HealedFrom The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	HealedFrom *Target `json:"healed_from,omitempty"`
+
+	// Screenshot An uploaded artifact of this run.
+	Screenshot *openapi_types.UUID `json:"screenshot,omitempty"`
+	Status     StepStatus          `json:"status"`
+}
+
+// StepSelect defines model for StepSelect.
+type StepSelect struct {
+	Action StepSelectAction `json:"action"`
+	Option string           `json:"option"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepSelectAction defines model for StepSelect.Action.
+type StepSelectAction string
+
+// StepStatus defines model for StepStatus.
+type StepStatus string
+
+// StepWaitFor defines model for StepWaitFor.
+type StepWaitFor struct {
+	Action StepWaitForAction `json:"action"`
+
+	// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+	Target Target `json:"target"`
+}
+
+// StepWaitForAction defines model for StepWaitFor.Action.
+type StepWaitForAction string
+
+// Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
+type Target struct {
+	// Kind How a target names its element, most stable first (agent/src/locator/strategy.ts).
+	Kind LocatorKind `json:"kind"`
+
+	// Name The accessible name, for role.
+	Name  *string `json:"name,omitempty"`
+	Value string  `json:"value"`
+}
+
 // UpdateMember defines model for UpdateMember.
 type UpdateMember struct {
 	Role MemberRole `json:"role"`
@@ -781,6 +1349,12 @@ type User struct {
 	Id        openapi_types.UUID  `json:"id"`
 	Name      string              `json:"name"`
 }
+
+// FlowID defines model for FlowID.
+type FlowID = openapi_types.UUID
+
+// FlowVersionNumber defines model for FlowVersionNumber.
+type FlowVersionNumber = int32
 
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
@@ -843,6 +1417,12 @@ type GithubSetupParams struct {
 	UnderscoreUnderscoreHostAugustGithub *string `form:"__Host-august_github,omitempty" json:"__Host-august_github,omitempty"`
 }
 
+// ListFlowsParams defines parameters for ListFlows.
+type ListFlowsParams struct {
+	// RepoId Only this repository's flows.
+	RepoId *openapi_types.UUID `form:"repo_id,omitempty" json:"repo_id,omitempty"`
+}
+
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	// RepoId Only this repository's runs.
@@ -867,6 +1447,24 @@ type CompleteRunnerArtifactParams struct {
 
 // PostRunnerEventsParams defines parameters for PostRunnerEvents.
 type PostRunnerEventsParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerFlowDraftsParams defines parameters for PostRunnerFlowDrafts.
+type PostRunnerFlowDraftsParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerFlowRunParams defines parameters for PostRunnerFlowRun.
+type PostRunnerFlowRunParams struct {
+	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PostRunnerHealedVersionParams defines parameters for PostRunnerHealedVersion.
+type PostRunnerHealedVersionParams struct {
 	// IdempotencyKey Retries with the same key get the first response again; the same key with a different body is refused (422). Keys are kept for 7 days.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
@@ -910,8 +1508,334 @@ type PrepareRunnerArtifactsJSONRequestBody = PrepareArtifacts
 // PostRunnerEventsJSONRequestBody defines body for PostRunnerEvents for application/json ContentType.
 type PostRunnerEventsJSONRequestBody = RunnerEvents
 
+// PostRunnerFlowDraftsJSONRequestBody defines body for PostRunnerFlowDrafts for application/json ContentType.
+type PostRunnerFlowDraftsJSONRequestBody = FlowDrafts
+
+// PostRunnerFlowRunJSONRequestBody defines body for PostRunnerFlowRun for application/json ContentType.
+type PostRunnerFlowRunJSONRequestBody = FlowRunReport
+
+// PostRunnerHealedVersionJSONRequestBody defines body for PostRunnerHealedVersion for application/json ContentType.
+type PostRunnerHealedVersionJSONRequestBody = HealedVersion
+
 // PostRunnerResultsJSONRequestBody defines body for PostRunnerResults for application/json ContentType.
 type PostRunnerResultsJSONRequestBody = RunnerResults
+
+// AsStepGoto returns the union data inside the Step as a StepGoto
+func (t Step) AsStepGoto() (StepGoto, error) {
+	var body StepGoto
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepGoto overwrites any union data inside the Step as the provided StepGoto
+func (t *Step) FromStepGoto(v StepGoto) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"goto"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepGoto performs a merge with any union data inside the Step, using the provided StepGoto
+func (t *Step) MergeStepGoto(v StepGoto) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"goto"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepClick returns the union data inside the Step as a StepClick
+func (t Step) AsStepClick() (StepClick, error) {
+	var body StepClick
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepClick overwrites any union data inside the Step as the provided StepClick
+func (t *Step) FromStepClick(v StepClick) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"click"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepClick performs a merge with any union data inside the Step, using the provided StepClick
+func (t *Step) MergeStepClick(v StepClick) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"click"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepFill returns the union data inside the Step as a StepFill
+func (t Step) AsStepFill() (StepFill, error) {
+	var body StepFill
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepFill overwrites any union data inside the Step as the provided StepFill
+func (t *Step) FromStepFill(v StepFill) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"fill"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepFill performs a merge with any union data inside the Step, using the provided StepFill
+func (t *Step) MergeStepFill(v StepFill) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"fill"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepSelect returns the union data inside the Step as a StepSelect
+func (t Step) AsStepSelect() (StepSelect, error) {
+	var body StepSelect
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepSelect overwrites any union data inside the Step as the provided StepSelect
+func (t *Step) FromStepSelect(v StepSelect) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"select"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepSelect performs a merge with any union data inside the Step, using the provided StepSelect
+func (t *Step) MergeStepSelect(v StepSelect) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"select"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepPress returns the union data inside the Step as a StepPress
+func (t Step) AsStepPress() (StepPress, error) {
+	var body StepPress
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepPress overwrites any union data inside the Step as the provided StepPress
+func (t *Step) FromStepPress(v StepPress) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"press"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepPress performs a merge with any union data inside the Step, using the provided StepPress
+func (t *Step) MergeStepPress(v StepPress) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"press"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepAssertVisible returns the union data inside the Step as a StepAssertVisible
+func (t Step) AsStepAssertVisible() (StepAssertVisible, error) {
+	var body StepAssertVisible
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepAssertVisible overwrites any union data inside the Step as the provided StepAssertVisible
+func (t *Step) FromStepAssertVisible(v StepAssertVisible) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_visible"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepAssertVisible performs a merge with any union data inside the Step, using the provided StepAssertVisible
+func (t *Step) MergeStepAssertVisible(v StepAssertVisible) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_visible"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepAssertText returns the union data inside the Step as a StepAssertText
+func (t Step) AsStepAssertText() (StepAssertText, error) {
+	var body StepAssertText
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepAssertText overwrites any union data inside the Step as the provided StepAssertText
+func (t *Step) FromStepAssertText(v StepAssertText) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_text"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepAssertText performs a merge with any union data inside the Step, using the provided StepAssertText
+func (t *Step) MergeStepAssertText(v StepAssertText) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"assert_text"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStepWaitFor returns the union data inside the Step as a StepWaitFor
+func (t Step) AsStepWaitFor() (StepWaitFor, error) {
+	var body StepWaitFor
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStepWaitFor overwrites any union data inside the Step as the provided StepWaitFor
+func (t *Step) FromStepWaitFor(v StepWaitFor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"wait_for"}`))
+	t.union = b
+	return err
+}
+
+// MergeStepWaitFor performs a merge with any union data inside the Step, using the provided StepWaitFor
+func (t *Step) MergeStepWaitFor(v StepWaitFor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"action":"wait_for"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t Step) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"action"`
+	}
+	err := runtime.JSONUnmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t Step) ValueByDiscriminator() (any, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "assert_text":
+		return t.AsStepAssertText()
+	case "assert_visible":
+		return t.AsStepAssertVisible()
+	case "click":
+		return t.AsStepClick()
+	case "fill":
+		return t.AsStepFill()
+	case "goto":
+		return t.AsStepGoto()
+	case "press":
+		return t.AsStepPress()
+	case "select":
+		return t.AsStepSelect()
+	case "wait_for":
+		return t.AsStepWaitFor()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t Step) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *Step) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -963,6 +1887,18 @@ type ServerInterface interface {
 	// DownloadArtifact Redirect to a 5-minute download URL
 	// (GET /v1/orgs/{org}/artifacts/{artifact_id}/download)
 	DownloadArtifact(w http.ResponseWriter, r *http.Request, org OrgSlug, artifactId openapi_types.UUID)
+	// ListFlows The org's flows, by repository and slug
+	// (GET /v1/orgs/{org}/flows)
+	ListFlows(w http.ResponseWriter, r *http.Request, org OrgSlug, params ListFlowsParams)
+	// ListFlowVersions A flow's versions, newest first
+	// (GET /v1/orgs/{org}/flows/{flow_id}/versions)
+	ListFlowVersions(w http.ResponseWriter, r *http.Request, org OrgSlug, flowId FlowID)
+	// ApproveFlowVersion Approve a draft or healed version for replay
+	// (POST /v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve)
+	ApproveFlowVersion(w http.ResponseWriter, r *http.Request, org OrgSlug, flowId FlowID, version FlowVersionNumber)
+	// ExportFlowVersion Download a version as a Playwright Test file
+	// (GET /v1/orgs/{org}/flows/{flow_id}/versions/{version}/export)
+	ExportFlowVersion(w http.ResponseWriter, r *http.Request, org OrgSlug, flowId FlowID, version FlowVersionNumber)
 	// StartGithubInstall Start connecting GitHub (browser navigation)
 	// (GET /v1/orgs/{org}/github/install)
 	StartGithubInstall(w http.ResponseWriter, r *http.Request, org OrgSlug)
@@ -1020,6 +1956,18 @@ type ServerInterface interface {
 	// PostRunnerEvents Report phase progress
 	// (POST /v1/runner/runs/{run_id}/events)
 	PostRunnerEvents(w http.ResponseWriter, r *http.Request, runId RunnerRunID, params PostRunnerEventsParams)
+	// PostRunnerFlowDrafts Save the flows exploring recorded, as drafts for review
+	// (POST /v1/runner/runs/{run_id}/flow-drafts)
+	PostRunnerFlowDrafts(w http.ResponseWriter, r *http.Request, runId RunnerRunID, params PostRunnerFlowDraftsParams)
+	// PostRunnerFlowRun Record how running one flow version went, step by step
+	// (POST /v1/runner/runs/{run_id}/flow-runs)
+	PostRunnerFlowRun(w http.ResponseWriter, r *http.Request, runId RunnerRunID, params PostRunnerFlowRunParams)
+	// PostRunnerHealedVersion Save a healed version for review
+	// (POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed)
+	PostRunnerHealedVersion(w http.ResponseWriter, r *http.Request, runId RunnerRunID, versionId openapi_types.UUID, params PostRunnerHealedVersionParams)
+	// ListRunnerFlows The repository's approved flows, to replay
+	// (GET /v1/runner/runs/{run_id}/flows)
+	ListRunnerFlows(w http.ResponseWriter, r *http.Request, runId RunnerRunID)
 	// PostRunnerResults Report the run's findings and finish it
 	// (POST /v1/runner/runs/{run_id}/results)
 	PostRunnerResults(w http.ResponseWriter, r *http.Request, runId RunnerRunID, params PostRunnerResultsParams)
@@ -1505,6 +2453,171 @@ func (siw *ServerInterfaceWrapper) DownloadArtifact(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DownloadArtifact(w, r, org, artifactId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFlows operation middleware
+func (siw *ServerInterfaceWrapper) ListFlows(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFlowsParams
+
+	// ------------- Optional query parameter "repo_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo_id", r.URL.Query(), &params.RepoId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFlows(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFlowVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListFlowVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "flow_id" -------------
+	var flowId FlowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "flow_id", r.PathValue("flow_id"), &flowId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "flow_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFlowVersions(w, r, org, flowId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveFlowVersion operation middleware
+func (siw *ServerInterfaceWrapper) ApproveFlowVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "flow_id" -------------
+	var flowId FlowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "flow_id", r.PathValue("flow_id"), &flowId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "flow_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version FlowVersionNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int32", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveFlowVersion(w, r, org, flowId, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportFlowVersion operation middleware
+func (siw *ServerInterfaceWrapper) ExportFlowVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org OrgSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "flow_id" -------------
+	var flowId FlowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "flow_id", r.PathValue("flow_id"), &flowId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "flow_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version FlowVersionNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int32", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportFlowVersion(w, r, org, flowId, version)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2203,6 +3316,191 @@ func (siw *ServerInterfaceWrapper) PostRunnerEvents(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// PostRunnerFlowDrafts operation middleware
+func (siw *ServerInterfaceWrapper) PostRunnerFlowDrafts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run_id" -------------
+	var runId RunnerRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostRunnerFlowDraftsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostRunnerFlowDrafts(w, r, runId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostRunnerFlowRun operation middleware
+func (siw *ServerInterfaceWrapper) PostRunnerFlowRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run_id" -------------
+	var runId RunnerRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostRunnerFlowRunParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostRunnerFlowRun(w, r, runId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostRunnerHealedVersion operation middleware
+func (siw *ServerInterfaceWrapper) PostRunnerHealedVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run_id" -------------
+	var runId RunnerRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version_id" -------------
+	var versionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version_id", r.PathValue("version_id"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostRunnerHealedVersionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostRunnerHealedVersion(w, r, runId, versionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRunnerFlows operation middleware
+func (siw *ServerInterfaceWrapper) ListRunnerFlows(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run_id" -------------
+	var runId RunnerRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run_id", r.PathValue("run_id"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunnerFlows(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostRunnerResults operation middleware
 func (siw *ServerInterfaceWrapper) PostRunnerResults(w http.ResponseWriter, r *http.Request) {
 
@@ -2402,6 +3700,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/runs/{run_id}/cancel", wrapper.CancelRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/runs/{run_id}/artifacts", wrapper.ListRunArtifacts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/artifacts/{artifact_id}/download", wrapper.DownloadArtifact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/flows", wrapper.ListFlows)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/flows/{flow_id}/versions", wrapper.ListFlowVersions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve", wrapper.ApproveFlowVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/flows/{flow_id}/versions/{version}/export", wrapper.ExportFlowVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/github/setup", wrapper.GithubSetup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/github/install/callback", wrapper.GithubInstallCallback)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runner/runs/{run_id}/config", wrapper.GetRunnerConfig)
@@ -2409,6 +3711,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/runner/runs/{run_id}/artifacts", wrapper.PrepareRunnerArtifacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/runner/runs/{run_id}/artifacts/{artifact_id}/complete", wrapper.CompleteRunnerArtifact)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/runner/runs/{run_id}/results", wrapper.PostRunnerResults)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runner/runs/{run_id}/flows", wrapper.ListRunnerFlows)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/runner/runs/{run_id}/flow-drafts", wrapper.PostRunnerFlowDrafts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/runner/runs/{run_id}/flow-versions/{version_id}/healed", wrapper.PostRunnerHealedVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/runner/runs/{run_id}/flow-runs", wrapper.PostRunnerFlowRun)
 
 	return m
 }
@@ -3152,6 +4458,189 @@ type DownloadArtifact404ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DownloadArtifact404ApplicationProblemPlusJSONResponse) VisitDownloadArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFlowsRequestObject struct {
+	Org    OrgSlug `json:"org"`
+	Params ListFlowsParams
+}
+
+type ListFlowsResponseObject interface {
+	VisitListFlowsResponse(w http.ResponseWriter) error
+}
+
+type ListFlows200JSONResponse []Flow
+
+func (response ListFlows200JSONResponse) VisitListFlowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFlowVersionsRequestObject struct {
+	Org    OrgSlug `json:"org"`
+	FlowId FlowID  `json:"flow_id"`
+}
+
+type ListFlowVersionsResponseObject interface {
+	VisitListFlowVersionsResponse(w http.ResponseWriter) error
+}
+
+type ListFlowVersions200JSONResponse []FlowVersion
+
+func (response ListFlowVersions200JSONResponse) VisitListFlowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFlowVersions404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListFlowVersions404ApplicationProblemPlusJSONResponse) VisitListFlowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveFlowVersionRequestObject struct {
+	Org     OrgSlug           `json:"org"`
+	FlowId  FlowID            `json:"flow_id"`
+	Version FlowVersionNumber `json:"version"`
+}
+
+type ApproveFlowVersionResponseObject interface {
+	VisitApproveFlowVersionResponse(w http.ResponseWriter) error
+}
+
+type ApproveFlowVersion200JSONResponse FlowVersion
+
+func (response ApproveFlowVersion200JSONResponse) VisitApproveFlowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveFlowVersion403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ApproveFlowVersion403ApplicationProblemPlusJSONResponse) VisitApproveFlowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveFlowVersion404ApplicationProblemPlusJSONResponse Problem
+
+func (response ApproveFlowVersion404ApplicationProblemPlusJSONResponse) VisitApproveFlowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveFlowVersion409ApplicationProblemPlusJSONResponse Problem
+
+func (response ApproveFlowVersion409ApplicationProblemPlusJSONResponse) VisitApproveFlowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportFlowVersionRequestObject struct {
+	Org     OrgSlug           `json:"org"`
+	FlowId  FlowID            `json:"flow_id"`
+	Version FlowVersionNumber `json:"version"`
+}
+
+type ExportFlowVersionResponseObject interface {
+	VisitExportFlowVersionResponse(w http.ResponseWriter) error
+}
+
+type ExportFlowVersion200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportFlowVersion200TextResponse struct {
+	Body    string
+	Headers ExportFlowVersion200ResponseHeaders
+}
+
+func (response ExportFlowVersion200TextResponse) VisitExportFlowVersionResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
+	return err
+}
+
+type ExportFlowVersion404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ExportFlowVersion404ApplicationProblemPlusJSONResponse) VisitExportFlowVersionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
@@ -4189,6 +5678,319 @@ func (response PostRunnerEvents422ApplicationProblemPlusJSONResponse) VisitPostR
 	return err
 }
 
+type PostRunnerFlowDraftsRequestObject struct {
+	RunId  RunnerRunID `json:"run_id"`
+	Params PostRunnerFlowDraftsParams
+	Body   *PostRunnerFlowDraftsJSONRequestBody
+}
+
+type PostRunnerFlowDraftsResponseObject interface {
+	VisitPostRunnerFlowDraftsResponse(w http.ResponseWriter) error
+}
+
+type PostRunnerFlowDrafts200JSONResponse RunnerFlowVersions
+
+func (response PostRunnerFlowDrafts200JSONResponse) VisitPostRunnerFlowDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowDrafts401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PostRunnerFlowDrafts401ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowDrafts404ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerFlowDrafts404ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowDrafts409ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerFlowDrafts409ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowDrafts422ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerFlowDrafts422ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowRunRequestObject struct {
+	RunId  RunnerRunID `json:"run_id"`
+	Params PostRunnerFlowRunParams
+	Body   *PostRunnerFlowRunJSONRequestBody
+}
+
+type PostRunnerFlowRunResponseObject interface {
+	VisitPostRunnerFlowRunResponse(w http.ResponseWriter) error
+}
+
+type PostRunnerFlowRun201JSONResponse FlowRun
+
+func (response PostRunnerFlowRun201JSONResponse) VisitPostRunnerFlowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowRun401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PostRunnerFlowRun401ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowRun404ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerFlowRun404ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowRun409ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerFlowRun409ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerFlowRun422ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerFlowRun422ApplicationProblemPlusJSONResponse) VisitPostRunnerFlowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerHealedVersionRequestObject struct {
+	RunId     RunnerRunID        `json:"run_id"`
+	VersionId openapi_types.UUID `json:"version_id"`
+	Params    PostRunnerHealedVersionParams
+	Body      *PostRunnerHealedVersionJSONRequestBody
+}
+
+type PostRunnerHealedVersionResponseObject interface {
+	VisitPostRunnerHealedVersionResponse(w http.ResponseWriter) error
+}
+
+type PostRunnerHealedVersion200JSONResponse FlowVersion
+
+func (response PostRunnerHealedVersion200JSONResponse) VisitPostRunnerHealedVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerHealedVersion401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PostRunnerHealedVersion401ApplicationProblemPlusJSONResponse) VisitPostRunnerHealedVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerHealedVersion404ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerHealedVersion404ApplicationProblemPlusJSONResponse) VisitPostRunnerHealedVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerHealedVersion409ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerHealedVersion409ApplicationProblemPlusJSONResponse) VisitPostRunnerHealedVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRunnerHealedVersion422ApplicationProblemPlusJSONResponse Problem
+
+func (response PostRunnerHealedVersion422ApplicationProblemPlusJSONResponse) VisitPostRunnerHealedVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnerFlowsRequestObject struct {
+	RunId RunnerRunID `json:"run_id"`
+}
+
+type ListRunnerFlowsResponseObject interface {
+	VisitListRunnerFlowsResponse(w http.ResponseWriter) error
+}
+
+type ListRunnerFlows200JSONResponse ReplayFlows
+
+func (response ListRunnerFlows200JSONResponse) VisitListRunnerFlowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnerFlows401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRunnerFlows401ApplicationProblemPlusJSONResponse) VisitListRunnerFlowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnerFlows404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRunnerFlows404ApplicationProblemPlusJSONResponse) VisitListRunnerFlowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnerFlows409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRunnerFlows409ApplicationProblemPlusJSONResponse) VisitListRunnerFlowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostRunnerResultsRequestObject struct {
 	RunId  RunnerRunID `json:"run_id"`
 	Params PostRunnerResultsParams
@@ -4321,6 +6123,18 @@ type StrictServerInterface interface {
 	// DownloadArtifact Redirect to a 5-minute download URL
 	// (GET /v1/orgs/{org}/artifacts/{artifact_id}/download)
 	DownloadArtifact(ctx context.Context, request DownloadArtifactRequestObject) (DownloadArtifactResponseObject, error)
+	// ListFlows The org's flows, by repository and slug
+	// (GET /v1/orgs/{org}/flows)
+	ListFlows(ctx context.Context, request ListFlowsRequestObject) (ListFlowsResponseObject, error)
+	// ListFlowVersions A flow's versions, newest first
+	// (GET /v1/orgs/{org}/flows/{flow_id}/versions)
+	ListFlowVersions(ctx context.Context, request ListFlowVersionsRequestObject) (ListFlowVersionsResponseObject, error)
+	// ApproveFlowVersion Approve a draft or healed version for replay
+	// (POST /v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve)
+	ApproveFlowVersion(ctx context.Context, request ApproveFlowVersionRequestObject) (ApproveFlowVersionResponseObject, error)
+	// ExportFlowVersion Download a version as a Playwright Test file
+	// (GET /v1/orgs/{org}/flows/{flow_id}/versions/{version}/export)
+	ExportFlowVersion(ctx context.Context, request ExportFlowVersionRequestObject) (ExportFlowVersionResponseObject, error)
 	// StartGithubInstall Start connecting GitHub (browser navigation)
 	// (GET /v1/orgs/{org}/github/install)
 	StartGithubInstall(ctx context.Context, request StartGithubInstallRequestObject) (StartGithubInstallResponseObject, error)
@@ -4378,6 +6192,18 @@ type StrictServerInterface interface {
 	// PostRunnerEvents Report phase progress
 	// (POST /v1/runner/runs/{run_id}/events)
 	PostRunnerEvents(ctx context.Context, request PostRunnerEventsRequestObject) (PostRunnerEventsResponseObject, error)
+	// PostRunnerFlowDrafts Save the flows exploring recorded, as drafts for review
+	// (POST /v1/runner/runs/{run_id}/flow-drafts)
+	PostRunnerFlowDrafts(ctx context.Context, request PostRunnerFlowDraftsRequestObject) (PostRunnerFlowDraftsResponseObject, error)
+	// PostRunnerFlowRun Record how running one flow version went, step by step
+	// (POST /v1/runner/runs/{run_id}/flow-runs)
+	PostRunnerFlowRun(ctx context.Context, request PostRunnerFlowRunRequestObject) (PostRunnerFlowRunResponseObject, error)
+	// PostRunnerHealedVersion Save a healed version for review
+	// (POST /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed)
+	PostRunnerHealedVersion(ctx context.Context, request PostRunnerHealedVersionRequestObject) (PostRunnerHealedVersionResponseObject, error)
+	// ListRunnerFlows The repository's approved flows, to replay
+	// (GET /v1/runner/runs/{run_id}/flows)
+	ListRunnerFlows(ctx context.Context, request ListRunnerFlowsRequestObject) (ListRunnerFlowsResponseObject, error)
 	// PostRunnerResults Report the run's findings and finish it
 	// (POST /v1/runner/runs/{run_id}/results)
 	PostRunnerResults(ctx context.Context, request PostRunnerResultsRequestObject) (PostRunnerResultsResponseObject, error)
@@ -4854,6 +6680,116 @@ func (sh *strictHandler) DownloadArtifact(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DownloadArtifactResponseObject); ok {
 		if err := validResponse.VisitDownloadArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFlows operation middleware
+func (sh *strictHandler) ListFlows(w http.ResponseWriter, r *http.Request, org OrgSlug, params ListFlowsParams) {
+	var request ListFlowsRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListFlows(ctx, request.(ListFlowsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFlows")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFlowsResponseObject); ok {
+		if err := validResponse.VisitListFlowsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFlowVersions operation middleware
+func (sh *strictHandler) ListFlowVersions(w http.ResponseWriter, r *http.Request, org OrgSlug, flowId FlowID) {
+	var request ListFlowVersionsRequestObject
+
+	request.Org = org
+	request.FlowId = flowId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListFlowVersions(ctx, request.(ListFlowVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFlowVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFlowVersionsResponseObject); ok {
+		if err := validResponse.VisitListFlowVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveFlowVersion operation middleware
+func (sh *strictHandler) ApproveFlowVersion(w http.ResponseWriter, r *http.Request, org OrgSlug, flowId FlowID, version FlowVersionNumber) {
+	var request ApproveFlowVersionRequestObject
+
+	request.Org = org
+	request.FlowId = flowId
+	request.Version = version
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApproveFlowVersion(ctx, request.(ApproveFlowVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveFlowVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveFlowVersionResponseObject); ok {
+		if err := validResponse.VisitApproveFlowVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportFlowVersion operation middleware
+func (sh *strictHandler) ExportFlowVersion(w http.ResponseWriter, r *http.Request, org OrgSlug, flowId FlowID, version FlowVersionNumber) {
+	var request ExportFlowVersionRequestObject
+
+	request.Org = org
+	request.FlowId = flowId
+	request.Version = version
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportFlowVersion(ctx, request.(ExportFlowVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportFlowVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportFlowVersionResponseObject); ok {
+		if err := validResponse.VisitExportFlowVersionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5410,6 +7346,135 @@ func (sh *strictHandler) PostRunnerEvents(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// PostRunnerFlowDrafts operation middleware
+func (sh *strictHandler) PostRunnerFlowDrafts(w http.ResponseWriter, r *http.Request, runId RunnerRunID, params PostRunnerFlowDraftsParams) {
+	var request PostRunnerFlowDraftsRequestObject
+
+	request.RunId = runId
+	request.Params = params
+
+	var body PostRunnerFlowDraftsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostRunnerFlowDrafts(ctx, request.(PostRunnerFlowDraftsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostRunnerFlowDrafts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostRunnerFlowDraftsResponseObject); ok {
+		if err := validResponse.VisitPostRunnerFlowDraftsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostRunnerFlowRun operation middleware
+func (sh *strictHandler) PostRunnerFlowRun(w http.ResponseWriter, r *http.Request, runId RunnerRunID, params PostRunnerFlowRunParams) {
+	var request PostRunnerFlowRunRequestObject
+
+	request.RunId = runId
+	request.Params = params
+
+	var body PostRunnerFlowRunJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostRunnerFlowRun(ctx, request.(PostRunnerFlowRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostRunnerFlowRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostRunnerFlowRunResponseObject); ok {
+		if err := validResponse.VisitPostRunnerFlowRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostRunnerHealedVersion operation middleware
+func (sh *strictHandler) PostRunnerHealedVersion(w http.ResponseWriter, r *http.Request, runId RunnerRunID, versionId openapi_types.UUID, params PostRunnerHealedVersionParams) {
+	var request PostRunnerHealedVersionRequestObject
+
+	request.RunId = runId
+	request.VersionId = versionId
+	request.Params = params
+
+	var body PostRunnerHealedVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostRunnerHealedVersion(ctx, request.(PostRunnerHealedVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostRunnerHealedVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostRunnerHealedVersionResponseObject); ok {
+		if err := validResponse.VisitPostRunnerHealedVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRunnerFlows operation middleware
+func (sh *strictHandler) ListRunnerFlows(w http.ResponseWriter, r *http.Request, runId RunnerRunID) {
+	var request ListRunnerFlowsRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRunnerFlows(ctx, request.(ListRunnerFlowsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRunnerFlows")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRunnerFlowsResponseObject); ok {
+		if err := validResponse.VisitListRunnerFlowsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostRunnerResults operation middleware
 func (sh *strictHandler) PostRunnerResults(w http.ResponseWriter, r *http.Request, runId RunnerRunID, params PostRunnerResultsParams) {
 	var request PostRunnerResultsRequestObject
@@ -5449,126 +7514,168 @@ func (sh *strictHandler) PostRunnerResults(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"e/zHyR8nyFz+awA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

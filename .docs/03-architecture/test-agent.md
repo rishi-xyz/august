@@ -2,7 +2,7 @@
 
 > **TL;DR:**
 > - **Deterministic by default, AI by exception.**
-> - Approved flows are stored as Playwright code and replayed with **no LLM calls**.
+> - Approved flows are stored as structured steps (with a Playwright script for review and export) and replayed with **no LLM calls**.
 > - The LLM is used to explore new flows, heal broken locators, judge fuzzy assertions, and triage.
 > - Impact mode picks flows using per-flow code coverage recorded on earlier runs.
 
@@ -10,7 +10,7 @@
 | Term | Meaning |
 |---|---|
 | **Flow** | A named user journey, e.g. "sign up → create project → invite member". It belongs to a repo. |
-| **Flow version** | An immutable Playwright script + metadata for a flow. Status: `draft` (AI-explored), `approved`, `healed` (auto-fixed, pending review), `retired`. |
+| **Flow version** | An immutable list of structured steps (the replay source), its Playwright script (for review and export) and metadata for a flow. Status: `draft` (AI-explored), `approved`, `healed` (auto-fixed, pending review), `retired`. |
 | **Step** | One action or assertion in a flow run. Captures a screenshot, DOM snapshot ref, console and network. |
 | **Flow graph** | Pages (nodes) and actions (edges) discovered during exploration. Used to propose flows. |
 | **Coverage map** | For each flow version, the set of source files executed while it ran. Used by impact mode. |
@@ -24,6 +24,8 @@
 | **Judge** | An assertion needs semantic judgement ("error message is shown") | Yes, small model |
 
 **Replay and heal, built in 4.4 (agent side, `agent/src/run/heal.ts`):** replay is `runFlow` over a version's structured steps, with no model. With healing on, an interaction step (click, fill, select, press) whose target no longer matches exactly one element goes to the mid model (`heal` purpose, prompt `prompts/heal.md`). The model sees the step's code, the failure and the page, and answers with `retarget` (a new target, validated with zod) or `give_up`. The step is then run with the new target, which verifies it; a failing proposal goes back to the model once more (2 attempts). Assertions and waits are never healed, because a missing element may be the bug the flow exists to catch. A healed run passes, marks each healed step with `healedFrom`, and returns the full healed step list as a `healed` version for review.
+
+**Flow storage, built in 4.4 (control plane, `backend/internal/flow`):** the runner fetches the repository's approved versions with their structured steps (`GET …/flows`), uploads explored flows as drafts, healed step lists as `healed` versions of the version they healed, and each flow run step by step with its screenshots and `healedFrom` targets (runner endpoints in [api](api.md#flows-built-in-44)). Nothing replays until a person approves it, and a healed version waits for review like a draft. Versions are immutable and one per flow is approved ([data-model](data-model.md#flows-built-in-44)). The agent's zod `Step`, `Target` and `FlowDraft` types are the contract's, both ways: `agent/src/explore/contract.test.ts` fails `tsc` when either drifts. `agent/src/run/report.ts` turns a replay's result into the contract's bodies: the flow run (`replay`, or `heal` when a step was healed; screenshots by their uploaded artifact IDs) and the healed version, proposed only when the healed flow then passed end to end, so every proposed step was verified. Calling these endpoints from a run is the run pipeline's job (4.9).
 
 ## Explore loop
 1. **Observe:** URL, accessibility tree (pruned), visible text, and a screenshot only when needed (it costs tokens).

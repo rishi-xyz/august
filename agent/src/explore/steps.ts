@@ -46,8 +46,10 @@ export const StepArgs = {
 
 /** A step's action. */
 export type Action = keyof typeof StepArgs;
-/** One recorded step. */
-export type Step = { [A in Action]: { action: A } & z.infer<(typeof StepArgs)[A]> }[Action];
+/** A step of one action, as an intersection. */
+type Recorded<A extends Action> = { action: A } & z.infer<(typeof StepArgs)[A]>;
+/** One recorded step: the contract's Step (checked in contract.test.ts). */
+export type Step = { [A in Action]: { [K in keyof Recorded<A>]: Recorded<A>[K] } }[Action];
 
 /** What running steps needs. */
 export interface StepContext {

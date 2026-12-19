@@ -30,6 +30,11 @@ func TestEnumsMatchOpenAPI(t *testing.T) {
 		{"RunMode", values(store.AllRunModeValues())},
 		{"ArtifactKind", values(store.AllArtifactKindValues())},
 		{"LLMPurpose", values(store.AllLlmPurposeValues())},
+		{"FlowOrigin", values(store.AllFlowOriginValues())},
+		{"FlowVersionStatus", values(store.AllFlowVersionStatusValues())},
+		{"FlowRunMode", values(store.AllFlowRunModeValues())},
+		{"FlowRunStatus", values(store.AllFlowRunStatusValues())},
+		{"StepStatus", values(store.AllStepStatusValues())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.schema, func(t *testing.T) {

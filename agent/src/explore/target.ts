@@ -20,7 +20,7 @@ export const Target = z
   .object({
     kind: z.enum(LOCATOR_PREFERENCE as [LocatorKind, ...LocatorKind[]]),
     value: z.string().min(1).max(500),
-    name: z.string().min(1).max(500).optional(),
+    name: z.string().min(1).max(500).exactOptional(),
   })
   .strict()
   .describe(

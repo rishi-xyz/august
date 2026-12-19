@@ -1249,6 +1249,7 @@ type FlowRun struct {
 	Mode          FlowRunMode
 	Status        FlowRunStatus
 	DurationMs    *int32
+	CreatedAt     time.Time
 }
 
 type FlowVersion struct {
@@ -1261,6 +1262,11 @@ type FlowVersion struct {
 	CoverageFiles    []string
 	CreatedFromRunID *uuid.UUID
 	CreatedAt        time.Time
+	Description      string
+	Steps            []byte
+	HealedFromID     *uuid.UUID
+	ApprovedBy       *uuid.UUID
+	ApprovedAt       *time.Time
 }
 
 type GithubInstallation struct {
@@ -1409,11 +1415,13 @@ type Step struct {
 	FlowRunID            uuid.UUID
 	Index                int32
 	Action               string
-	Locator              *string
 	Status               StepStatus
 	ScreenshotArtifactID *uuid.UUID
 	DurationMs           *int32
 	Error                *string
+	RunID                uuid.UUID
+	Code                 string
+	HealedFrom           []byte
 }
 
 type Suppression struct {

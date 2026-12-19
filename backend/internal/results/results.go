@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/august-dev/august/backend/internal/artifact"
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/store"
@@ -198,14 +199,10 @@ func checkReplays(r *Reproduction) error {
 // insert stores one finding with its evidence and reports whether it is new
 // to the repository.
 func insert(ctx context.Context, tx *store.Tx, run store.Run, f Finding) (bool, error) {
-	for _, id := range f.Evidence {
-		owner, err := tx.GetArtifactRun(ctx, store.GetArtifactRunParams{OrgID: run.OrgID, ID: id})
-		if errors.Is(err, store.ErrNotFound) || (err == nil && owner != run.ID) {
-			return false, fmt.Errorf("%w: evidence %s is not an artifact of this run", ErrInvalid, id)
-		}
-		if err != nil {
-			return false, fmt.Errorf("load evidence: %w", err)
-		}
+	if err := artifact.CheckOwned(ctx, tx.Queries, run, f.Evidence); errors.Is(err, artifact.ErrNotOwned) {
+		return false, fmt.Errorf("%w: evidence: %w", ErrInvalid, err)
+	} else if err != nil {
+		return false, err
 	}
 	seen, err := tx.FingerprintInBaseline(ctx, store.FingerprintInBaselineParams{
 		OrgID: run.OrgID, RepoID: run.RepoID, Fingerprint: f.Fingerprint, RunID: run.ID,

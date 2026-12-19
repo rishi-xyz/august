@@ -16,3 +16,8 @@ RETURNING *;
 SELECT * FROM artifacts
 WHERE org_id = @org_id AND run_id = @run_id AND uploaded_at IS NOT NULL
 ORDER BY id;
+
+-- name: CountRunArtifacts :one
+-- How many of ids are artifacts of the run.
+SELECT count(*)::integer FROM artifacts
+WHERE org_id = @org_id AND run_id = @run_id AND id = ANY(@ids::uuid[]);

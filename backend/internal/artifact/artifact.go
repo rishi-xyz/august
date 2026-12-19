@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"mime"
 	"net/http"
 	"slices"
@@ -60,6 +61,7 @@ var (
 	ErrInvalid     = errors.New("invalid artifact")
 	ErrNotFound    = errors.New("no such artifact")
 	ErrNotUploaded = errors.New("artifact not uploaded")
+	ErrNotOwned    = errors.New("not an artifact of this run")
 )
 
 // Spec describes one file a runner wants to upload.
@@ -174,6 +176,27 @@ func (s *Service) get(ctx context.Context, orgID, id uuid.UUID) (store.Artifact,
 		return store.Artifact{}, fmt.Errorf("load artifact: %w", err)
 	}
 	return a, nil
+}
+
+// CheckOwned returns ErrNotOwned unless every id is an artifact of run, so
+// a runner can refer only to its own run's artifacts. q is the store's
+// queries or a transaction's.
+func CheckOwned(ctx context.Context, q *store.Queries, run store.Run, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	set := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	n, err := q.CountRunArtifacts(ctx, store.CountRunArtifactsParams{OrgID: run.OrgID, RunID: run.ID, Ids: slices.Collect(maps.Keys(set))})
+	if err != nil {
+		return fmt.Errorf("load artifacts: %w", err)
+	}
+	if int(n) != len(set) {
+		return ErrNotOwned
+	}
+	return nil
 }
 
 // key is where an artifact's object lives.

@@ -491,6 +491,88 @@ paths:
       responses:
         "302": { description: Redirect to the storage URL. }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/flows:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listFlows
+      summary: The org's flows, by repository and slug
+      tags: [flows]
+      x-august-capability: view
+      parameters:
+        - { name: repo_id, in: query, description: Only this repository's flows., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Flows.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Flow" }
+  /v1/orgs/{org}/flows/{flow_id}/versions:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - $ref: "#/components/parameters/FlowID"
+    get:
+      operationId: listFlowVersions
+      summary: A flow's versions, newest first
+      tags: [flows]
+      x-august-capability: view
+      responses:
+        "200":
+          description: Versions, with their steps and script.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/FlowVersion" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/flows/{flow_id}/versions/{version}/approve:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - $ref: "#/components/parameters/FlowID"
+      - $ref: "#/components/parameters/FlowVersionNumber"
+    post:
+      operationId: approveFlowVersion
+      summary: Approve a draft or healed version for replay
+      description: >
+        Replay runs the approved version, so the flow's previously approved
+        version is retired. Approving the approved version again changes
+        nothing; a retired version cannot be approved (409).
+      tags: [flows]
+      x-august-capability: triage
+      responses:
+        "200":
+          description: The approved version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlowVersion" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/flows/{flow_id}/versions/{version}/export:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - $ref: "#/components/parameters/FlowID"
+      - $ref: "#/components/parameters/FlowVersionNumber"
+    get:
+      operationId: exportFlowVersion
+      summary: Download a version as a Playwright Test file
+      description: >
+        The script the runner recorded with the version, as an attachment
+        named <slug>.v<version>.spec.ts. Test-user values are read from the
+        AUGUST_VARS environment variable, never stored in the script.
+      tags: [flows]
+      x-august-capability: view
+      responses:
+        "200":
+          description: The script.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            text/plain:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/github/setup:
     get:
       operationId: githubSetup
@@ -666,6 +748,111 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/flows:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+    get:
+      operationId: listRunnerFlows
+      summary: The repository's approved flows, to replay
+      description: >
+        Each flow's approved version with its structured steps. Replay runs
+        the steps, never generated code, and calls no model.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      responses:
+        "200":
+          description: Approved flows, by slug.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayFlows" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/flow-drafts:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: postRunnerFlowDrafts
+      summary: Save the flows exploring recorded, as drafts for review
+      description: >
+        Each draft becomes a draft version of the repository's flow with the
+        same slug (made from its name), created if missing. A draft whose
+        steps equal a live (not retired) version of that flow is not stored
+        again: that version is returned.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FlowDrafts" }
+      responses:
+        "200":
+          description: One version per draft, in order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunnerFlowVersions" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/flow-versions/{version_id}/healed:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+      - { name: version_id, in: path, required: true, description: "The version that was healed, one of the run's repository's.", schema: { type: string, format: uuid } }
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: postRunnerHealedVersion
+      summary: Save a healed version for review
+      description: >
+        A new version of the same flow, with status healed and healed_from
+        set, made by a replay whose broken locators were healed. Like a
+        draft, steps equal to a live version's return that version.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HealedVersion" }
+      responses:
+        "200":
+          description: The healed version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlowVersion" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs/{run_id}/flow-runs:
+    parameters:
+      - $ref: "#/components/parameters/RunnerRunID"
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: postRunnerFlowRun
+      summary: Record how running one flow version went, step by step
+      description: >
+        The version must be one of the run's repository's, and every
+        screenshot an artifact of this run.
+      tags: [runner]
+      security: [{ runToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FlowRunReport" }
+      responses:
+        "201":
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlowRun" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/runner/runs/{run_id}/llm/v1/messages:
     parameters:
       - $ref: "#/components/parameters/RunnerRunID"
@@ -723,6 +910,8 @@ components:
         Retries with the same key get the first response again; the same key
         with a different body is refused (422). Keys are kept for 7 days.
       schema: { type: string, minLength: 1, maxLength: 200 }
+    FlowID: { name: flow_id, in: path, required: true, schema: { type: string, format: uuid } }
+    FlowVersionNumber: { name: version, in: path, required: true, description: The version number, from 1., schema: { type: integer, format: int32, minimum: 1 } }
     OAuthCode: { name: code, in: query, description: GitHub's authorization code., schema: { type: string } }
     OAuthState: { name: state, in: query, description: Must match the flow's state cookie., schema: { type: string } }
     OAuthError: { name: error, in: query, description: Set by GitHub when the user denies access., schema: { type: string } }
@@ -1157,3 +1346,248 @@ components:
         confidence: { type: number, minimum: 0, maximum: 1 }
         reproduction: { $ref: "#/components/schemas/Reproduction" }
         status: { $ref: "#/components/schemas/FindingStatus" }
+    LocatorKind:
+      description: How a target names its element, most stable first (agent/src/locator/strategy.ts).
+      type: string
+      enum: [role, label, testId, text, css]
+    Target:
+      description: >
+        The element a step acts on: an ARIA role and accessible name, a
+        label, a test ID, exact text, or CSS as a last resort.
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind: { $ref: "#/components/schemas/LocatorKind" }
+        value: { type: string, minLength: 1, maxLength: 500 }
+        name: { type: string, minLength: 1, maxLength: 500, description: "The accessible name, for role." }
+    StepAction:
+      type: string
+      enum: [goto, click, fill, select, press, assert_visible, assert_text, wait_for]
+    StepGoto:
+      type: object
+      additionalProperties: false
+      required: [action, url]
+      properties:
+        action: { type: string, enum: [goto] }
+        url: { type: string, minLength: 1, maxLength: 2000, description: "A path in the app or a URL on its origin." }
+    StepClick:
+      type: object
+      additionalProperties: false
+      required: [action, target]
+      properties:
+        action: { type: string, enum: [click] }
+        target: { $ref: "#/components/schemas/Target" }
+    StepFill:
+      type: object
+      additionalProperties: false
+      required: [action, target, value]
+      properties:
+        action: { type: string, enum: [fill] }
+        target: { $ref: "#/components/schemas/Target" }
+        value: { type: string, maxLength: 2000, description: "{{name}} inserts a test-user variable." }
+    StepSelect:
+      type: object
+      additionalProperties: false
+      required: [action, target, option]
+      properties:
+        action: { type: string, enum: [select] }
+        target: { $ref: "#/components/schemas/Target" }
+        option: { type: string, minLength: 1, maxLength: 500 }
+    StepPress:
+      type: object
+      additionalProperties: false
+      required: [action, target, key]
+      properties:
+        action: { type: string, enum: [press] }
+        target: { $ref: "#/components/schemas/Target" }
+        key: { type: string, minLength: 1, maxLength: 50 }
+    StepAssertVisible:
+      type: object
+      additionalProperties: false
+      required: [action, target]
+      properties:
+        action: { type: string, enum: [assert_visible] }
+        target: { $ref: "#/components/schemas/Target" }
+    StepAssertText:
+      type: object
+      additionalProperties: false
+      required: [action, target, text]
+      properties:
+        action: { type: string, enum: [assert_text] }
+        target: { $ref: "#/components/schemas/Target" }
+        text: { type: string, minLength: 1, maxLength: 500 }
+    StepWaitFor:
+      type: object
+      additionalProperties: false
+      required: [action, target]
+      properties:
+        action: { type: string, enum: [wait_for] }
+        target: { $ref: "#/components/schemas/Target" }
+    Step:
+      description: >
+        One action or assertion of a flow, as the agent records and replays
+        it (agent/src/explore/steps.ts, checked against this at compile time).
+      oneOf:
+        - $ref: "#/components/schemas/StepGoto"
+        - $ref: "#/components/schemas/StepClick"
+        - $ref: "#/components/schemas/StepFill"
+        - $ref: "#/components/schemas/StepSelect"
+        - $ref: "#/components/schemas/StepPress"
+        - $ref: "#/components/schemas/StepAssertVisible"
+        - $ref: "#/components/schemas/StepAssertText"
+        - $ref: "#/components/schemas/StepWaitFor"
+      discriminator:
+        propertyName: action
+        mapping:
+          goto: "#/components/schemas/StepGoto"
+          click: "#/components/schemas/StepClick"
+          fill: "#/components/schemas/StepFill"
+          select: "#/components/schemas/StepSelect"
+          press: "#/components/schemas/StepPress"
+          assert_visible: "#/components/schemas/StepAssertVisible"
+          assert_text: "#/components/schemas/StepAssertText"
+          wait_for: "#/components/schemas/StepWaitFor"
+    FlowSteps:
+      description: A flow's steps in order. The API checks every step against Step.
+      type: array
+      minItems: 1
+      maxItems: 100
+      items: { $ref: "#/components/schemas/Step" }
+    FlowScript:
+      description: The flow as a Playwright Test file, for review and export; never run by August.
+      type: string
+      minLength: 1
+      maxLength: 200000
+    FlowOrigin:
+      type: string
+      enum: [explored, manual]
+    FlowVersionStatus:
+      description: >
+        draft (explored, awaiting review), approved (what replay runs; one
+        per flow), healed (replay healed a locator, awaiting review), retired.
+      type: string
+      enum: [draft, approved, healed, retired]
+    FlowRunMode:
+      type: string
+      enum: [replay, heal, explore]
+    FlowRunStatus:
+      type: string
+      enum: [pending, running, passed, failed, skipped]
+    StepStatus:
+      type: string
+      enum: [passed, failed, skipped]
+    Flow:
+      type: object
+      required: [id, repo_id, name, slug, origin, smoke, latest_version, pending_review, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        repo_id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        origin: { $ref: "#/components/schemas/FlowOrigin" }
+        smoke: { type: boolean, description: Always replayed, whatever the diff touches. }
+        latest_version: { type: integer, format: int32 }
+        approved_version: { type: integer, format: int32, description: Absent until a version is approved. }
+        pending_review: { type: integer, format: int32, description: Draft and healed versions awaiting review. }
+        created_at: { type: string, format: date-time }
+    FlowVersion:
+      description: Immutable once written; only its status moves (draft or healed → approved → retired).
+      type: object
+      required: [id, flow_id, version, status, description, steps, script, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        flow_id: { type: string, format: uuid }
+        version: { type: integer, format: int32 }
+        status: { $ref: "#/components/schemas/FlowVersionStatus" }
+        description: { type: string }
+        steps: { $ref: "#/components/schemas/FlowSteps" }
+        script: { $ref: "#/components/schemas/FlowScript" }
+        healed_from: { type: string, format: uuid, description: The version this one healed. }
+        created_from_run_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        approved_by: { type: string, format: uuid, description: "The approving user, unless they were deleted." }
+        approved_at: { type: string, format: date-time }
+    ReplayFlow:
+      type: object
+      required: [flow_id, slug, name, smoke, version_id, version, steps]
+      properties:
+        flow_id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        smoke: { type: boolean }
+        version_id: { type: string, format: uuid, description: The approved version; send it with the flow run. }
+        version: { type: integer, format: int32 }
+        steps: { $ref: "#/components/schemas/FlowSteps" }
+    ReplayFlows:
+      type: object
+      required: [flows]
+      properties:
+        flows:
+          type: array
+          items: { $ref: "#/components/schemas/ReplayFlow" }
+    FlowDraft:
+      description: A flow exploring recorded (agent/src/explore/explore.ts, checked against this at compile time).
+      type: object
+      required: [name, description, steps, script]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        steps: { $ref: "#/components/schemas/FlowSteps" }
+        script: { $ref: "#/components/schemas/FlowScript" }
+    FlowDrafts:
+      type: object
+      required: [drafts]
+      properties:
+        drafts:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { $ref: "#/components/schemas/FlowDraft" }
+    RunnerFlowVersions:
+      type: object
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items: { $ref: "#/components/schemas/FlowVersion" }
+    HealedVersion:
+      type: object
+      required: [steps, script]
+      properties:
+        steps: { $ref: "#/components/schemas/FlowSteps" }
+        script: { $ref: "#/components/schemas/FlowScript" }
+    StepResult:
+      type: object
+      required: [action, code, status, duration_ms]
+      properties:
+        action: { $ref: "#/components/schemas/StepAction" }
+        code: { type: string, minLength: 1, maxLength: 5000, description: The step as Playwright code. }
+        status: { $ref: "#/components/schemas/StepStatus" }
+        duration_ms: { type: integer, format: int32, minimum: 0 }
+        error: { type: string, maxLength: 5000, description: "Why the step failed, scrubbed of test-user values." }
+        screenshot: { type: string, format: uuid, description: An uploaded artifact of this run. }
+        healed_from: { $ref: "#/components/schemas/Target" }
+    FlowRunReport:
+      type: object
+      required: [flow_version_id, mode, status, duration_ms, steps]
+      properties:
+        flow_version_id: { type: string, format: uuid, description: The version that ran. }
+        mode: { $ref: "#/components/schemas/FlowRunMode" }
+        status: { $ref: "#/components/schemas/FlowRunStatus" }
+        duration_ms: { type: integer, format: int32, minimum: 0 }
+        steps:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/StepResult" }
+    FlowRun:
+      type: object
+      required: [id, run_id, flow_version_id, mode, status, duration_ms, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        run_id: { type: string, format: uuid }
+        flow_version_id: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/FlowRunMode" }
+        status: { $ref: "#/components/schemas/FlowRunStatus" }
+        duration_ms: { type: integer, format: int32 }
+        created_at: { type: string, format: date-time }

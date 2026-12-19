@@ -131,3 +131,36 @@ func TestUploadAndDownload(t *testing.T) {
 		t.Errorf("listed %d artifacts, want 2", len(arts))
 	}
 }
+
+func TestCheckOwned(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	other, err := e.store.CreateRun(t.Context(), testutil.Fixture{Org: store.Org{ID: e.run.OrgID}, Repo: store.Repo{ID: e.run.RepoID}}.PushRun())
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepare := func(run store.Run) uuid.UUID {
+		t.Helper()
+		ups, err := e.svc.PrepareUploads(t.Context(), run, []artifact.Spec{spec(store.ArtifactKindLog, "a.log", "text/plain", "x")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ups[0].Artifact.ID
+	}
+	own, theirs := prepare(e.run), prepare(other)
+	for name, tc := range map[string]struct {
+		ids  []uuid.UUID
+		want error
+	}{
+		"none":              {nil, nil},
+		"own":               {[]uuid.UUID{own}, nil},
+		"own, twice":        {[]uuid.UUID{own, own}, nil},
+		"another run's":     {[]uuid.UUID{own, theirs}, artifact.ErrNotOwned},
+		"unknown":           {[]uuid.UUID{uuid.New()}, artifact.ErrNotOwned},
+		"unknown, repeated": {[]uuid.UUID{own, uuid.New(), own}, artifact.ErrNotOwned},
+	} {
+		if err := artifact.CheckOwned(t.Context(), e.store.Queries, e.run, tc.ids); !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
+			t.Errorf("%s: %v, want %v", name, err, tc.want)
+		}
+	}
+}

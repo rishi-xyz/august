@@ -77,6 +77,19 @@ func ExecSQL(t testing.TB, url, sql string) {
 	})
 }
 
+// TryExecSQL runs one raw statement on the database at url and returns its
+// error. Tests use it to prove the database itself refuses a change that no
+// app query makes, e.g. rewriting an immutable row.
+func TryExecSQL(t testing.TB, url, sql string) error {
+	t.Helper()
+	var err error
+	withConn(t, url, func(ctx context.Context, conn *pgx.Conn) error {
+		_, err = conn.Exec(ctx, sql)
+		return nil
+	})
+	return err
+}
+
 // QueryInt runs a query returning one integer (e.g. a count) on the database at url.
 func QueryInt(t testing.TB, url, sql string) int64 {
 	t.Helper()
