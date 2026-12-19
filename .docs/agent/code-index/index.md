@@ -1289,6 +1289,7 @@
 |---|---|
 | `scripts/check-links.sh` | check-links.sh — fail if any relative Markdown link in the repo points to a missing file. |
 | `scripts/commit.sh` | commit.sh — the ONLY way to commit in this repo (rule R6, .docs/rules/workflow/commits.md). |
+| `scripts/loopback-only.sh` | loopback-only.sh — run a command in a network namespace holding only loopback. |
 | `scripts/release.sh` | release.sh — build and pin releases of the open-source `august` runner CLI |
 | `scripts/setup.sh` | setup.sh — one-time setup after cloning: prerequisites check, git hooks, JS deps, Go tools, test browser. |
 | `scripts/checks/todo-format.sh` | todo-format.sh — enforce rule R5 code marking: TODO/FIXME must read TODO(owner, #issue): text. |

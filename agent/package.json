@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "../scripts/loopback-only.sh vitest run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
