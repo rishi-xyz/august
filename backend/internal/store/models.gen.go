@@ -13,6 +13,61 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type ApiTokenScope string
+
+const (
+	ApiTokenScopeRunner ApiTokenScope = "runner"
+)
+
+func (e *ApiTokenScope) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ApiTokenScope(s)
+	case string:
+		*e = ApiTokenScope(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ApiTokenScope: %T", src)
+	}
+	return nil
+}
+
+type NullApiTokenScope struct {
+	ApiTokenScope ApiTokenScope
+	Valid         bool // Valid is true if ApiTokenScope is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullApiTokenScope) Scan(value interface{}) error {
+	if value == nil {
+		ns.ApiTokenScope, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ApiTokenScope.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullApiTokenScope) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ApiTokenScope), nil
+}
+
+func (e ApiTokenScope) Valid() bool {
+	switch e {
+	case ApiTokenScopeRunner:
+		return true
+	}
+	return false
+}
+
+func AllApiTokenScopeValues() []ApiTokenScope {
+	return []ApiTokenScope{
+		ApiTokenScopeRunner,
+	}
+}
+
 type ArtifactKind string
 
 const (
@@ -1184,6 +1239,19 @@ func AllSuppressionScopeValues() []SuppressionScope {
 		SuppressionScopeFlow,
 		SuppressionScopePath,
 	}
+}
+
+type ApiToken struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Name       string
+	Scope      ApiTokenScope
+	Prefix     string
+	TokenHash  []byte
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
 }
 
 type Artifact struct {

@@ -120,8 +120,17 @@ func (r redirect) VisitStartGithubLoginResponse(w http.ResponseWriter) error { r
 // VisitGithubLoginCallbackResponse writes the response.
 func (r redirect) VisitGithubLoginCallbackResponse(w http.ResponseWriter) error { return r.write(w) }
 
+// cacheNoStore keeps a response, often one holding a secret, out of every cache.
+const cacheNoStore = "no-store"
+
 // noStore keeps auth responses out of every cache.
-func noStore(w http.ResponseWriter) { w.Header().Set("Cache-Control", "no-store") }
+func noStore(w http.ResponseWriter) { w.Header().Set("Cache-Control", cacheNoStore) }
+
+// noStoreHeader is cacheNoStore for a generated response's Cache-Control.
+func noStoreHeader() *string {
+	v := cacheNoStore
+	return &v
+}
 
 // deref returns *p, or "" when p is nil.
 func deref(p *string) string {

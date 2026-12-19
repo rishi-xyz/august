@@ -13,6 +13,7 @@ import (
 
 	"github.com/august-dev/august/runner/pipeline"
 	"github.com/august-dev/august/runner/result"
+	"github.com/august-dev/august/runner/upload"
 )
 
 // Environment variables `august run` reads. Secrets come only from the
@@ -21,7 +22,33 @@ const (
 	// envToken is an org API token; with it, results go to the dashboard
 	// (checklist 6.3). Without it, the report is local only.
 	envToken = "AUGUST_TOKEN"
+	// envAPIURL is the August API's origin, required with envToken. There
+	// is no default: a token must only ever go where its owner points it.
+	envAPIURL = "AUGUST_API_URL"
 )
+
+// uploadTarget reads where a run's results go from the environment: an
+// org API token and the API's origin, or both empty for a local report
+// only. A malformed token or URL is refused before anything is sent.
+func uploadTarget(getenv func(string) string) (token, apiURL string, err error) {
+	token, raw := getenv(envToken), getenv(envAPIURL)
+	if token == "" {
+		if raw != "" {
+			return "", "", fmt.Errorf("%s is set but %s is not: set both to upload, or neither for a local report", envAPIURL, envToken)
+		}
+		return "", "", nil
+	}
+	if err := upload.CheckToken(token); err != nil {
+		return "", "", fmt.Errorf("%s: %w", envToken, err)
+	}
+	if raw == "" {
+		return "", "", fmt.Errorf("%s is required with %s", envAPIURL, envToken)
+	}
+	if apiURL, err = upload.CheckBaseURL(raw); err != nil {
+		return "", "", fmt.Errorf("%s: %w", envAPIURL, err)
+	}
+	return token, apiURL, nil
+}
 
 // runRun runs the whole pipeline on a checkout: the self-hosted mode.
 func runRun(args []string, stdout, stderr io.Writer) int {
@@ -33,12 +60,16 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	defer func() { _ = rp.root.Close() }()
+	token, apiURL, err := uploadTarget(os.Getenv)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "august run:", err)
+		return exitUsage
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	token := os.Getenv(envToken)
 	res, err := pipeline.Run(ctx, pipeline.Options{
 		Root: rp.root, Config: rp.config, Reasons: rp.reasons, ConfigFile: rp.file,
-		OutDir: *out, Version: version, Token: token, Getenv: os.LookupEnv,
+		OutDir: *out, Version: version, Token: token, APIURL: apiURL, Getenv: os.LookupEnv,
 		Log: slog.New(slog.NewJSONHandler(stderr, nil)),
 	})
 	if err != nil {

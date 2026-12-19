@@ -29,6 +29,7 @@ import (
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/results"
+	"github.com/august-dev/august/backend/internal/selfhosted"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
 
@@ -51,6 +52,8 @@ type Options struct {
 	S3 config.S3
 	// LLM is the gateway's provider key and budget.
 	LLM config.LLM
+	// RunTimeout bounds a self-hosted run's token (config.Config.RunTimeout).
+	RunTimeout time.Duration
 	// HTTPClient calls GitHub; nil uses one with a 10-second timeout.
 	HTTPClient *http.Client
 }
@@ -72,7 +75,8 @@ func New(o Options) (http.Handler, error) {
 	inv := invite.New(invite.Options{Store: o.Store, Jobs: q, PublicURL: o.PublicURL, Log: o.Log})
 	return newHandler(&Server{
 		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)),
-		Results: results.New(o.Store, q), LLM: gateway.New(o.Store, o.LLM), Flows: flow.New(o.Store), Jobs: q, Store: o.Store, Log: o.Log,
+		Results: results.New(o.Store, q), LLM: gateway.New(o.Store, o.LLM), Flows: flow.New(o.Store),
+		SelfHosted: selfhosted.New(o.Store, q, o.RunTimeout), Jobs: q, Store: o.Store, Log: o.Log,
 	}, o.PublicURL)
 }
 
@@ -86,9 +90,11 @@ type Server struct {
 	Results   *results.Service
 	LLM       *gateway.Service
 	Flows     *flow.Service
-	Jobs      jobs.Enqueuer
-	Store     *store.Store
-	Log       *slog.Logger
+	// SelfHosted holds org API tokens and registers self-hosted runs.
+	SelfHosted *selfhosted.Service
+	Jobs       jobs.Enqueuer
+	Store      *store.Store
+	Log        *slog.Logger
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -97,7 +103,7 @@ var _ StrictServerInterface = (*Server)(nil)
 // generated router. publicURL is the dashboard origin that browser requests
 // must come from. Errors become RFC 9457 problems; unexpected ones go to s.Log.
 func newHandler(s *Server, publicURL *url.URL) (http.Handler, error) {
-	g, err := newGuard(s.Auth, s.Store, publicURL)
+	g, err := newGuard(s.Auth, s.SelfHosted, s.Store, publicURL)
 	if err != nil {
 		return nil, err
 	}

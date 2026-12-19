@@ -35,6 +35,7 @@ func TestEnumsMatchOpenAPI(t *testing.T) {
 		{"FlowRunMode", values(store.AllFlowRunModeValues())},
 		{"FlowRunStatus", values(store.AllFlowRunStatusValues())},
 		{"StepStatus", values(store.AllStepStatusValues())},
+		{"APITokenScope", values(store.AllApiTokenScopeValues())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.schema, func(t *testing.T) {

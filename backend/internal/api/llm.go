@@ -49,7 +49,7 @@ func (s *Server) llmMessages(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, http.StatusServiceUnavailable, err.Error())
 	case errors.Is(err, llm.ErrInvalid):
 		WriteProblem(w, r, http.StatusBadRequest, err.Error())
-	case errors.Is(err, gateway.ErrBudget):
+	case errors.Is(err, gateway.ErrBudget), errors.Is(err, gateway.ErrSelfHosted):
 		WriteProblem(w, r, http.StatusForbidden, err.Error())
 	case err != nil:
 		s.Log.ErrorContext(r.Context(), "LLM gateway", "error", err, "run", run.ID)

@@ -188,6 +188,40 @@ func TestCancel(t *testing.T) {
 	}
 }
 
+func TestRegisterSelfHosted(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	cloud := e.create(t, 7)
+	p := e.f.PushRun()
+	pr := int32(7)
+	p.Trigger, p.PrNumber = store.RunTriggerPullRequest, &pr
+	var run store.Run
+	err := e.store.WithTx(t.Context(), func(tx *store.Tx) error {
+		var err error
+		run, err = orchestrator.RegisterSelfHosted(t.Context(), tx, e.jobs, p)
+		return err
+	})
+	if err != nil || run.Status != booting || run.Mode != store.RunModeSelfhosted || run.StartedAt == nil {
+		t.Fatalf("register = %+v, %v", run, err)
+	}
+	if got := e.get(t, cloud.ID).Status; got != canceled {
+		t.Errorf("the PR's older run is %s, want canceled", got)
+	}
+	// Only the cloud run has an orchestrate job: the self-hosted runner is
+	// already running, so nothing must launch a sandbox for it.
+	rivertest.RequireManyInserted(t.Context(), t, e.store.RiverDriver(), []rivertest.ExpectedJob{
+		{Args: jobs.OrchestrateRun{}},
+	})
+
+	tok, expires, err := orchestrator.MintToken(t.Context(), e.store.Queries, run, time.Hour)
+	if d := time.Until(expires); err != nil || d < 69*time.Minute || d > 70*time.Minute {
+		t.Fatalf("MintToken = %v, expires in %v", err, d)
+	}
+	if got, err := e.store.GetRunByToken(t.Context(), token.Hash(tok)); err != nil || got.ID != run.ID {
+		t.Errorf("the minted token must name its run: %v %v", got.ID, err)
+	}
+}
+
 // launcher records launches and fails with err.
 type launcher struct {
 	mu     sync.Mutex

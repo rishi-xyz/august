@@ -80,7 +80,7 @@
 ## Phase 6: Self-hosted runner (open source)
 - [x] 6.1 Runner CLI packaged (Apache-2.0): `august run`/`validate` surface and exit codes, reproducible static binaries + checksums, runner and agent images, release workflow (`runner/README.md`)
 - [ ] 6.2 GitHub Action wrapper (`action/`)
-- [ ] 6.3 Results upload with an org API token, or local HTML report only
+- [x] 6.3 Results upload with an org API token, or local HTML report only: `runner/upload`, `runner/htmlreport`, `POST /v1/runner/runs`, token API (dashboard page in 5.7)
 
 ## Phase 7: Beta
 - [ ] 7.1 5 design partners onboarded; measure boot rate, false-positive rate, cost per run

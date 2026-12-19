@@ -121,14 +121,21 @@ func TestRunnerAuth(t *testing.T) {
 	}
 }
 
-func TestRunnerConfig(t *testing.T) {
-	t.Parallel()
-	e := newRunnerEnv(t)
-	rec := e.call(t, e.tokA, e.a, "GET", "/config", "", "")
+// config fetches run's config with tok.
+func (e runnerEnv) config(t *testing.T, tok string, run store.Run) (*httptest.ResponseRecorder, RunnerConfig) {
+	t.Helper()
+	rec := e.call(t, tok, run, "GET", "/config", "", "")
 	var cfg RunnerConfig
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &cfg) != nil {
 		t.Fatalf("config: %d %s", rec.Code, rec.Body)
 	}
+	return rec, cfg
+}
+
+func TestRunnerConfig(t *testing.T) {
+	t.Parallel()
+	e := newRunnerEnv(t)
+	rec, cfg := e.config(t, e.tokA, e.a)
 	if rec.Header().Get("Cache-Control") != "no-store" || cfg.Run.Id != e.a.ID || cfg.Repo != "acme-gh/web" ||
 		cfg.CloneUrl != e.gh.URL+"/acme-gh/web.git" || len(cfg.Secrets) != 0 || cfg.CloneToken == nil ||
 		cfg.LlmModels.Judge != llm.PurposeModels["judge"] || cfg.LlmModels.Triage != llm.PurposeModels["triage"] {

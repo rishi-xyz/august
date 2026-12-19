@@ -2,9 +2,9 @@
 // the app in a sandbox, then the test phases, then the report
 // (.docs/03-architecture/test-phases.md). `august run` calls Run; so will
 // the cloud worker. The pipeline is not built yet: it lands as checklist
-// 4.9, once flow storage (4.4), the scanners (4.7) and results upload (6.3)
-// are in. Until then Run only says so, and the CLI surface around it is
-// final.
+// 4.9, on flow storage (4.4), the scanners (4.7), results upload
+// (runner/upload, 6.3) and the local report (runner/htmlreport, 6.3).
+// Until then Run only says so, and the CLI surface around it is final.
 package pipeline
 
 import (
@@ -36,9 +36,13 @@ type Options struct {
 	// Version is the runner's own version, which picks the runner and
 	// agent images of the same release.
 	Version string
-	// Token is an org API token for uploading results (checklist 6.3);
-	// empty means a local report only.
-	Token string
+	// Token is an org API token (upload.CheckToken) and APIURL the API's
+	// origin (upload.CheckBaseURL). With them the run registers itself
+	// (upload.Register) before booting and sends what it produced
+	// (Session.Send) at the end; empty means nothing leaves the machine.
+	// Either way the run writes its local HTML report
+	// (htmlreport.WriteFile, OutDir/htmlreport.FileName).
+	Token, APIURL string
 	// Getenv looks up the secrets the config names; nil means none are set.
 	Getenv func(string) (string, bool)
 	Log    *slog.Logger

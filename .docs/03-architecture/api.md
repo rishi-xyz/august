@@ -7,7 +7,7 @@
 |---|---|---|
 | Dashboard | `HttpOnly; Secure; SameSite=Lax` session cookie, plus a CSRF token on mutations | User's memberships + role ([RBAC](../04-frontend/auth-and-rbac.md)) |
 | Cloud runner | **Run token**: random, stored hashed, one run, expires at TTL | Only that run's runner endpoints, while it is booting or testing |
-| Self-hosted runner | **Org API token** (`aug_…`, stored hashed) | Create runs and upload results for that org's repos |
+| Self-hosted runner | **Org API token** (`aug_…`, stored hashed, revocable), then the registered run's **run token** | The token only registers runs of that org's repos; the run token does the rest, as for a cloud run ([below](#org-api-tokens-and-self-hosted-runs-built-in-63)) |
 | GitHub | HMAC-SHA256 webhook signature | `POST /v1/github/webhook` only |
 
 ## Auth endpoints
@@ -45,12 +45,12 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET …/flows` · `GET …/flows/{flow}/versions` · `POST …/versions/{v}/approve` · `GET …/versions/{v}/export` | Flows (by repo with `repo_id`); versions newest first; approve for replay (`triage` capability); download the Playwright script. Built in 4.4, see [flows](#flows-built-in-44) | viewer / member / viewer |
 | `GET …/runs/{run}/artifacts` · `GET …/artifacts/{id}/download` | A run's uploaded artifacts; download = 302 to a 5-minute presigned URL, `Cache-Control: no-store` (built in 2.7) | viewer |
 | `GET …/metrics` | Trends: pass rate, flake rate, duration, cost | viewer |
-| `GET/POST/DELETE /v1/orgs/{org}/tokens` | Runner API tokens | admin |
+| `GET/POST /v1/orgs/{org}/tokens` · `DELETE …/tokens/{token_id}` | Runner API tokens: list (prefix only), create (secret shown once, `Cache-Control: no-store`), revoke (built in 6.3) | admin |
 
 ## Runner protocol
 | Method & path | Purpose |
 |---|---|
-| `POST /v1/runner/runs` | (self-hosted) register a run: repo, SHA, PR → returns run ID + run token |
+| `POST /v1/runner/runs` | (self-hosted, org API token) register a run: repo, SHA, branch, trigger, PR → the booting run + its run token (`Cache-Control: no-store`). Built in 6.3 |
 | `GET /v1/runner/runs/{run}/config` | The run, its clone URL with a **clone token** (GitHub installation token narrowed to this one repository, `contents: read`), and secrets (`Cache-Control: no-store`; never logged). A run from a fork gets no secrets. Built in 3.6; secrets are empty until the secrets store (5.7) |
 | `POST /v1/runner/runs/{run}/events` | Phase updates, ≤ 100 per batch. The boot phase passing moves the run booting → testing. Built in 3.6 |
 | `POST /v1/runner/runs/{run}/artifacts` · `POST …/artifacts/{id}/complete` | Request presigned PUT URLs for a batch of artifacts (≤ 100), then confirm each upload (`internal/artifact`, 2.7). A runner completes only its own run's artifacts. Built in 3.6 |
@@ -69,6 +69,14 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Replies kept:** every non-5xx response to a keyed POST is stored per run for 7 days. A 5xx is not stored, so a retry runs again. Two concurrent requests with one key both run; the runner sends a key's retries one at a time.
 - A session cookie never opens these endpoints, and the guard refuses a run-token operation that `runnerAuth` did not authenticate.
 
+### Org API tokens and self-hosted runs (built in 6.3)
+- **Tokens:** an admin creates one per CI system in the dashboard (`manage_tokens`). The secret is `aug_` + 43 base64url characters (256 random bits), returned once with `Cache-Control: no-store`; only its SHA-256 is stored, with the first 12 characters to tell tokens apart (`internal/selfhosted`). One scope, `runner`: the token can only register runs. At most 50 unrevoked per org. Revoking stops it at once; run tokens it already obtained work until their run ends. `last_used_at` shows whether a token is still in use. Tokens belong to the org, not to their creator.
+- **Checks** (the guard, for `security: [orgToken]` operations): a per-IP limit (300 per 10 minutes; CI runners of many customers share addresses), then the bearer must be an unrevoked token with the `aug_` shape. Then a per-token limit of 60 registrations per 10 minutes. 401 for a wrong token, 404 for a repository not connected to the token's org (the same answer whether it exists elsewhere or not), 409 when the repository's runs are off, 422 for fields that don't fit together.
+- **Registration:** the run is inserted with `mode = selfhosted` and moved straight to **booting** (no orchestrate job: the runner is already running), superseding the PR's older runs like any run. Its run token is minted as for a cloud run and lasts `AUGUST_RUN_TIMEOUT` + 10 minutes. From there the runner protocol is the cloud runner's, unchanged: the dashboard, the Check and the PR comment work the same way.
+- **What a self-hosted run does not get:** a clone token (the runner has the checkout), secrets (they are the customer's, on their runner) and the LLM gateway (their own key).
+- **Client** (`runner/upload`, Apache-2.0): `Register`, then `Session.Send(result.Run)`: the run's files and flow screenshots as artifacts (prepare → PUT → complete, in batches of 100), its phases, then its findings with their evidence's artifact IDs. Every keyed POST is retried with the same `Idempotency-Key` on a lost connection, 429 or 5xx (honouring `Retry-After`, up to 4 attempts); registration has no key, so it is retried only on 429, 502, 503 and 504. A 504 after the API did register leaves an extra booting run: the reaper times it out, and for a PR the retry's run supersedes it. Presigned PUTs never carry the token.
+- **CLI:** `august run` reads `AUGUST_TOKEN` and `AUGUST_API_URL` (no default URL, so a token only goes where its owner points it; `https://`, or `http://` to localhost). A malformed token or URL is a usage error (exit 2) before anything is sent, and errors never repeat the token. With or without a token the run writes `august-report/index.html` (`runner/htmlreport`): one self-contained file, no script, a CSP that blocks every load, screenshots inlined within a size budget, all app-derived text escaped.
+
 ### LLM gateway (built in 4.1)
 - **Shape:** the route is Anthropic's Messages API under the run, so the agent points Anthropic's SDK at `<api>/v1/runner/runs/{run}/llm` with the run token as its auth token, and the SDK adds `/v1/messages`. `runnerAuth` checks the token like any runner call. It is operation `llmMessages` in the contract but a plain handler (`internal/api/llm.go`), so the body reaches the provider byte for byte; a test keeps the handler's path and header in step with the contract.
 - **Purpose:** `X-August-Purpose` (`LLMPurpose`: explore, heal, judge, triage) labels the cost. `RunnerConfig.llm_models` gives the agent the model for each purpose (`runner/llm.PurposeModels`: judge → Haiku 5.5, explore and heal → Sonnet 5.5, triage → Opus 5.5).
@@ -77,7 +85,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Accounting:** each call adds a row to `llm_calls` (tokens by kind, cost, latency) and its cost to `runs.cost_usd`, in one statement. Cost uses the price table in `runner/llm/prices.go`, checked against Anthropic's pricing page; Haiku 5.5 prompts over 100,000 tokens use its higher prices.
 - **Errors:** the provider's own errors pass through with their status, except a refused key (401/403), which becomes 502: the gateway's key is wrong, not the run's token. No key configured: 503.
 - **In-process (built in 4.8):** the triage job calls `gateway.Service.Call` directly with purpose `triage`, under the same policy, budget and accounting as the route.
-- **Self-hosted (phase 6):** the runner will serve the same route from `runner/llm` with the customer's key and an in-memory budget, so the agent has one code path.
+- **Self-hosted (phase 6):** the gateway refuses a self-hosted run (403, built in 6.3): August's key is never spent on it. The runner will serve the same route from `runner/llm` with the customer's key and an in-memory budget, so the agent has one code path.
 
 ### Flows (built in 4.4)
 Storage rules are in [data-model](data-model.md#flows-built-in-44); the agent side is in [test-agent](test-agent.md).

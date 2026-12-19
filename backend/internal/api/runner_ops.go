@@ -42,8 +42,7 @@ func (s *Server) GetRunnerConfig(ctx context.Context, _ GetRunnerConfigRequestOb
 	if clone.Token != "" {
 		cfg.CloneToken = &clone.Token
 	}
-	noStore := "no-store"
-	return GetRunnerConfig200JSONResponse{Body: cfg, Headers: GetRunnerConfig200ResponseHeaders{CacheControl: &noStore}}, nil
+	return GetRunnerConfig200JSONResponse{Body: cfg, Headers: GetRunnerConfig200ResponseHeaders{CacheControl: noStoreHeader()}}, nil
 }
 
 // PostRunnerEvents records phase progress.

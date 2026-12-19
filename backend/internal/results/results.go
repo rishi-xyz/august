@@ -16,6 +16,8 @@ import (
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/store"
+
+	"github.com/august-dev/august/runner/result"
 )
 
 // Errors.
@@ -41,7 +43,7 @@ const (
 
 // DefaultFailOn is the least severe new finding that fails a run when the
 // runner does not say (.docs/03-architecture/config-spec.md, fail_on).
-const DefaultFailOn = store.SeverityHigh
+const DefaultFailOn = store.Severity(result.DefaultFailOn)
 
 // Event is one phase update.
 type Event struct {

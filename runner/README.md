@@ -42,10 +42,14 @@ From source (Go, see `go.mod`): `go -C runner build -o "$PWD/august" ./cmd/augus
 | Variable | Meaning |
 |---|---|
 | The secrets `august.yml` names | `app.secrets`, `users[].password_secret` and `auth.totp_secret` are read from environment variables of the same names. Only those names reach the sandbox. |
-| `AUGUST_TOKEN` | Org API token: with it, results go to the August dashboard (checklist 6.3). Without it, the report stays local. |
+| `AUGUST_TOKEN` | Org API token (`aug_…`, from **Settings → Runners**): with it, the run registers itself and uploads its results and artifacts to the August dashboard. Without it, nothing leaves the machine. |
+| `AUGUST_API_URL` | The August API's origin, e.g. `https://api.example.com`; required with `AUGUST_TOKEN`, and there is no default, so the token only goes where you point it. Must be `https://` (`http://` only to localhost). |
 | `DOCKER_HOST` | The Docker daemon to use; the local socket by default |
 
-Secrets are read from the environment only, never from flags, so they stay out of process listings.
+Secrets are read from the environment only, never from flags, so they stay out of process listings. A malformed `AUGUST_TOKEN` or `AUGUST_API_URL` is a usage error (exit 2) before anything is sent; no message repeats the token.
+
+### The report
+Every run writes `<-out>/index.html` (default `august-report/index.html`): one self-contained page with the verdict, phases, findings (most severe first, with suggested fixes as text) and each flow's steps with their screenshots. It has no script and a Content-Security-Policy that blocks every load, so opening it makes no request; screenshots are inlined up to 2 MiB each and 40 MiB in all. Upload it as a CI artifact. Its verdict is judged on this machine alone; with a token, the dashboard's verdict also discounts findings the repository already had.
 
 ### Exit codes
 Stable, for CI:

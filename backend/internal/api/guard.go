@@ -16,6 +16,7 @@ import (
 	"github.com/august-dev/august/backend/internal/httpx"
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/rbac"
+	"github.com/august-dev/august/backend/internal/selfhosted"
 	"github.com/august-dev/august/backend/internal/store"
 )
 
@@ -30,11 +31,19 @@ const (
 	authIPWindow   = 10 * time.Minute
 )
 
+// Per-IP limit on operations authenticated by an org API token. Generous:
+// GitHub-hosted runners of many customers share addresses.
+const (
+	orgTokenIPMax    = 300
+	orgTokenIPWindow = 10 * time.Minute
+)
+
 // guard enforces, per operation:
 //   - a per-IP rate limit on /v1/auth/ operations;
 //   - same-origin browser requests for every unsafe method;
-//   - a valid session plus CSRF token unless the spec says `security: []`
-//     or the run token (runnerAuth checked it; the guard needs its run);
+//   - a valid session plus CSRF token unless the spec says `security: []`,
+//     the run token (runnerAuth checked it; the guard needs its run) or the
+//     org API token (checked here, after a per-IP rate limit);
 //   - for operations under /v1/orgs/{org}, membership of that org with the
 //     operation's x-august-capability (rbac). Non-members get 404.
 type guard struct {
@@ -42,24 +51,29 @@ type guard struct {
 	store      *store.Store
 	public     map[string]bool            // lower-cased operationId → needs no session
 	runner     map[string]bool            // lower-cased operationId → authenticated by run token
+	orgToken   map[string]bool            // lower-cased operationId → authenticated by org API token
 	limited    map[string]bool            // lower-cased operationId → under authPathPrefix
 	capability map[string]rbac.Capability // lower-cased operationId → org capability
 	authIPs    *ratelimit.Limiter
+	tokenIPs   *ratelimit.Limiter
+	selfHosted *selfhosted.Service
 	origin     string // the dashboard origin, e.g. "https://app.example.com"
 }
 
 // newGuard reads each operation's security and capability from the embedded
 // spec, so api/openapi.yaml is the one place that declares them. It refuses
 // a spec where an {org} operation lacks a capability, or names an unknown one.
-func newGuard(a *auth.Service, st *store.Store, publicURL *url.URL) (*guard, error) {
+func newGuard(a *auth.Service, sh *selfhosted.Service, st *store.Store, publicURL *url.URL) (*guard, error) {
 	spec, err := GetSwagger()
 	if err != nil {
 		return nil, fmt.Errorf("load embedded openapi spec: %w", err)
 	}
 	g := &guard{
-		auth: a, store: st, public: map[string]bool{}, runner: map[string]bool{}, limited: map[string]bool{}, capability: map[string]rbac.Capability{},
-		authIPs: ratelimit.New(st, "auth-ip", authIPMax, authIPWindow),
-		origin:  publicURL.Scheme + "://" + publicURL.Host,
+		auth: a, store: st, public: map[string]bool{}, runner: map[string]bool{}, orgToken: map[string]bool{}, limited: map[string]bool{},
+		capability: map[string]rbac.Capability{}, selfHosted: sh,
+		authIPs:  ratelimit.New(st, "auth-ip", authIPMax, authIPWindow),
+		tokenIPs: ratelimit.New(st, "org-token-ip", orgTokenIPMax, orgTokenIPWindow),
+		origin:   publicURL.Scheme + "://" + publicURL.Host,
 	}
 	for path, item := range spec.Paths.Map() {
 		for _, op := range item.Operations() {
@@ -70,6 +84,7 @@ func newGuard(a *auth.Service, st *store.Store, publicURL *url.URL) (*guard, err
 			if g.runner[id], err = runTokenOp(path, op.Security); err != nil {
 				return nil, fmt.Errorf("openapi %s: %w", op.OperationID, err)
 			}
+			g.orgToken[id] = onlyScheme(op.Security, "orgToken")
 			g.limited[id] = strings.HasPrefix(path, authPathPrefix)
 			c, err := opCapability(path, op.Extensions[capabilityExt])
 			if err != nil {
@@ -87,12 +102,17 @@ func newGuard(a *auth.Service, st *store.Store, publicURL *url.URL) (*guard, err
 // which only operations under runnerPrefix may be, and they all must be:
 // runnerAuth guards exactly that prefix.
 func runTokenOp(path string, sec *openapi3.SecurityRequirements) (bool, error) {
-	uses := sec != nil && len(*sec) == 1 && len((*sec)[0]) == 1 && (*sec)[0]["runToken"] != nil
+	uses := onlyScheme(sec, "runToken")
 	under := strings.HasPrefix(path, runnerPrefix)
 	if uses != under {
 		return false, fmt.Errorf("%s: operations under %s, and only they, use the runToken scheme alone", path, runnerPrefix)
 	}
 	return uses, nil
+}
+
+// onlyScheme reports whether sec requires exactly the one scheme.
+func onlyScheme(sec *openapi3.SecurityRequirements, scheme string) bool {
+	return sec != nil && len(*sec) == 1 && len((*sec)[0]) == 1 && (*sec)[0][scheme] != nil
 }
 
 // opCapability validates an operation's x-august-capability against its path.
@@ -115,6 +135,7 @@ func opCapability(path string, ext any) (rbac.Capability, error) {
 func (g *guard) middleware(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	public := g.public[strings.ToLower(operationID)]
 	runner := g.runner[strings.ToLower(operationID)]
+	orgToken := g.orgToken[strings.ToLower(operationID)]
 	limited := g.limited[strings.ToLower(operationID)]
 	capability := g.capability[strings.ToLower(operationID)]
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
@@ -136,6 +157,13 @@ func (g *guard) middleware(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, problem(http.StatusUnauthorized, "run token required")
 			}
 			return f(ctx, w, r, req)
+		}
+		if orgToken {
+			t, err := g.apiToken(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			return f(withAPIToken(ctx, t), w, r, req)
 		}
 
 		id, err := g.session(ctx, r, unsafe)
@@ -179,6 +207,24 @@ func (g *guard) limitAuth(ctx context.Context, r *http.Request) error {
 		return tooManyRequests(err, "too many sign-in requests from your network; try again later")
 	}
 	return err
+}
+
+// apiToken authenticates the bearer org API token, after counting the
+// request against the client's address.
+func (g *guard) apiToken(ctx context.Context, r *http.Request) (store.ApiToken, error) {
+	err := g.tokenIPs.Allow(ctx, ratelimit.IPKey(httpx.ClientIPOf(r)))
+	if errors.Is(err, ratelimit.ErrLimited) {
+		return store.ApiToken{}, tooManyRequests(err, "too many requests from your network; try again later")
+	}
+	if err != nil {
+		return store.ApiToken{}, err
+	}
+	secret, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	t, err := g.selfHosted.Authenticate(ctx, secret)
+	if errors.Is(err, selfhosted.ErrUnauthenticated) {
+		return store.ApiToken{}, problem(http.StatusUnauthorized, err.Error())
+	}
+	return t, err
 }
 
 // authorize loads the caller's membership of the org slug and checks c.

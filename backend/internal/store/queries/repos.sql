@@ -43,3 +43,9 @@ SELECT * FROM repos WHERE org_id = @org_id AND removed_at IS NULL ORDER BY full_
 -- name: SetRepoEnabled :one
 UPDATE repos SET enabled = @enabled WHERE org_id = @org_id AND id = @id AND removed_at IS NULL
 RETURNING *;
+
+-- name: GetRepoByName :one
+-- An org's connected repository by owner/name (the newest, should GitHub
+-- ever list two under one name).
+SELECT * FROM repos WHERE org_id = @org_id AND full_name = @full_name AND removed_at IS NULL
+ORDER BY id DESC LIMIT 1;

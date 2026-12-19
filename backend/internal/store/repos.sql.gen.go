@@ -132,6 +132,35 @@ func (q *Queries) GetRepo(ctx context.Context, arg GetRepoParams) (Repo, error) 
 	return i, err
 }
 
+const getRepoByName = `-- name: GetRepoByName :one
+SELECT id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at, removed_at FROM repos WHERE org_id = $1 AND full_name = $2 AND removed_at IS NULL
+ORDER BY id DESC LIMIT 1
+`
+
+type GetRepoByNameParams struct {
+	OrgID    uuid.UUID
+	FullName string
+}
+
+// An org's connected repository by owner/name (the newest, should GitHub
+// ever list two under one name).
+func (q *Queries) GetRepoByName(ctx context.Context, arg GetRepoByNameParams) (Repo, error) {
+	row := q.db.QueryRow(ctx, getRepoByName, arg.OrgID, arg.FullName)
+	var i Repo
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.InstallationID,
+		&i.GithubRepoID,
+		&i.FullName,
+		&i.DefaultBranch,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
 const listRepos = `-- name: ListRepos :many
 SELECT id, org_id, installation_id, github_repo_id, full_name, default_branch, enabled, created_at, removed_at FROM repos WHERE org_id = $1 AND removed_at IS NULL ORDER BY full_name
 `

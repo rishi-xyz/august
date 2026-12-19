@@ -679,6 +679,77 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/tokens": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /**
+     * The org's API tokens that are not revoked, newest first
+     * @description Each token shows its prefix only; the secret is never shown again after creation.
+     */
+    get: operations["listAPITokens"];
+    put?: never;
+    /**
+     * Create an API token for a self-hosted runner
+     * @description The response is the only time the secret is shown; only its SHA-256 hash is stored. An org may hold 50 tokens that are not revoked.
+     */
+    post: operations["createAPIToken"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/tokens/{token_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        token_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke an API token
+     * @description The token stops working at once. Run tokens it already obtained keep working until their run ends.
+     */
+    delete: operations["revokeAPIToken"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/runner/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Register a self-hosted run
+     * @description A self-hosted runner, holding an org API token, registers a run of a repository connected to that org. The run starts booting and the response carries its run token, used for the rest of the runner protocol exactly as in a cloud run. A self-hosted run gets no clone token or secrets (the runner has the checkout) and cannot use the LLM gateway (it brings its own key). Limited to 60 registrations per token and 300 requests per client address in each 10 minutes.
+     */
+    post: operations["registerRunnerRun"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/runner/runs/{run_id}/config": {
     parameters: {
       query?: never;
@@ -1067,6 +1138,60 @@ export interface components {
       detail?: string;
       instance?: string;
       request_id?: string;
+    };
+    /**
+     * @description What an API token may do. runner registers self-hosted runs.
+     * @enum {string}
+     */
+    APITokenScope: "runner";
+    APIToken: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** @description The secret's first characters (aug_ and 8 more), to tell tokens apart. */
+      prefix: string;
+      scope: components["schemas"]["APITokenScope"];
+      /**
+       * Format: uuid
+       * @description The creating user
+       */
+      created_by?: string;
+      /** Format: date-time */
+      created_at: string;
+      /**
+       * Format: date-time
+       * @description Absent until the token is first used.
+       */
+      last_used_at?: string;
+    };
+    CreateAPIToken: {
+      /** @description What the token is for, e.g. the CI system. */
+      name: string;
+    };
+    CreatedAPIToken: {
+      token: components["schemas"]["APIToken"];
+      /** @description The bearer token. Shown only in this response. */
+      secret: string;
+    };
+    RegisterRun: {
+      /** @description owner/name of a repository connected to the token's org. */
+      repo: string;
+      head_sha: string;
+      base_sha?: string;
+      branch: string;
+      trigger: components["schemas"]["RunTrigger"];
+      /**
+       * Format: int32
+       * @description Required exactly when trigger is pull_request.
+       */
+      pr_number?: number;
+    };
+    RegisteredRun: {
+      run: components["schemas"]["Run"];
+      /** @description The run token for the runner protocol. Shown only in this response. */
+      run_token: string;
+      /** Format: date-time */
+      expires_at: string;
     };
     /** @enum {string} */
     ArtifactKind: "screenshot" | "video" | "trace" | "log" | "har" | "sarif" | "report";
@@ -2492,6 +2617,118 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Problem"];
       404: components["responses"]["Problem"];
+    };
+  };
+  listAPITokens: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Tokens. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["APIToken"][];
+        };
+      };
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+    };
+  };
+  createAPIToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateAPIToken"];
+      };
+    };
+    responses: {
+      /** @description Created. Store the secret now. */
+      201: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CreatedAPIToken"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+    };
+  };
+  revokeAPIToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        token_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Revoked. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+    };
+  };
+  registerRunnerRun: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RegisterRun"];
+      };
+    };
+    responses: {
+      /** @description The booting run and its token. */
+      201: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RegisteredRun"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+      429: components["responses"]["RateLimited"];
     };
   };
   getRunnerConfig: {

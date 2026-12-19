@@ -36,6 +36,20 @@ func (NoSandbox) Launch(context.Context, store.Run, string) error { return ErrNo
 // reports are accepted while the reaper catches up.
 const tokenMargin = 10 * time.Minute
 
+// MintToken gives run a new run token, replacing any earlier one, and
+// returns it with its expiry: runTimeout (config.Config.RunTimeout) plus
+// tokenMargin. Only its hash is stored.
+func MintToken(ctx context.Context, q *store.Queries, run store.Run, runTimeout time.Duration) (string, time.Time, error) {
+	tok, hash := token.New()
+	expires := time.Now().Add(runTimeout + tokenMargin)
+	if err := q.ReplaceRunToken(ctx, store.ReplaceRunTokenParams{
+		TokenHash: hash, OrgID: run.OrgID, RunID: run.ID, ExpiresAt: expires,
+	}); err != nil {
+		return "", time.Time{}, fmt.Errorf("store run token: %w", err)
+	}
+	return tok, expires, nil
+}
+
 // OrchestrateWorker starts a queued run: it moves it to booting, mints the
 // run's token and hands both to the Launcher. A run canceled meanwhile is
 // left alone.
@@ -73,11 +87,9 @@ func (w *OrchestrateWorker) Work(ctx context.Context, job *river.Job[jobs.Orches
 		return err
 	}
 	log := w.Log.With("run", run.ID, "org", run.OrgID)
-	tok, hash := token.New()
-	if err := w.Store.ReplaceRunToken(ctx, store.ReplaceRunTokenParams{
-		TokenHash: hash, OrgID: run.OrgID, RunID: run.ID, ExpiresAt: time.Now().Add(w.RunTimeout + tokenMargin),
-	}); err != nil {
-		return fmt.Errorf("store run token: %w", err)
+	tok, _, err := MintToken(ctx, w.Store.Queries, run, w.RunTimeout)
+	if err != nil {
+		return err
 	}
 	if err := w.Launcher.Launch(ctx, run, tok); err != nil {
 		if errors.Is(err, ErrNoSandbox) {

@@ -627,6 +627,95 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/tokens:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listAPITokens
+      summary: The org's API tokens that are not revoked, newest first
+      description: Each token shows its prefix only; the secret is never shown again after creation.
+      tags: [orgs]
+      x-august-capability: manage_tokens
+      responses:
+        "200":
+          description: Tokens.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/APIToken" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createAPIToken
+      summary: Create an API token for a self-hosted runner
+      description: >
+        The response is the only time the secret is shown; only its SHA-256
+        hash is stored. An org may hold 50 tokens that are not revoked.
+      tags: [orgs]
+      x-august-capability: manage_tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAPIToken" }
+      responses:
+        "201":
+          description: Created. Store the secret now.
+          headers: { Cache-Control: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedAPIToken" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/tokens/{token_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: token_id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeAPIToken
+      summary: Revoke an API token
+      description: The token stops working at once. Run tokens it already obtained keep working until their run ends.
+      tags: [orgs]
+      x-august-capability: manage_tokens
+      responses:
+        "204": { description: Revoked. }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/runner/runs:
+    post:
+      operationId: registerRunnerRun
+      summary: Register a self-hosted run
+      description: >
+        A self-hosted runner, holding an org API token, registers a run of a
+        repository connected to that org. The run starts booting and the
+        response carries its run token, used for the rest of the runner
+        protocol exactly as in a cloud run. A self-hosted run gets no clone
+        token or secrets (the runner has the checkout) and cannot use the LLM
+        gateway (it brings its own key). Limited to 60 registrations per token
+        and 300 requests per client address in each 10 minutes.
+      tags: [runner]
+      security: [{ orgToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRun" }
+      responses:
+        "201":
+          description: The booting run and its token.
+          headers: { Cache-Control: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisteredRun" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/runner/runs/{run_id}/config:
     parameters:
       - $ref: "#/components/parameters/RunnerRunID"
@@ -924,6 +1013,12 @@ components:
         they need in x-august-capability (see backend/internal/rbac); non-members get 404.
       schema: { type: string }
   securitySchemes:
+    orgToken:
+      description: >
+        An org API token (aug_…) for a self-hosted runner: random, stored
+        hashed, one org, valid until revoked. It only registers runs.
+      type: http
+      scheme: bearer
     runToken:
       description: >
         A run token: random, one run, minted when the run launches and valid
@@ -1100,6 +1195,49 @@ components:
         detail: { type: string }
         instance: { type: string }
         request_id: { type: string }
+    APITokenScope:
+      description: What an API token may do. runner registers self-hosted runs.
+      type: string
+      enum: [runner]
+    APIToken:
+      type: object
+      required: [id, name, prefix, scope, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        prefix: { type: string, description: "The secret's first characters (aug_ and 8 more), to tell tokens apart." }
+        scope: { $ref: "#/components/schemas/APITokenScope" }
+        created_by: { type: string, format: uuid, description: The creating user, unless they were deleted. }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time, description: Absent until the token is first used. }
+    CreateAPIToken:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: "What the token is for, e.g. the CI system." }
+    CreatedAPIToken:
+      type: object
+      required: [token, secret]
+      properties:
+        token: { $ref: "#/components/schemas/APIToken" }
+        secret: { type: string, description: The bearer token. Shown only in this response. }
+    RegisterRun:
+      type: object
+      required: [repo, head_sha, branch, trigger]
+      properties:
+        repo: { type: string, minLength: 3, maxLength: 200, description: "owner/name of a repository connected to the token's org." }
+        head_sha: { type: string, pattern: "^[0-9a-f]{40}$" }
+        base_sha: { type: string, pattern: "^[0-9a-f]{40}$" }
+        branch: { type: string, minLength: 1, maxLength: 255 }
+        trigger: { $ref: "#/components/schemas/RunTrigger" }
+        pr_number: { type: integer, format: int32, minimum: 1, description: Required exactly when trigger is pull_request. }
+    RegisteredRun:
+      type: object
+      required: [run, run_token, expires_at]
+      properties:
+        run: { $ref: "#/components/schemas/Run" }
+        run_token: { type: string, description: The run token for the runner protocol. Shown only in this response. }
+        expires_at: { type: string, format: date-time }
     ArtifactKind:
       type: string
       enum: [screenshot, video, trace, log, har, sarif, report]

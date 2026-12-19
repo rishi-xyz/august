@@ -24,6 +24,9 @@ var (
 	ErrDisabled = errors.New("the LLM gateway is not configured")
 	// ErrBudget means the run has spent its budget.
 	ErrBudget = errors.New("the run's LLM budget is spent")
+	// ErrSelfHosted refuses a self-hosted run: it calls the model with the
+	// customer's own key, never August's.
+	ErrSelfHosted = errors.New("a self-hosted run uses its own LLM key, not the gateway")
 )
 
 // Service forwards cloud runs' model calls.
@@ -46,6 +49,9 @@ func New(s *store.Store, c config.LLM) *Service {
 // reply. The run's spending is checked before the call, so concurrent
 // calls can each overshoot the budget by at most their own cost.
 func (g *Service) Call(ctx context.Context, run store.Run, purpose store.LlmPurpose, body []byte) ([]byte, error) {
+	if run.Mode != store.RunModeCloud {
+		return nil, ErrSelfHosted
+	}
 	if g.client == nil {
 		return nil, ErrDisabled
 	}

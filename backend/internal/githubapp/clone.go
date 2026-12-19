@@ -16,7 +16,7 @@ type Clone struct {
 	// URL is the HTTPS URL to fetch from.
 	URL string
 	// Token can only read this repository's contents; "" when no App is
-	// configured.
+	// configured, and for a self-hosted run, whose runner has the checkout.
 	Token string
 }
 
@@ -36,7 +36,7 @@ func (s *Service) CloneSource(ctx context.Context, run store.Run) (Clone, error)
 		return Clone{}, fmt.Errorf("repository name %q is not owner/name", src.FullName)
 	}
 	c := Clone{Repo: src.FullName, URL: web.JoinPath(url.PathEscape(owner), url.PathEscape(name)+".git").String()}
-	if s.app == nil {
+	if s.app == nil || run.Mode == store.RunModeSelfhosted {
 		return c, nil
 	}
 	tok, err := s.app.CloneToken(ctx, src.GithubInstallationID, src.GithubRepoID)

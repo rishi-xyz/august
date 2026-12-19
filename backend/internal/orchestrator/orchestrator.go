@@ -73,6 +73,30 @@ func report(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, run store.Run) e
 // request supersedes the PR's older runs that are still in flight: they are
 // canceled, since their results would describe outdated code.
 func CreateRun(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, p store.CreateRunParams) (store.Run, error) {
+	run, err := insertRun(ctx, tx, q, p)
+	if err != nil {
+		return store.Run{}, err
+	}
+	if err := q.Enqueue(ctx, tx, jobs.OrchestrateRun{OrgID: run.OrgID, RunID: run.ID}); err != nil {
+		return store.Run{}, err
+	}
+	return run, report(ctx, tx, q, run)
+}
+
+// RegisterSelfHosted inserts a self-hosted run in tx and moves it straight
+// to booting: the customer's runner registering it is already running, so
+// there is no orchestrate job. Superseding works as in CreateRun.
+func RegisterSelfHosted(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, p store.CreateRunParams) (store.Run, error) {
+	p.Mode = store.RunModeSelfhosted
+	run, err := insertRun(ctx, tx, q, p)
+	if err != nil {
+		return store.Run{}, err
+	}
+	return Transition(ctx, tx, q, run, store.RunStatusBooting)
+}
+
+// insertRun cancels the runs p supersedes and inserts p.
+func insertRun(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, p store.CreateRunParams) (store.Run, error) {
 	if p.PrNumber != nil {
 		older, err := tx.LockActivePRRuns(ctx, store.LockActivePRRunsParams{RepoID: p.RepoID, PrNumber: p.PrNumber})
 		if err != nil {
@@ -88,10 +112,7 @@ func CreateRun(ctx context.Context, tx *store.Tx, q jobs.Enqueuer, p store.Creat
 	if err != nil {
 		return store.Run{}, fmt.Errorf("create run: %w", err)
 	}
-	if err := q.Enqueue(ctx, tx, jobs.OrchestrateRun{OrgID: run.OrgID, RunID: run.ID}); err != nil {
-		return store.Run{}, err
-	}
-	return run, report(ctx, tx, q, run)
+	return run, nil
 }
 
 // Cancel stops a run that is queued, booting or testing.
