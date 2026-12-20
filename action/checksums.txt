@@ -1,0 +1,2 @@
+# sha256  file, of the release in RUNNER_VERSION. Written by scripts/release.sh pin;
+# empty until the first release.

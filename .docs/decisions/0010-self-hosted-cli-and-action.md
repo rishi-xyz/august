@@ -10,6 +10,7 @@ Self-hosted mode is our wedge ([positioning](../01-research/strategy/positioning
 ## Decision
 - The runner ships as **static Linux binaries** (amd64, arm64) built reproducibly, with `checksums.txt`, plus two images of the same version: `august-runner` (the CLI, used inside the sandbox) and `august-agent` (the agent with Playwright's Chromium headless shell). Releases are published only by `.github/workflows/release.yml` on a `v*` tag, after builds on different machines match byte for byte.
 - The GitHub Action is a **composite** action: one bash step that downloads the pinned release, checks it against checksums **committed in the Action's directory**, and runs it on the job's runner with the runner's Docker.
+  `scripts/release.sh pin` writes those checksums only if the published ones equal a local rebuild of the tag. Until the first release the Action pins `unreleased` and needs a `cli-path` input. The step's exit code is the CLI's and is also the output `exit-code` ([action/README.md](../../action/README.md)).
 - The CLI's exit codes are a stable contract: 0 passed, 1 the repository must fix something, 2 usage, 3 the runner failed, 4 not implemented yet.
 
 ## Why
@@ -22,7 +23,7 @@ Self-hosted mode is our wedge ([positioning](../01-research/strategy/positioning
 - **Good:** auditable, small attack surface, no secrets leave the runner, a reproducibility gate before every release.
 - **Trade-offs:**
   - Linux runners only (the sandbox needs Docker); macOS and Windows runners are refused with a clear message.
-  - Every release needs a follow-up commit that pins its checksums into `action/` (`scripts/release.sh pin`).
+  - Every release needs a follow-up commit that pins its checksums into `action/` (`scripts/release.sh pin`, which rebuilds the release to check it).
   - Builds of the agent image run per architecture on native runners (`ubuntu-24.04-arm`), which public repositories get for free.
 
 ## Alternatives considered

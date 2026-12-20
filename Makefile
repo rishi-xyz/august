@@ -80,6 +80,13 @@ lint-dupes: node_modules ## Fail on copy-pasted code (rule R2, jscpd)
 lint-ci: tools ## Lint GitHub workflows (actionlint)
 	$(ACTIONLINT)
 
+# shellcheck is not a Go tool, so it is not pinned in tools/: CI uses Ubuntu's
+# (job `action`). Locally, install it to run this target.
+.PHONY: lint-sh
+lint-sh: ## Lint the GitHub Action's shell scripts (shellcheck)
+	@command -v shellcheck > /dev/null || { echo "lint-sh: shellcheck is not installed" >&2; exit 1; }
+	shellcheck action/run.sh action/test/run_test.sh
+
 .PHONY: lint-go
 lint-go: tools ## Lint + format-check every Go module (zero warnings)
 	@for m in $(GO_MODULES); do echo "lint $$m"; (cd $$m && $(GOLANGCI) run ./... && $(GOLANGCI) fmt --diff ./...); done
@@ -138,7 +145,11 @@ security: $(GOVULNCHECK) $(OSV) ## Known-vulnerability scan of Go and JS depende
 ## ---- tests --------------------------------------------------------------
 
 .PHONY: test
-test: test-go test-ts ## Run all tests
+test: test-go test-ts test-action ## Run all tests
+
+.PHONY: test-action
+test-action: ## Test the GitHub Action's step against a local CLI build (offline)
+	action/test/run_test.sh
 
 .PHONY: test-go
 test-go: ## Go tests with the race detector

@@ -46,7 +46,7 @@ flowchart TB
 | LLM proxy (`backend/internal/llm`) | Go | closed | Holds provider keys; enforces per-run token budgets; logs cost. Cloud mode only. |
 | Runner (`runner/`, CLI `august`) | Go | **Apache-2.0** | Reads `august.yml`, creates sandbox containers, boots the app, runs tests and scanners, drives the agent, assembles results |
 | Agent (`agent/`) | TS + Playwright | **Apache-2.0** | Explores, replays and heals flows in a headless browser; captures screenshots, video, trace, console and network |
-| Action (`action/`) | YAML + TS | **Apache-2.0** | Runs the runner inside a customer's GitHub Actions job |
+| Action (`action/`) | YAML + bash (composite) | **Apache-2.0** | Runs the runner inside a customer's GitHub Actions job |
 
 ## Trust boundaries
 | Boundary | Rule |

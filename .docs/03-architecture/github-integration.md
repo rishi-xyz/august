@@ -86,18 +86,13 @@ Built in 2.8 (`githubapp/report.go`, `summary.go`), driven by the `github.report
 Installation tokens are minted per job (1 h max by GitHub; we use them for ≤ 10 min). The App private key lives in the secrets manager, never in the sandbox. The runner gets a **read-only, repo-scoped** installation token only for cloning.
 
 ## GitHub Action (self-hosted mode)
+The [August Action](../../action/README.md) (checklist 6.2, [ADR-0010](../decisions/0010-self-hosted-cli-and-action.md)) is a composite action: it downloads the `august` release pinned in `action/RUNNER_VERSION`, checks it against the checksums committed in `action/checksums.txt`, and runs `august run -annotate github` on the job's runner with the runner's Docker. Its exit code (0 passed, 1 fix the repository, 2 usage, 3 runner failed, 4 not implemented) is the step's result and the output `exit-code`. The README holds the full example workflow: `pull_request` (never `pull_request_target`), `permissions: contents: read`, a checkout of the PR head SHA, every action pinned by full SHA.
+
 ```yaml
-# .github/workflows/august.yml (customer repo)
-on: pull_request
-jobs:
-  august:
-    runs-on: ubuntu-latest
-    permissions: { contents: read, pull-requests: write, checks: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: august-dev/action@v1        # name is a placeholder
+      - uses: august-dev/action@<full commit SHA>   # name is a placeholder
         with:
-          token: ${{ secrets.AUGUST_TOKEN }}               # optional: send results to the dashboard
-          llm-api-key: ${{ secrets.ANTHROPIC_API_KEY }}    # BYO key
+          token: ${{ secrets.AUGUST_TOKEN }}            # optional: send results to the dashboard
+          api-url: https://api.example.com              # required with token; no default
+          llm-api-key: ${{ secrets.ANTHROPIC_API_KEY }} # BYO key (4.9)
 ```
-The Action downloads a pinned `august` runner binary (checksum verified), runs it with the `selfhosted` provider, and uses the job's `GITHUB_TOKEN` for the Check and comment.
+`token` and `api-url` reach the CLI as `AUGUST_TOKEN` and `AUGUST_API_URL` (6.3), which checks them before anything is sent; the upload itself and `llm-api-key` take effect with the run pipeline (4.9). Both secrets are masked in the log. Reporting through a Check and a PR comment with the job's `GITHUB_TOKEN` (which then needs `checks: write` and `pull-requests: write`) comes with the run pipeline; until then, results are the step's annotations and the local report.

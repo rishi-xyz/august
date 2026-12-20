@@ -1,0 +1,4 @@
+# A valid august.yml, for the Action's tests (action/test/run_test.sh, CI job action).
+version: 1
+app:
+  port: 4000

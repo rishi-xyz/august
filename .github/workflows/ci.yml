@@ -44,3 +44,40 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: make security
+
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # run.sh's tests (make test-action) run in `make test` above.
+      - name: Install shellcheck if the image lacks it
+        run: command -v shellcheck || { sudo apt-get update && sudo apt-get install -y shellcheck; }
+      - run: make lint-sh
+      # The real action.yml, with a CLI built from this commit (no release
+      # is pinned yet): inputs reach the CLI and its exit code the output.
+      - run: go build -o "$RUNNER_TEMP/august" ./runner/cmd/august
+      - id: valid
+        uses: ./action
+        with:
+          command: validate
+          working-directory: action/test/fixtures/valid
+          cli-path: ${{ runner.temp }}/august
+      - id: run
+        uses: ./action
+        continue-on-error: true # `run` exits 4 until checklist 4.9
+        with:
+          working-directory: action/test/fixtures/valid
+          cli-path: ${{ runner.temp }}/august
+      - name: Check the exit-code outputs
+        env:
+          VALID: ${{ steps.valid.outputs.exit-code }}
+          RUN: ${{ steps.run.outputs.exit-code }}
+        run: |
+          echo "validate: $VALID, run: $RUN"
+          test "$VALID" = 0
+          test "$RUN" = 4

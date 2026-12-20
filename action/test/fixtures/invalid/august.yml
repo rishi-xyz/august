@@ -1,0 +1,4 @@
+# An invalid august.yml (a misspelt key on line 4), for action/test/run_test.sh.
+version: 1
+app:
+  prot: 3000

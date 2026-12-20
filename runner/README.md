@@ -2,7 +2,7 @@
 
 The `august` CLI (Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE)) boots an app from its repository in a throwaway sandbox and tests it end to end. August's cloud runs it; you can run it on your own machine or CI runner, so your code and secrets never leave it. Design: [sandbox](../.docs/03-architecture/sandbox.md), [test phases](../.docs/03-architecture/test-phases.md), [`august.yml`](../.docs/03-architecture/config-spec.md).
 
-> **Status:** `august validate` works. `august run` has its final command surface, but the run pipeline behind it (boot → tests → flows → security → report) lands as checklist 4.9; until then it checks `august.yml` and exits with code 4. A GitHub Action wrapper follows (checklist 6.2).
+> **Status:** `august validate` works. `august run` has its final command surface, but the run pipeline behind it (boot → tests → flows → security → report) lands as checklist 4.9; until then it checks `august.yml` and exits with code 4. To run it in GitHub Actions, use the [August Action](../action/README.md).
 
 ## Install
 Each [release](https://github.com/august-dev/august/releases) has static binaries for Linux (amd64, arm64) and a `checksums.txt`. The repository and image names are placeholders until the product is named.
@@ -66,6 +66,6 @@ Stable, for CI:
 Maintainers. Releases are reproducible: the same source and Go toolchain give byte-identical binaries (`-trimpath`, no VCS stamp, empty build ID, CGO off).
 1. `make release VERSION=v0.1.0` builds `dist/` twice in different paths and fails if any byte differs. `make release-images VERSION=v0.1.0` builds both images for this machine's architecture locally (no push).
 2. Push the tag `v0.1.0`. [`release.yml`](../.github/workflows/release.yml) tests the runner, rebuilds the binaries in every job (on amd64 and arm64 machines), refuses to publish unless all builds match, pushes the images as one multi-arch tag each, and creates the GitHub release with `checksums.txt`.
-3. `scripts/release.sh pin v0.1.0` writes the release's checksums into `action/`; commit that. The Action then downloads that release and checks it against the pinned checksums.
+3. On the tag, `scripts/release.sh pin v0.1.0` rebuilds the binaries, refuses to go on unless the published `checksums.txt` matches that build, and writes the version and checksums into `action/`; commit that. The Action then downloads that release and checks it against the pinned checksums.
 
 Only the workflow publishes; the scripts never push.

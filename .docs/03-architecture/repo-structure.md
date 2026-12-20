@@ -31,7 +31,7 @@ august/
     client/                 ← generated API client (runner protocol)
   agent/                    ← TS, Apache-2.0: Playwright agent (container image)
     src/{explore,replay,heal,capture,llm,impact}/
-  action/                   ← GitHub Action, Apache-2.0
+  action/                   ← GitHub Action, Apache-2.0: composite; run.sh downloads the pinned CLI, checks it, runs it
   apps/web/                 ← Next.js, closed: landing + dashboard
     src/app/(marketing)/  src/app/(app)/  src/components/  src/lib/api/ (generated client)
   packages/shared/          ← TS shared by web + agent (generated API types, zod schemas)

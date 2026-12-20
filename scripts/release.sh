@@ -18,7 +18,9 @@ DIST="${DIST:-dist}"
 TARGETS="${TARGETS:-linux/amd64 linux/arm64}"
 # Where releases and images are published. The names are placeholders until
 # the product is named (.docs/02-product/prd-mvp.md, open questions).
-REPO="${AUGUST_RELEASE_REPO:-august-dev/august}"
+# AUGUST_RELEASE_URL is the same override action/run.sh reads (a mirror, or
+# a file:// directory in action/test).
+RELEASE_URL="${AUGUST_RELEASE_URL:-https://github.com/august-dev/august/releases/download}"
 IMAGE_PREFIX="${AUGUST_IMAGE_PREFIX:-ghcr.io/august-dev}"
 
 die() { echo "release.sh: $*" >&2; exit 1; }
@@ -78,13 +80,19 @@ images() {
 
 # pin <version>: record a published release's checksums in action/, so the
 # Action verifies the binary it downloads against a value from this
-# repository, not from the download's own origin.
+# repository, not from the download's own origin. The published checksums
+# must equal a local rebuild of the same version (builds are reproducible), so
+# a tampered release can never be pinned. Run it on the release's tag.
 pin() {
   local version="$1" sums
-  sums="$(curl -fsSL "https://github.com/$REPO/releases/download/$version/checksums.txt")" || die "no published checksums for $version"
-  grep -Eq '^[0-9a-f]{64}  august_linux_amd64$' <<< "$sums" || die "checksums.txt for $version has no linux/amd64 binary"
+  sums="$(curl -fsSL "$RELEASE_URL/$version/checksums.txt")" || die "no published checksums for $version"
+  build "$version" "$tmp/pin" > /dev/null
+  diff <(printf '%s\n' "$sums") "$tmp/pin/checksums.txt" || die "the published checksums of $version differ from a local build; not pinning"
   printf '%s\n' "$version" > action/RUNNER_VERSION
-  printf '%s\n' "$sums" > action/checksums.txt
+  {
+    echo "# sha256  file, of the release in RUNNER_VERSION. Written by scripts/release.sh pin."
+    printf '%s\n' "$sums"
+  } > action/checksums.txt
   echo "pinned $version in action/RUNNER_VERSION and action/checksums.txt; commit them"
 }
 

@@ -1,0 +1,64 @@
+# The August GitHub Action (Apache-2.0; checklist 6.2). A composite action
+# (ADR-0010): one bash step, run.sh, that runs a checksum-pinned `august` CLI
+# release on this runner with the runner's Docker. Usage: README.md.
+name: August
+description: Boot your app in a throwaway sandbox on this runner and test it end to end. Your code never leaves the job.
+author: the August authors
+branding:
+  icon: check-circle
+  color: orange
+
+inputs:
+  command:
+    description: "`run` (boot the app in a sandbox and test it) or `validate` (only check august.yml)."
+    required: false
+    default: run
+  working-directory:
+    description: The repository checkout to test, relative to the workspace. Nothing outside it is read.
+    required: false
+    default: "."
+  config:
+    description: "Path of august.yml inside working-directory. Default: august.yml, else .github/august.yml."
+    required: false
+    default: ""
+  report-dir:
+    description: Directory for the report (`run` only).
+    required: false
+    default: august-report
+  token:
+    description: An August org API token (aug_…); with api-url, the run's results go to the August dashboard. Checked now; uploads start with the run pipeline (coming soon).
+    required: false
+    default: ""
+  api-url:
+    description: The August API's origin (https://…), required with token. No default, so the token only goes where you point it.
+    required: false
+    default: ""
+  llm-api-key:
+    description: Your own LLM API key for the AI test phases. Accepted but not used yet (the run pipeline, coming soon).
+    required: false
+    default: ""
+  cli-path:
+    description: Run this `august` binary instead of downloading the release pinned in this Action. It is not checked against a pinned checksum. Required until the Action pins its first release.
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: "The CLI's exit code: 0 passed, 1 the repository must fix something, 2 usage error, 3 the runner failed (retry), 4 not implemented yet."
+    value: ${{ steps.august.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - id: august
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/run.sh"'
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_REPORT_DIR: ${{ inputs.report-dir }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_API_URL: ${{ inputs.api-url }}
+        INPUT_LLM_API_KEY: ${{ inputs.llm-api-key }}
+        INPUT_CLI_PATH: ${{ inputs.cli-path }}
