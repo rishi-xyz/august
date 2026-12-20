@@ -1,7 +1,7 @@
 import { ButtonLink } from "@/components/ui/button-link";
 import { hero } from "@/content/marketing";
 
-import { CheckIcon } from "./icons";
+import { CheckIcon } from "@/components/ui/icons";
 import { PrCheckPreview } from "./pr-check-preview";
 import { containerClassName } from "./section";
 

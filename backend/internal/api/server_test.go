@@ -31,6 +31,26 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
+func TestFeatures(t *testing.T) {
+	t.Parallel()
+	signInOnly := testutil.NewFakeGitHub(t, testutil.GitHubUser{ID: 1, Login: "octo"})
+	tests := []struct {
+		name string
+		api  testAPI
+		want string
+	}{
+		{"nothing configured", newTestAPI(t, nil), `{"github_app":false,"github_sign_in":false}`},
+		{"sign-in only", newTestAPI(t, signInOnly), `{"github_app":false,"github_sign_in":true}`},
+		{"sign-in and App", newGitHubAPI(t), `{"github_app":true,"github_sign_in":true}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			testutil.ServeAndCheck(t, tt.api.h, http.MethodGet, "/v1/features", http.StatusOK, tt.want+"\n")
+		})
+	}
+}
+
 func TestWriteProblem(t *testing.T) {
 	t.Parallel()
 	ptr := func(s string) *string { return &s }

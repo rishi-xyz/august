@@ -1,7 +1,7 @@
 import { ButtonLink } from "@/components/ui/button-link";
 import { authLinks, pricing, sections } from "@/content/marketing";
 
-import { CheckIcon } from "./icons";
+import { CheckIcon } from "@/components/ui/icons";
 import { Section } from "./section";
 
 /** The three plans at a glance, with one call to action. */

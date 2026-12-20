@@ -28,7 +28,7 @@ var (
 
 // reservedSlugs would collide with top-level dashboard routes (/login, /settings, …).
 var reservedSlugs = []string{
-	"_next", "admin", "api", "app", "auth", "billing", "docs", "help", "login", "logout",
+	"_next", "admin", "api", "app", "auth", "billing", "docs", "help", "invites", "login", "logout",
 	"new", "orgs", "pricing", "settings", "signup", "static", "status", "support", "www",
 }
 

@@ -98,3 +98,30 @@ html {
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * Popover panels (org switcher, user menu): tethered below their trigger with
+ * CSS anchor positioning, flipping at viewport edges. Gated, so browsers
+ * without it keep the default centred popover instead of a stranded one.
+ */
+@supports (position-area: block-end) {
+  .anchored-popover {
+    inset: auto;
+    margin: 0.25rem 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+  }
+}
+
+/* Modal dialogs: scrolling inside or over the backdrop never scrolls the page behind. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

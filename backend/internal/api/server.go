@@ -174,6 +174,12 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, status int, detail str
 	_ = json.NewEncoder(w).Encode(p)
 }
 
+// GetFeatures reports which optional features are configured, so the
+// dashboard can hide what would only fail (GitHub sign-in, connecting repos).
+func (s *Server) GetFeatures(context.Context, GetFeaturesRequestObject) (GetFeaturesResponseObject, error) {
+	return GetFeatures200JSONResponse{GithubSignIn: s.Auth.GitHubEnabled(), GithubApp: s.GitHub.Enabled()}, nil
+}
+
 // GetHealthz answers liveness probes.
 func (*Server) GetHealthz(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error) {
 	return GetHealthz200JSONResponse{Status: HealthStatusOk}, nil

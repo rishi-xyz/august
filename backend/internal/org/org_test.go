@@ -73,6 +73,7 @@ func TestCreate(t *testing.T) {
 		{"-dash", "X", org.ErrInvalidSlug},
 		{strings.Repeat("a", 41), "X", org.ErrInvalidSlug},
 		{"settings", "Reserved", org.ErrInvalidSlug},
+		{"invites", "Reserved", org.ErrInvalidSlug},
 		{"fine", "", org.ErrInvalidName},
 		{"fine", strings.Repeat("n", 101), org.ErrInvalidName},
 	}

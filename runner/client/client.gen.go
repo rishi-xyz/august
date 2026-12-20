@@ -760,6 +760,15 @@ type CreatedAPIToken struct {
 	Token  APIToken `json:"token"`
 }
 
+// Features defines model for Features.
+type Features struct {
+	// GithubApp Repositories can be connected (the GitHub App itself is configured).
+	GithubApp bool `json:"github_app"`
+
+	// GithubSignIn "Continue with GitHub" works (the App's client ID and secret are set).
+	GithubSignIn bool `json:"github_sign_in"`
+}
+
 // FindingKind defines model for FindingKind.
 type FindingKind string
 
@@ -2017,6 +2026,13 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/magic-link/verify (the `VerifyMagicLink` operationId).
 	VerifyMagicLink(ctx context.Context, body VerifyMagicLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetFeatures Which optional features this server has configured
+	//
+	// Lets the dashboard hide what the server cannot do, such as "Continue with GitHub" when no GitHub App is configured. Public and outside /v1/auth/, so the sign-in page can ask without spending the per-address sign-in rate limit.
+	//
+	// Corresponds with GET /v1/features (the `GetFeatures` operationId).
+	GetFeatures(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GithubInstallCallback OAuth callback that completes connecting GitHub
 	//
 	// Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
@@ -2591,6 +2607,23 @@ func (c *Client) VerifyMagicLinkWithBody(ctx context.Context, contentType string
 // Corresponds with POST /v1/auth/magic-link/verify (the `VerifyMagicLink` operationId).
 func (c *Client) VerifyMagicLink(ctx context.Context, body VerifyMagicLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyMagicLinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetFeatures Which optional features this server has configured
+//
+// Lets the dashboard hide what the server cannot do, such as "Continue with GitHub" when no GitHub App is configured. Public and outside /v1/auth/, so the sign-in page can ask without spending the per-address sign-in rate limit.
+//
+// Corresponds with GET /v1/features (the `GetFeatures` operationId).
+func (c *Client) GetFeatures(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFeaturesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3935,6 +3968,33 @@ func NewVerifyMagicLinkRequestWithBody(server string, contentType string, body i
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetFeaturesRequest constructs an http.Request for the GetFeatures method
+func NewGetFeaturesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/features"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -6192,6 +6252,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/magic-link/verify (the `VerifyMagicLink` operationId).
 	VerifyMagicLinkWithResponse(ctx context.Context, body VerifyMagicLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyMagicLinkResponse, error)
 
+	// GetFeaturesWithResponse Which optional features this server has configured
+	//
+	// Lets the dashboard hide what the server cannot do, such as "Continue with GitHub" when no GitHub App is configured. Public and outside /v1/auth/, so the sign-in page can ask without spending the per-address sign-in rate limit.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/features (the `GetFeatures` operationId).
+	GetFeaturesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetFeaturesResponse, error)
+
 	// GithubInstallCallbackWithResponse OAuth callback that completes connecting GitHub
 	//
 	// Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
@@ -7009,6 +7078,47 @@ func (r VerifyMagicLinkResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r VerifyMagicLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFeaturesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Features
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFeaturesResponse) GetJSON200() *Features {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFeaturesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFeaturesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFeaturesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFeaturesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9619,6 +9729,21 @@ func (c *ClientWithResponses) VerifyMagicLinkWithResponse(ctx context.Context, b
 	return ParseVerifyMagicLinkResponse(rsp)
 }
 
+// GetFeaturesWithResponse Which optional features this server has configured
+//
+// Lets the dashboard hide what the server cannot do, such as "Continue with GitHub" when no GitHub App is configured. Public and outside /v1/auth/, so the sign-in page can ask without spending the per-address sign-in rate limit.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/features (the `GetFeatures` operationId).
+func (c *ClientWithResponses) GetFeaturesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetFeaturesResponse, error) {
+	rsp, err := c.GetFeatures(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFeaturesResponse(rsp)
+}
+
 // GithubInstallCallbackWithResponse OAuth callback that completes connecting GitHub
 //
 // Always redirects to the org's GitHub settings page, with ?github=connected or ?error=….
@@ -10757,6 +10882,32 @@ func ParseVerifyMagicLinkResponse(rsp *http.Response) (*VerifyMagicLinkResponse,
 			headers.RetryAfter = &value
 		}
 		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetFeaturesResponse parses an HTTP response from a GetFeaturesWithResponse call
+func ParseGetFeaturesResponse(rsp *http.Response) (*GetFeaturesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFeaturesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Features
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	}
 
 	return response, nil

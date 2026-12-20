@@ -1,6 +1,6 @@
 import { safetyPromise, sections, steps } from "@/content/marketing";
 
-import { ShieldIcon } from "./icons";
+import { ShieldIcon } from "@/components/ui/icons";
 import { Section } from "./section";
 
 /** The pipeline from push to PR report, then the suggest-only promise. */

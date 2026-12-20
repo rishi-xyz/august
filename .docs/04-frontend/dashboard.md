@@ -5,6 +5,15 @@
 ## Navigation
 `/[org]` → **Runs** (default) · **Findings** · **Flows** · **Trends** · **Repos** · **Settings**. There's an org switcher top-left and a user menu top-right.
 
+### The shell (built in 5.2)
+- `src/app/(app)/[org]/layout.tsx` loads `GET /v1/me` once (React `cache`) and renders `AppShell`: top bar (wordmark, `OrgSwitcher`, `UserMenu`), sidebar (`OrgNav`) and the `main` landmark with a skip link. Org creation uses the same shell without a sidebar.
+- **Navigation is data:** `src/config/nav.ts` (`orgNav`, `settingsNav`). A new page adds its entry there; an entry with `capability` is hidden from roles without it. `src/config/routes.ts` holds every route (`orgPath(slug, …)`).
+- **Session in client components:** `SessionProvider` (from the layout) → `useSession()`, `useOrg()` (role and capabilities), `useApi()` (browser client with the CSRF token) and `useAction()` (pending state, error mapped once in `lib/api/errors.ts`, then `router.refresh()`).
+- **Data:** server components use `serverApi()` / `getOrg()` from `src/lib/api/server.ts`; the client is typed from the generated OpenAPI `paths` (`src/lib/api/client.ts`). There is no TanStack Query yet; add it with the first page that polls (5.4).
+- **Instant navigation:** with Cache Components and Partial Prefetching, a page never reads `params` or fetches outside `<Suspense>`. The page component renders a `Suspense` with a layout-shaped skeleton (`PageSkeleton`, `PanelSkeleton`) around an async child that reads them, as the settings pages do.
+- **Not built yet:** `[org]/[section]/page.tsx` shows "isn't available yet" for sidebar entries without a page. A section's own folder takes precedence over it; delete it once every `orgNav` entry has a page.
+- Settings so far: **General** (rename for owners, plan, your role), **Members** (invite with a role, open invites with revoke, role changes, remove, leave), **Sessions** (revoke; this device signs out).
+
 ## Pages
 | Route | Purpose | Key elements | Stories |
 |---|---|---|---|

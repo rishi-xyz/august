@@ -1,7 +1,7 @@
 import { focusRing } from "@/components/ui/styles";
 import { faqs, sections } from "@/content/marketing";
 
-import { PlusIcon } from "./icons";
+import { PlusIcon } from "@/components/ui/icons";
 import { Section } from "./section";
 
 /** Frequently asked questions as native disclosures: no JavaScript, keyboard accessible. */

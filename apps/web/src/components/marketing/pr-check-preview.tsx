@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 import { samplePrCheck, site, type SamplePhaseStatus } from "@/content/marketing";
 
-import { FailedIcon, PassedIcon, PullRequestIcon, ShieldIcon } from "./icons";
+import { FailedIcon, PassedIcon, PullRequestIcon, ShieldIcon } from "@/components/ui/icons";
 
 /** Milliseconds between rows of the load sequence. */
 const REVEAL_STEP_MS = 140;

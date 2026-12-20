@@ -18,6 +18,7 @@
 | `GET /v1/auth/github/start` · `GET /v1/auth/github/callback` | GitHub OAuth (PKCE); the callback always redirects to the dashboard |
 | `POST /v1/auth/logout` | End the session |
 | `GET /v1/me/sessions` · `DELETE /v1/me/sessions/{id}` | List and revoke own sessions |
+| `GET /v1/features` | Public: which optional features are configured (`github_sign_in`, `github_app`), so the dashboard hides "Continue with GitHub" when it would only fail. Outside `/v1/auth/`, so asking doesn't spend the sign-in rate limit (built in 5.2) |
 
 The dashboard reaches the API through its `/api` rewrite, so GitHub's callback URLs are `<AUGUST_PUBLIC_URL>/api/v1/auth/github/callback` and `…/api/v1/github/install/callback` ([setup](github-integration.md#creating-the-github-app)).
 

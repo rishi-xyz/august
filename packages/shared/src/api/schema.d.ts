@@ -21,6 +21,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/features": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Which optional features this server has configured
+     * @description Lets the dashboard hide what the server cannot do, such as "Continue with GitHub" when no GitHub App is configured. Public and outside /v1/auth/, so the sign-in page can ask without spending the per-address sign-in rate limit.
+     */
+    get: operations["getFeatures"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/auth/magic-link": {
     parameters: {
       query?: never;
@@ -1125,6 +1145,12 @@ export interface components {
       /** @description True for the session making this request. */
       current: boolean;
     };
+    Features: {
+      /** @description "Continue with GitHub" works (the App's client ID and secret are set). */
+      github_sign_in: boolean;
+      /** @description Repositories can be connected (the GitHub App itself is configured). */
+      github_app: boolean;
+    };
     Health: {
       /** @enum {string} */
       status: "ok";
@@ -1724,6 +1750,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Health"];
+        };
+      };
+    };
+  };
+  getFeatures: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The configured features. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Features"];
         };
       };
     };

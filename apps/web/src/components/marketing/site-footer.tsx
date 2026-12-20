@@ -4,7 +4,7 @@ import { focusRing } from "@/components/ui/styles";
 import { authLinks, footer, navLinks } from "@/content/marketing";
 
 import { containerClassName } from "./section";
-import { Wordmark } from "./site-header";
+import { Wordmark } from "@/components/ui/wordmark";
 
 /** Marketing-site footer: wordmark, links and the open-source note. */
 export function SiteFooter() {

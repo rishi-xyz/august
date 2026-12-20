@@ -24,6 +24,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /v1/features:
+    get:
+      operationId: getFeatures
+      summary: Which optional features this server has configured
+      description: >
+        Lets the dashboard hide what the server cannot do, such as "Continue
+        with GitHub" when no GitHub App is configured. Public and outside
+        /v1/auth/, so the sign-in page can ask without spending the
+        per-address sign-in rate limit.
+      tags: [system]
+      security: []
+      responses:
+        "200":
+          description: The configured features.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Features" }
   /v1/auth/magic-link:
     post:
       operationId: requestMagicLink
@@ -1178,6 +1195,12 @@ components:
         last_seen_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         current: { type: boolean, description: True for the session making this request. }
+    Features:
+      type: object
+      required: [github_sign_in, github_app]
+      properties:
+        github_sign_in: { type: boolean, description: '"Continue with GitHub" works (the App''s client ID and secret are set).' }
+        github_app: { type: boolean, description: Repositories can be connected (the GitHub App itself is configured). }
     Health:
       type: object
       required: [status]
