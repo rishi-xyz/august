@@ -144,11 +144,27 @@ func TestLoad(t *testing.T) {
 			}
 			want := defaults()
 			tt.edit(&want)
+			if gotKey, wantKey := takeKey(&got), takeKey(&want); (gotKey == nil) != (wantKey == nil) || (gotKey != nil && !gotKey.Equal(wantKey)) {
+				t.Errorf("Load() App private key differs from the one written")
+			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("Load() =\n%+v\nwant\n%+v", got, want)
 			}
 		})
 	}
+}
+
+// takeKey removes the GitHub App private key from c and returns it (nil if
+// none). Keys are compared with Equal, never reflect.DeepEqual: a parsed key's
+// unexported precomputed values (dP, dQ) can drop a leading zero byte that
+// the generated key keeps, so equal keys are not always deeply equal.
+func takeKey(c *Config) *rsa.PrivateKey {
+	if c.GitHub == nil || c.GitHub.App == nil {
+		return nil
+	}
+	key := c.GitHub.App.PrivateKey
+	c.GitHub.App.PrivateKey = nil
+	return key
 }
 
 // writeKey writes a fresh RSA key as PKCS #1 PEM, the form GitHub issues.
