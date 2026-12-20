@@ -58,6 +58,19 @@ Tool-call arguments are validated with zod. Anything outside the tool set is rej
 4. **Always add the smoke set** (default 3 flows, configurable).
 5. **New routes** in the diff with no flow trigger a targeted **explore**.
 
+**Built in 4.5** (agent `agent/src/run/coverage.ts`, runner `runner/impact`, `runner/repo/diff.go`):
+- **Browser coverage per flow run.** `runFlow({ coverage: true })` records Chromium's block coverage across the whole run. Each executed range of an app-origin script is mapped through the script's source map (inline `data:` or fetched from the app's origin; flat or indexed with `sections`) to the sources it came from, so a bundle's modules that never ran don't count. A script without a readable map counts by its URL path (a Vite dev server serves sources as they are). Recording never fails a flow. The result's `coverage` holds the raw source names.
+- **Resolution to repository files** happens in the runner, which has the checkout: `impact.Resolve(sources, repo.TrackedFiles(…))` maps each source to the tracked files ending with its longest matching run of trailing path segments (all of them on a tie), dropping `node_modules` and anything unmatched. The resolved list goes into the flow run report (`flowRunReport(…, coverageFiles)`); the control plane stores a passed replay's on the version ([data-model](data-model.md#flows-built-in-44)).
+- **The diff.** `repo.Diff` fetches the run's `base_sha` (depth 1, the same hardened git as the clone) and lists the changed files with `git diff --name-status --no-renames` (a rename is a delete plus an add). The trees are compared directly; a base branch that moved on only adds files, never hides any.
+- **Selection** (`impact.Select`), file by file:
+  - *Inert* files never run anything: docs (`*.md`, top-level `docs/`), tests (`*_test.go`, `*.test.*`, `*.spec.*`, `__tests__/`, top-level `test/`, `e2e/` …), CI and editor settings, lint config.
+  - *Global* files run **every** flow: manifests and lockfiles, Dockerfiles and compose files, `august.yml`, `.env*`, build and framework config (`next.config.*`, `vite.config.*`, `tsconfig*.json` …), `middleware.*`, anything under `migrations/`, `migrate/`, `initializers/`, schema and seed files; and an *added* Next.js `layout`/`template`/`loading`/`error`/`not-found` file.
+  - A file in some flows' coverage selects those flows.
+  - A *modified or deleted* file no flow covers runs **every** flow. Browser coverage cannot see server code or stylesheets, so a change it cannot map is never skipped.
+  - An *added* file no flow covers selects nothing: an existing page reaches it only through files that import it, which the diff then modifies too. An added Next.js page (`app/**/page.*`, `pages/**` outside `pages/api`) becomes a **new route** (`/orders/:id`), where 4.9 starts a targeted explore.
+  - Then the **smoke set** is added: flows marked `smoke` and those whose slug `flows.smoke` lists; with neither, the 3 flows covering the most files (`DefaultSmoke`). A flow with no coverage yet always runs.
+- **Everything runs** (`impact.All`) when `flows.impact` is false (`Flows.ImpactEnabled`) or the run has no base commit (pushes, manual runs).
+
 ## LLM gateway
 - **Cloud:** the agent calls the control-plane **LLM gateway** with the per-run token. The gateway holds the provider key, enforces the run's budget, and records `llm_calls` (tokens, cost, purpose). Prompt caching is the agent's to request (`cache_control`); the gateway forwards the request unchanged, so cached prefixes stay stable. Built in 4.1 ([api](api.md#llm-gateway-built-in-41)).
 - **Self-hosted:** the runner serves the same gateway route with the customer's own key and keeps the budget in memory, using the same model list, prices and policy (`runner/llm`). The agent never holds a provider key and has one code path (`agent/src/llm/gateway.ts`).

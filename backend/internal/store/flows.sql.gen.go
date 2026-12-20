@@ -416,7 +416,7 @@ func (q *Queries) ListFlows(ctx context.Context, arg ListFlowsParams) ([]ListFlo
 }
 
 const listReplayFlows = `-- name: ListReplayFlows :many
-SELECT f.id AS flow_id, f.slug, f.name, f.smoke, v.id AS version_id, v.version, v.steps
+SELECT f.id AS flow_id, f.slug, f.name, f.smoke, v.id AS version_id, v.version, v.steps, v.coverage_files
 FROM flows f
 JOIN flow_versions v ON v.org_id = f.org_id AND v.flow_id = f.id AND v.status = 'approved'
 WHERE f.org_id = $1 AND f.repo_id = $2
@@ -429,13 +429,14 @@ type ListReplayFlowsParams struct {
 }
 
 type ListReplayFlowsRow struct {
-	FlowID    uuid.UUID
-	Slug      string
-	Name      string
-	Smoke     bool
-	VersionID uuid.UUID
-	Version   int32
-	Steps     []byte
+	FlowID        uuid.UUID
+	Slug          string
+	Name          string
+	Smoke         bool
+	VersionID     uuid.UUID
+	Version       int32
+	Steps         []byte
+	CoverageFiles []string
 }
 
 // The repo's flows that have an approved version, with its steps, by slug.
@@ -456,6 +457,7 @@ func (q *Queries) ListReplayFlows(ctx context.Context, arg ListReplayFlowsParams
 			&i.VersionID,
 			&i.Version,
 			&i.Steps,
+			&i.CoverageFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -504,6 +506,24 @@ type RetireApprovedFlowVersionParams struct {
 
 func (q *Queries) RetireApprovedFlowVersion(ctx context.Context, arg RetireApprovedFlowVersionParams) error {
 	_, err := q.db.Exec(ctx, retireApprovedFlowVersion, arg.OrgID, arg.FlowID)
+	return err
+}
+
+const setFlowVersionCoverage = `-- name: SetFlowVersionCoverage :exec
+UPDATE flow_versions SET coverage_files = $1::text[]
+WHERE org_id = $2 AND id = $3
+`
+
+type SetFlowVersionCoverageParams struct {
+	CoverageFiles []string
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+}
+
+// The files a passed replay of the version executed (impact mode). The
+// immutability trigger lets coverage change: it is measured, not authored.
+func (q *Queries) SetFlowVersionCoverage(ctx context.Context, arg SetFlowVersionCoverageParams) error {
+	_, err := q.db.Exec(ctx, setFlowVersionCoverage, arg.CoverageFiles, arg.OrgID, arg.ID)
 	return err
 }
 

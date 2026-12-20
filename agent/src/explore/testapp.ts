@@ -2,7 +2,8 @@
  * A tiny app for the agent's tests: a home page, a projects page with a
  * form and a card number to mask, a record page, and a sign-in page that
  * posts the password to an API setting a session cookie, then echoes it (a
- * bug the agent must not leak to the model or artifacts). Served on a
+ * bug the agent must not leak to the model or artifacts), and a page
+ * running a bundled script with a source map (for coverage). Served on a
  * random local port.
  */
 import { mkdtemp, rm } from "node:fs/promises";
@@ -11,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { encode, type SourceMapSegment } from "@jridgewell/sourcemap-codec";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll } from "vitest";
 
@@ -38,6 +40,7 @@ const PAGES: Record<string, string> = {
     </script>`,
   ),
   "/projects/42": page("Project 42", `<h1>Project 42</h1>`),
+  "/bundle": page("Bundle", `<h1>Bundle</h1><script src="/app.js"></script>`),
   "/login": page(
     "Sign in",
     `<form id="f"><label>Password <input type="password" name="pw"></label><button>Sign in</button></form>
@@ -53,6 +56,44 @@ const PAGES: Record<string, string> = {
   ),
 };
 
+/** A bundle of three modules, one of which never runs. */
+const BUNDLE = [
+  "(() => {",
+  '  function used() { document.title = "covered"; }',
+  "  function unused() { return 1; }",
+  "  used();",
+  "})();",
+  "//# sourceMappingURL=app.js.map",
+];
+
+/** The sources /app.js.map names, and the source each bundle line maps to. */
+export const BUNDLE_SOURCES = ["./src/used.ts", "./src/unused.ts", "./src/main.ts"];
+const mapped: [line: number, code: string, source: number][] = [
+  [1, "document", 0],
+  [2, "return", 1],
+  [3, "used()", 2],
+];
+
+/** Static files besides the pages, with their content types. */
+const FILES: Record<string, [type: string, body: string]> = {
+  "/app.js": ["text/javascript", BUNDLE.join("\n")],
+  "/app.js.map": [
+    "application/json",
+    JSON.stringify({
+      version: 3,
+      sourceRoot: "webpack://test-app/",
+      sources: BUNDLE_SOURCES,
+      mappings: encode(
+        BUNDLE.map((text, l) =>
+          mapped
+            .filter(([line]) => line === l)
+            .map(([, code, src]): SourceMapSegment => [text.indexOf(code), src, 0, 0]),
+        ),
+      ),
+    }),
+  ],
+};
+
 /** Starts the app; close it when done. */
 export async function startTestApp(): Promise<{ url: string; server: Server }> {
   const server = createServer((req, res) => {
@@ -64,7 +105,14 @@ export async function startTestApp(): Promise<{ url: string; server: Server }> {
       res.end('{"ok":true}');
       return;
     }
-    const body = PAGES[new URL(req.url ?? "/", "http://x").pathname];
+    const path = new URL(req.url ?? "/", "http://x").pathname;
+    const file = FILES[path];
+    if (file !== undefined) {
+      res.writeHead(200, { "content-type": file[0] });
+      res.end(file[1]);
+      return;
+    }
+    const body = PAGES[path];
     res.writeHead(body === undefined ? 404 : 200, { "content-type": "text/html" });
     res.end(body ?? page("Not found", "<h1>Not found</h1>"));
   });

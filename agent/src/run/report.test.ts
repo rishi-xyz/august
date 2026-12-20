@@ -19,6 +19,7 @@ const flow: ReplayFlow = {
   version_id: "v1",
   version: 1,
   steps,
+  coverage_files: [],
 };
 const gotoResult: StepResult = {
   index: 1,
@@ -89,6 +90,13 @@ describe("flowRunReport", () => {
 
     expect(r.mode).toBe("replay");
     expect(r.steps[0]?.error).toHaveLength(5000);
+    expect(r).not.toHaveProperty("coverage_files");
+  });
+
+  it("carries the coverage files it is given", () => {
+    const r = flowRunReport("v1", healed, new Map(), ["app/page.tsx"]);
+
+    expect(r.coverage_files).toEqual(["app/page.tsx"]);
   });
 });
 

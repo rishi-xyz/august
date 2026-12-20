@@ -25,12 +25,14 @@ august/
     sandbox/                ← Provider interface + docker, selfhosted
     boot/                   ← clone, build, services, migrate, seed, health check
     pipeline/               ← one whole run: boot, phases, report; `august run` calls it (4.9)
+    repo/                   ← hardened git: clone at a SHA, diff against the base, tracked files
+    impact/                 ← impact mode: changed files + flow coverage → flows to replay (4.5)
     phase/                  ← existing tests, flows (drives agent), security scanners
     result/                 ← normalized results, SARIF, JUnit parsing
     report/                 ← local HTML report
     client/                 ← generated API client (runner protocol)
   agent/                    ← TS, Apache-2.0: Playwright agent (container image)
-    src/{explore,replay,heal,capture,llm,impact}/
+    src/{explore,run,llm,locator}/   ← run/ holds replay, heal, capture and coverage
   action/                   ← GitHub Action, Apache-2.0: composite; run.sh downloads the pinned CLI, checks it, runs it
   apps/web/                 ← Next.js, closed: landing + dashboard
     src/app/(marketing)/  src/app/(app)/  src/components/  src/lib/api/ (generated client)

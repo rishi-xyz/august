@@ -13,8 +13,9 @@ import (
 )
 
 // origin makes a repository with two commits and returns its file:// URL
-// and the first commit's SHA.
-func origin(t *testing.T) (string, string) {
+// and both commits' SHAs. The second changes app.txt, adds new.txt and
+// deletes link.
+func origin(t *testing.T) (url, first, second string) {
 	t.Helper()
 	dir := t.TempDir()
 	run := func(args ...string) string {
@@ -35,10 +36,13 @@ func origin(t *testing.T) (string, string) {
 	}
 	run("add", ".")
 	run("commit", "--quiet", "-m", "first")
-	first := run("rev-parse", "HEAD")
+	first = run("rev-parse", "HEAD")
 	write(t, dir, "app.txt", "second")
-	run("commit", "--quiet", "-am", "second")
-	return "file://" + dir, first
+	write(t, dir, "new.txt", "new")
+	run("rm", "--quiet", "link")
+	run("add", ".")
+	run("commit", "--quiet", "-m", "second")
+	return "file://" + dir, first, run("rev-parse", "HEAD")
 }
 
 func write(t *testing.T, dir, name, body string) {
@@ -50,7 +54,7 @@ func write(t *testing.T, dir, name, body string) {
 
 func TestCloneAtSHA(t *testing.T) {
 	t.Parallel()
-	url, first := origin(t)
+	url, first, _ := origin(t)
 	dir := filepath.Join(t.TempDir(), "checkout")
 	if err := Clone(t.Context(), Source{URL: url, SHA: first, AllowFile: true}, dir); err != nil {
 		t.Fatal(err)
@@ -69,7 +73,7 @@ func TestCloneAtSHA(t *testing.T) {
 
 func TestCloneRefusals(t *testing.T) {
 	t.Parallel()
-	url, first := origin(t)
+	url, first, _ := origin(t)
 	for name, src := range map[string]Source{
 		"file URL without AllowFile": {URL: url, SHA: first},
 		"ssh URL":                    {URL: "ssh://git@github.com/a/b.git", SHA: first},
@@ -92,7 +96,7 @@ func TestTokenStaysSecret(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), token) || strings.Contains(err.Error(), basic) {
 		t.Errorf("error = %v", err)
 	}
-	url, first := origin(t)
+	url, first, _ := origin(t)
 	dir := filepath.Join(t.TempDir(), "c")
 	if err := Clone(t.Context(), Source{URL: url, SHA: first, Token: token, AllowFile: true}, dir); err != nil {
 		t.Fatal(err)
@@ -105,7 +109,7 @@ func TestTokenStaysSecret(t *testing.T) {
 
 func TestTar(t *testing.T) {
 	t.Parallel()
-	url, first := origin(t)
+	url, first, _ := origin(t)
 	dir := filepath.Join(t.TempDir(), "c")
 	if err := Clone(t.Context(), Source{URL: url, SHA: first, AllowFile: true}, dir); err != nil {
 		t.Fatal(err)

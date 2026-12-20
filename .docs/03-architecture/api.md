@@ -93,6 +93,7 @@ Storage rules are in [data-model](data-model.md#flows-built-in-44); the agent si
 - **Runner scope.** A runner sees and heals only its own repository's flows (another repository's or org's version: 404), and a flow run's screenshots must be its own run's artifacts (422). Drafts and healed versions with the steps of a live version return that version, so a retry without a key stores nothing twice; flow runs need the `Idempotency-Key` for safe retries.
 - **Approval** needs the `triage` capability (member and up, [roles](../04-frontend/auth-and-rbac.md)). Approving retires the flow's approved version; approving the approved version again changes nothing; a retired version cannot be approved (409). Replay (`GET …/flows`) returns only approved versions, so a draft or healed version runs only after a person approves it.
 - **Export** serves the version's script as `<slug>.v<version>.spec.ts`, `text/plain` with `nosniff`, as an attachment: it is never rendered.
+- **Coverage (4.5).** `ReplayFlow` and `FlowVersion` carry `coverage_files` (repository paths, `[]` until measured), which impact mode selects flows by. A flow run report may carry `coverage_files` (≤ 20,000 paths of ≤ 1,024 characters); a passed replay's become the version's coverage ([data-model](data-model.md#flows-built-in-44)).
 
 ### Artifact storage (built in 2.7)
 - **Keys are IDs only:** `orgs/<org>/runs/<run>/<artifact>`. A file name is stored as data and sent back in `Content-Disposition`; it never reaches a storage path.

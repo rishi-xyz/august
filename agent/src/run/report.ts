@@ -25,13 +25,17 @@ const MAX_ERROR = 5000;
  * The flow run report for result, a run of version versionId. screenshots
  * maps each uploaded screenshot's path to its artifact ID; a screenshot
  * that was not uploaded is left out. A run that healed a step is a heal run.
+ * coverageFiles are result.coverage resolved to repository files (the
+ * runner's impact.Resolve); a passed replay's become the version's coverage.
  */
 export function flowRunReport(
   versionId: string,
   result: FlowRunResult,
   screenshots: ReadonlyMap<string, string>,
+  coverageFiles?: readonly string[],
 ): FlowRunReport {
   return {
+    ...(coverageFiles !== undefined && { coverage_files: [...coverageFiles] }),
     flow_version_id: versionId,
     mode: result.healed === undefined ? "replay" : "heal",
     status: result.status,

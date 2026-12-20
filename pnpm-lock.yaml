@@ -196,6 +196,9 @@ importers:
       '@august/shared':
         specifier: workspace:*
         version: link:../packages/shared
+      '@jridgewell/sourcemap-codec':
+        specifier: 1.6.0
+        version: 1.6.0
       fflate:
         specifier: 0.8.2
         version: 0.8.2

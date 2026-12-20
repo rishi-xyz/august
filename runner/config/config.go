@@ -106,6 +106,10 @@ type Flows struct {
 	MaskSelectors []string `yaml:"mask_selectors"`
 }
 
+// ImpactEnabled reports whether impact mode picks the flows a change
+// touches; it does unless flows.impact is false.
+func (f Flows) ImpactEnabled() bool { return f.Impact == nil || *f.Impact }
+
 // Explore configures exploration beyond known flows.
 type Explore struct {
 	Enabled     *bool    `yaml:"enabled"`

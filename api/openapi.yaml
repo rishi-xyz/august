@@ -924,7 +924,8 @@ paths:
       summary: Record how running one flow version went, step by step
       description: >
         The version must be one of the run's repository's, and every
-        screenshot an artifact of this run.
+        screenshot an artifact of this run. A passed replay's coverage_files
+        become the version's coverage, which impact mode selects flows by.
       tags: [runner]
       security: [{ runToken: [] }]
       requestBody:
@@ -1597,6 +1598,14 @@ components:
       type: string
       minLength: 1
       maxLength: 200000
+    CoverageFiles:
+      description: >
+        The repository's files a passing replay of the version executed, by
+        path from the repository root (impact mode). Empty until a replay
+        records them.
+      type: array
+      maxItems: 20000
+      items: { type: string, minLength: 1, maxLength: 1024 }
     FlowOrigin:
       type: string
       enum: [explored, manual]
@@ -1632,7 +1641,7 @@ components:
     FlowVersion:
       description: Immutable once written; only its status moves (draft or healed → approved → retired).
       type: object
-      required: [id, flow_id, version, status, description, steps, script, created_at]
+      required: [id, flow_id, version, status, description, steps, script, coverage_files, created_at]
       properties:
         id: { type: string, format: uuid }
         flow_id: { type: string, format: uuid }
@@ -1641,6 +1650,7 @@ components:
         description: { type: string }
         steps: { $ref: "#/components/schemas/FlowSteps" }
         script: { $ref: "#/components/schemas/FlowScript" }
+        coverage_files: { $ref: "#/components/schemas/CoverageFiles" }
         healed_from: { type: string, format: uuid, description: The version this one healed. }
         created_from_run_id: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
@@ -1648,7 +1658,7 @@ components:
         approved_at: { type: string, format: date-time }
     ReplayFlow:
       type: object
-      required: [flow_id, slug, name, smoke, version_id, version, steps]
+      required: [flow_id, slug, name, smoke, version_id, version, steps, coverage_files]
       properties:
         flow_id: { type: string, format: uuid }
         slug: { type: string }
@@ -1657,6 +1667,7 @@ components:
         version_id: { type: string, format: uuid, description: The approved version; send it with the flow run. }
         version: { type: integer, format: int32 }
         steps: { $ref: "#/components/schemas/FlowSteps" }
+        coverage_files: { $ref: "#/components/schemas/CoverageFiles" }
     ReplayFlows:
       type: object
       required: [flows]
@@ -1718,6 +1729,7 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/StepResult" }
+        coverage_files: { $ref: "#/components/schemas/CoverageFiles" }
     FlowRun:
       type: object
       required: [id, run_id, flow_version_id, mode, status, duration_ms, created_at]

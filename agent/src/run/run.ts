@@ -7,6 +7,9 @@
  * Secrets: password inputs and the config's mask_selectors are masked in
  * screenshots and blurred in the video; text artifacts are scrubbed of
  * test-user variables and cookies before they leave the sandbox.
+ *
+ * With coverage on, the run also reports which of the app's sources its
+ * scripts executed (coverage.ts), for impact mode (4.5).
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -25,6 +28,7 @@ import {
 } from "../explore/steps";
 import type { Target } from "../explore/target";
 import type { LLM } from "../llm/gateway";
+import { startCoverage, stopCoverage } from "./coverage";
 import { heal, healable } from "./heal";
 import { scrubFile, scrubZip } from "./scrub";
 
@@ -40,6 +44,8 @@ export interface RunOptions extends Partial<Pick<StepContext, "vars" | "timeout"
   outDir: string;
   /** Heal steps whose target no longer matches with this model; off when absent. */
   heal?: LLM;
+  /** Record which of the app's sources the run executed (Chromium only). */
+  coverage?: boolean;
 }
 
 /** How a step went. */
@@ -78,6 +84,12 @@ export interface FlowRunResult {
   artifacts: Artifact[];
   /** Set when a step was healed: the flow's steps as they now pass, a new version to review. */
   healed?: Step[];
+  /**
+   * With coverage on: the sources the app's scripts executed, as their
+   * source maps name them (runner/impact resolves them to repository
+   * files). Absent when coverage could not be recorded.
+   */
+  coverage?: string[];
 }
 
 /** Always masked: what a password field holds. */
@@ -114,8 +126,13 @@ export async function runFlow(o: RunOptions): Promise<FlowRunResult> {
 
   const start = Date.now();
   const r: Running = { page, ctx, masked, file, heal: o.heal, results: [], steps: [] };
+  let coverage: string[] | undefined;
   try {
+    // Coverage is a by-product: failing to record it never fails the flow.
+    const covering = o.coverage === true && (await startCoverage(page).catch(() => false));
     for (const step of o.steps) await runOne(r, step);
+    if (covering)
+      coverage = await stopCoverage(page, new URL(o.baseURL).origin).catch(() => undefined);
   } finally {
     await context.tracing.stop({ path: file("trace.zip") });
     const video = page.video();
@@ -144,7 +161,14 @@ export async function runFlow(o: RunOptions): Promise<FlowRunResult> {
   ];
   const status = r.results.every((s) => s.status === "passed") ? "passed" : "failed";
   const healed = r.results.some((s) => s.healedFrom !== undefined);
-  return { status, durationMs, steps: r.results, artifacts, ...(healed && { healed: r.steps }) };
+  return {
+    status,
+    durationMs,
+    steps: r.results,
+    artifacts,
+    ...(healed && { healed: r.steps }),
+    ...(coverage !== undefined && { coverage }),
+  };
 }
 
 /** A flow run in progress. */

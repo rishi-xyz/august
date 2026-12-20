@@ -81,7 +81,9 @@ func (s *Server) ListRunnerFlows(ctx context.Context, _ ListRunnerFlowsRequestOb
 	}
 	out := ListRunnerFlows200JSONResponse{Flows: make([]ReplayFlow, len(rows))}
 	for i, r := range rows {
-		f := ReplayFlow{FlowId: r.FlowID, Slug: r.Slug, Name: r.Name, Smoke: r.Smoke, VersionId: r.VersionID, Version: r.Version}
+		f := ReplayFlow{
+			FlowId: r.FlowID, Slug: r.Slug, Name: r.Name, Smoke: r.Smoke, VersionId: r.VersionID, Version: r.Version, CoverageFiles: coverage(r.CoverageFiles),
+		}
 		if err := json.Unmarshal(r.Steps, &f.Steps); err != nil {
 			return nil, fmt.Errorf("decode steps of version %s: %w", r.VersionID, err)
 		}
@@ -151,6 +153,9 @@ func (s *Server) PostRunnerFlowRun(ctx context.Context, req PostRunnerFlowRunReq
 		return nil, err
 	}
 	r := flow.Run{VersionID: b.FlowVersionId, Mode: store.FlowRunMode(b.Mode), Status: store.FlowRunStatus(b.Status), DurationMs: b.DurationMs, Steps: make([]flow.Step, len(b.Steps))}
+	if b.CoverageFiles != nil {
+		r.Coverage = coverage(*b.CoverageFiles)
+	}
 	for i, st := range b.Steps {
 		r.Steps[i] = flow.Step{
 			Action: string(st.Action), Code: st.Code, Status: store.StepStatus(st.Status), DurationMs: st.DurationMs, Error: st.Error, Screenshot: st.Screenshot,
@@ -259,11 +264,19 @@ func (d download) VisitExportFlowVersionResponse(w http.ResponseWriter) error {
 // toFlowVersion converts a stored version.
 func toFlowVersion(v store.FlowVersion) (FlowVersion, error) {
 	out := FlowVersion{
-		Id: v.ID, FlowId: v.FlowID, Version: v.Version, Status: FlowVersionStatus(v.Status), Description: v.Description, Script: v.Script,
+		Id: v.ID, FlowId: v.FlowID, Version: v.Version, Status: FlowVersionStatus(v.Status), Description: v.Description, Script: v.Script, CoverageFiles: coverage(v.CoverageFiles),
 		HealedFrom: v.HealedFromID, CreatedFromRunId: v.CreatedFromRunID, CreatedAt: v.CreatedAt, ApprovedBy: v.ApprovedBy, ApprovedAt: v.ApprovedAt,
 	}
 	if err := json.Unmarshal(v.Steps, &out.Steps); err != nil {
 		return FlowVersion{}, fmt.Errorf("decode steps of version %s: %w", v.ID, err)
 	}
 	return out, nil
+}
+
+// coverage is files as the contract has them: a list, empty rather than null.
+func coverage(files []string) CoverageFiles {
+	if files == nil {
+		return CoverageFiles{}
+	}
+	return files
 }

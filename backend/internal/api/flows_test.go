@@ -289,3 +289,46 @@ func TestRunnerFlowRun(t *testing.T) {
 		}
 	}
 }
+
+func TestFlowRunCoverage(t *testing.T) {
+	t.Parallel()
+	e := newFlowsEnv(t)
+	v := e.saveDrafts(t, draft("Sign up", signUpSteps))[0]
+	if got := e.approve(t, e.member, v); got != http.StatusOK {
+		t.Fatalf("approve: %d", got)
+	}
+	if rec := e.call(t, e.tokA, e.a, "GET", "/flows", "", ""); !strings.Contains(rec.Body.String(), `"coverage_files":[]`) {
+		t.Errorf("a version with no coverage yet: %s, want an empty list", rec.Body)
+	}
+	report := func(mode, status, files string) string {
+		cov := ""
+		if files != "" {
+			cov = `,"coverage_files":` + files
+		}
+		return `{"flow_version_id":"` + v.Id.String() + `","mode":"` + mode + `","status":"` + status + `","duration_ms":10,"steps":[` +
+			`{"action":"goto","code":"await page.goto(\"/signup\");","status":"` + status + `","duration_ms":10}]` + cov + `}`
+	}
+	for i, body := range []string{
+		report("replay", "passed", `["app/signup/page.tsx","src/api.ts"]`), // recorded
+		report("replay", "failed", `["partial.ts"]`),                       // ignored: it stopped early
+		report("heal", "passed", `["healed.ts"]`),                          // ignored: other steps ran
+		report("replay", "passed", ""),                                     // ignored: not measured
+	} {
+		if rec := e.call(t, e.tokA, e.a, "POST", "/flow-runs", body, ""); rec.Code != http.StatusCreated {
+			t.Fatalf("report %d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	want := []string{"app/signup/page.tsx", "src/api.ts"}
+	if replay := e.replayFlows(t, e.tokA, e.a); len(replay) != 1 || !reflect.DeepEqual(replay[0].CoverageFiles, want) {
+		t.Errorf("replay = %+v, want coverage %v", replay, want)
+	}
+	var versions []FlowVersion
+	rec := e.do(t, req{method: "GET", path: "/v1/orgs/acme/flows/" + v.FlowId.String() + "/versions", session: e.viewer.session})
+	if decode(t, rec, http.StatusOK, &versions); len(versions) != 1 || !reflect.DeepEqual(versions[0].CoverageFiles, want) {
+		t.Errorf("versions = %+v", versions)
+	}
+	tooLong := `["` + strings.Repeat("a", 1025) + `"]`
+	if rec := e.call(t, e.tokA, e.a, "POST", "/flow-runs", report("replay", "passed", tooLong), ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a path over 1024 characters: %d", rec.Code)
+	}
+}

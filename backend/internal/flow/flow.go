@@ -62,6 +62,9 @@ type Run struct {
 	Status     store.FlowRunStatus
 	DurationMs int32
 	Steps      []Step
+	// Coverage is the repository's files the run executed; nil when not
+	// measured. A passed replay's becomes the version's coverage.
+	Coverage []string
 }
 
 // Service stores flows.
@@ -172,7 +175,10 @@ func repoVersion(ctx context.Context, q *store.Queries, run store.Run, id uuid.U
 }
 
 // Record stores how running a version of the run's repository went. Every
-// screenshot must be an artifact of the run.
+// screenshot must be an artifact of the run. A passed replay that measured
+// coverage replaces the version's, which impact mode selects flows by:
+// only a replay runs exactly the version's steps, and only a passed one
+// ran all of them.
 func (s *Service) Record(ctx context.Context, run store.Run, r Run) (store.FlowRun, error) {
 	if !r.Mode.Valid() || !finished(r.Status) {
 		return store.FlowRun{}, fmt.Errorf("%w: mode %q, status %q: a flow run is reported once it has passed, failed or been skipped", ErrInvalid, r.Mode, r.Status)
@@ -207,6 +213,14 @@ func (s *Service) Record(ctx context.Context, run store.Run, r Run) (store.FlowR
 			}); err != nil {
 				return fmt.Errorf("store step %d: %w", i, err)
 			}
+		}
+		if r.Coverage == nil || r.Mode != store.FlowRunModeReplay || r.Status != store.FlowRunStatusPassed {
+			return nil
+		}
+		if err := tx.SetFlowVersionCoverage(ctx, store.SetFlowVersionCoverageParams{
+			OrgID: run.OrgID, ID: r.VersionID, CoverageFiles: r.Coverage,
+		}); err != nil {
+			return fmt.Errorf("store coverage: %w", err)
 		}
 		return nil
 	})

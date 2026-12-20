@@ -61,32 +61,33 @@ func Clone(ctx context.Context, src Source, dir string) error {
 		{"checkout", []string{"-C", dir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", "FETCH_HEAD"}},
 	}
 	for _, s := range steps {
-		if err := git(ctx, src, s.name, s.args); err != nil {
+		if _, err := git(ctx, src, s.name, s.args); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// git runs one git command with the hardened environment.
-func git(ctx context.Context, src Source, step string, args []string) error {
+// git runs one git command with the hardened environment and returns
+// what it wrote to stdout.
+func git(ctx context.Context, src Source, step string, args []string) ([]byte, error) {
 	// The command is always git; arguments are fixed flags plus a validated
-	// URL and SHA, passed as separate argv entries, never through a shell.
+	// URL and SHAs, passed as separate argv entries, never through a shell.
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // see above
 	cmd.Env = env(src)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(out.String())
+		msg := strings.TrimSpace(stderr.String())
 		if src.Token != "" {
 			msg = strings.ReplaceAll(msg, src.Token, "***")
 		}
 		if ctx.Err() != nil {
-			return fmt.Errorf("%w: git %s timed out after %s", ErrClone, step, CloneTimeout)
+			return nil, fmt.Errorf("%w: git %s timed out after %s", ErrClone, step, CloneTimeout)
 		}
-		return fmt.Errorf("%w: git %s: %s", ErrClone, step, msg)
+		return nil, fmt.Errorf("%w: git %s: %s", ErrClone, step, msg)
 	}
-	return nil
+	return out.Bytes(), nil
 }
 
 // env is a minimal environment: no user or system git config, no prompts,

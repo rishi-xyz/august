@@ -730,6 +730,9 @@ type ArtifactSpec struct {
 // Capability Something a role may do in an org (backend/internal/rbac).
 type Capability string
 
+// CoverageFiles The repository's files a passing replay of the version executed, by path from the repository root (impact mode). Empty until a replay records them.
+type CoverageFiles = []string
+
 // CreateAPIToken defines model for CreateAPIToken.
 type CreateAPIToken struct {
 	// Name What the token is for, e.g. the CI system.
@@ -824,7 +827,9 @@ type FlowRunMode string
 
 // FlowRunReport defines model for FlowRunReport.
 type FlowRunReport struct {
-	DurationMs int32 `json:"duration_ms"`
+	// CoverageFiles The repository's files a passing replay of the version executed, by path from the repository root (impact mode). Empty until a replay records them.
+	CoverageFiles *CoverageFiles `json:"coverage_files,omitempty"`
+	DurationMs    int32          `json:"duration_ms"`
 
 	// FlowVersionId The version that ran.
 	FlowVersionId openapi_types.UUID `json:"flow_version_id"`
@@ -847,7 +852,10 @@ type FlowVersion struct {
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
 
 	// ApprovedBy The approving user, unless they were deleted.
-	ApprovedBy       *openapi_types.UUID `json:"approved_by,omitempty"`
+	ApprovedBy *openapi_types.UUID `json:"approved_by,omitempty"`
+
+	// CoverageFiles The repository's files a passing replay of the version executed, by path from the repository root (impact mode). Empty until a replay records them.
+	CoverageFiles    CoverageFiles       `json:"coverage_files"`
 	CreatedAt        time.Time           `json:"created_at"`
 	CreatedFromRunId *openapi_types.UUID `json:"created_from_run_id,omitempty"`
 	Description      string              `json:"description"`
@@ -1042,10 +1050,12 @@ type RegisteredRun struct {
 
 // ReplayFlow defines model for ReplayFlow.
 type ReplayFlow struct {
-	FlowId openapi_types.UUID `json:"flow_id"`
-	Name   string             `json:"name"`
-	Slug   string             `json:"slug"`
-	Smoke  bool               `json:"smoke"`
+	// CoverageFiles The repository's files a passing replay of the version executed, by path from the repository root (impact mode). Empty until a replay records them.
+	CoverageFiles CoverageFiles      `json:"coverage_files"`
+	FlowId        openapi_types.UUID `json:"flow_id"`
+	Name          string             `json:"name"`
+	Slug          string             `json:"slug"`
+	Smoke         bool               `json:"smoke"`
 
 	// Steps A flow's steps in order. The API checks every step against Step.
 	Steps   FlowSteps `json:"steps"`
@@ -2375,7 +2385,7 @@ type ClientInterface interface {
 
 	// PostRunnerFlowRunWithBody Record how running one flow version went, step by step
 	//
-	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2384,7 +2394,7 @@ type ClientInterface interface {
 
 	// PostRunnerFlowRun Record how running one flow version went, step by step
 	//
-	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3479,7 +3489,7 @@ func (c *Client) PostRunnerFlowDrafts(ctx context.Context, runId RunnerRunID, pa
 
 // PostRunnerFlowRunWithBody Record how running one flow version went, step by step
 //
-// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3498,7 +3508,7 @@ func (c *Client) PostRunnerFlowRunWithBody(ctx context.Context, runId RunnerRunI
 
 // PostRunnerFlowRun Record how running one flow version went, step by step
 //
-// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -6602,7 +6612,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunnerFlowRunWithBodyWithResponse Record how running one flow version went, step by step
 	//
-	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -6611,7 +6621,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunnerFlowRunWithResponse Record how running one flow version went, step by step
 	//
-	// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+	// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10341,7 +10351,7 @@ func (c *ClientWithResponses) PostRunnerFlowDraftsWithResponse(ctx context.Conte
 
 // PostRunnerFlowRunWithBodyWithResponse Record how running one flow version went, step by step
 //
-// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -10356,7 +10366,7 @@ func (c *ClientWithResponses) PostRunnerFlowRunWithBodyWithResponse(ctx context.
 
 // PostRunnerFlowRunWithResponse Record how running one flow version went, step by step
 //
-// The version must be one of the run's repository's, and every screenshot an artifact of this run.
+// The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

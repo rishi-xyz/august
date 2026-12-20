@@ -969,7 +969,7 @@ export interface paths {
     put?: never;
     /**
      * Record how running one flow version went, step by step
-     * @description The version must be one of the run's repository's, and every screenshot an artifact of this run.
+     * @description The version must be one of the run's repository's, and every screenshot an artifact of this run. A passed replay's coverage_files become the version's coverage, which impact mode selects flows by.
      */
     post: operations["postRunnerFlowRun"];
     delete?: never;
@@ -1513,6 +1513,8 @@ export interface components {
     FlowSteps: components["schemas"]["Step"][];
     /** @description The flow as a Playwright Test file, for review and export; never run by August. */
     FlowScript: string;
+    /** @description The repository's files a passing replay of the version executed, by path from the repository root (impact mode). Empty until a replay records them. */
+    CoverageFiles: string[];
     /** @enum {string} */
     FlowOrigin: "explored" | "manual";
     /**
@@ -1563,6 +1565,7 @@ export interface components {
       description: string;
       steps: components["schemas"]["FlowSteps"];
       script: components["schemas"]["FlowScript"];
+      coverage_files: components["schemas"]["CoverageFiles"];
       /**
        * Format: uuid
        * @description The version this one healed.
@@ -1594,6 +1597,7 @@ export interface components {
       /** Format: int32 */
       version: number;
       steps: components["schemas"]["FlowSteps"];
+      coverage_files: components["schemas"]["CoverageFiles"];
     };
     ReplayFlows: {
       flows: components["schemas"]["ReplayFlow"][];
@@ -1642,6 +1646,7 @@ export interface components {
       /** Format: int32 */
       duration_ms: number;
       steps: components["schemas"]["StepResult"][];
+      coverage_files?: components["schemas"]["CoverageFiles"];
     };
     FlowRun: {
       /** Format: uuid */

@@ -42,7 +42,7 @@ SELECT * FROM flow_versions WHERE org_id = @org_id AND flow_id = @flow_id AND ve
 
 -- name: ListReplayFlows :many
 -- The repo's flows that have an approved version, with its steps, by slug.
-SELECT f.id AS flow_id, f.slug, f.name, f.smoke, v.id AS version_id, v.version, v.steps
+SELECT f.id AS flow_id, f.slug, f.name, f.smoke, v.id AS version_id, v.version, v.steps, v.coverage_files
 FROM flows f
 JOIN flow_versions v ON v.org_id = f.org_id AND v.flow_id = f.id AND v.status = 'approved'
 WHERE f.org_id = @org_id AND f.repo_id = @repo_id
@@ -76,6 +76,12 @@ RETURNING *;
 INSERT INTO flow_runs (org_id, run_id, flow_version_id, mode, status, duration_ms)
 VALUES (@org_id, @run_id, @flow_version_id, @mode, @status, @duration_ms)
 RETURNING *;
+
+-- name: SetFlowVersionCoverage :exec
+-- The files a passed replay of the version executed (impact mode). The
+-- immutability trigger lets coverage change: it is measured, not authored.
+UPDATE flow_versions SET coverage_files = @coverage_files::text[]
+WHERE org_id = @org_id AND id = @id;
 
 -- name: CreateStep :exec
 INSERT INTO steps (
