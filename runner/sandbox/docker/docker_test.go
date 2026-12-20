@@ -144,39 +144,70 @@ func TestBuilderProxy(t *testing.T) {
 	}
 }
 
-// TestScannerProxy checks that a scanner reaches its own hosts only, not
-// the run's allowlist, through a proxy that ends with the last scanner. It
-// needs the internet.
-func TestScannerProxy(t *testing.T) {
+// TestSideProxies checks that a scanner reaches its own hosts only, not
+// the run's allowlist, and an agent the run's allowlist and its own hosts,
+// each through a proxy that ends with the role's last container. It needs
+// the internet.
+func TestSideProxies(t *testing.T) {
 	t.Parallel()
+	tests := []struct {
+		role        sandbox.Role
+		proxy       string
+		spec        sandbox.Spec
+		reach, miss []string
+	}{
+		{
+			role: sandbox.RoleScanner, proxy: scanEgressName,
+			spec:  sandbox.Spec{Egress: []string{"example.com"}, ScanEgress: []string{"example.org"}},
+			reach: []string{"example.org"}, miss: []string{"example.com"},
+		},
+		{
+			role: sandbox.RoleAgent, proxy: agentEgressName,
+			spec:  sandbox.Spec{Egress: []string{"example.com"}, AgentEgress: []string{"example.org"}},
+			reach: []string{"example.org", "example.com"}, miss: []string{"example.net"},
+		},
+	}
 	p := newProvider(t, Options{EgressImage: dockertest.RunnerImage(t)})
-	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{Egress: []string{"example.com"}, ScanEgress: []string{"example.org"}})
-	sc, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "scan", Role: sandbox.RoleScanner, Image: sandboxtest.Image, Cmd: []string{"sleep", "3600"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fetch := func(url string) bool {
-		for range 30 { // the proxy may still be starting
-			if code, out, _ := sandboxtest.Sh(t, s, sc, "wget -q -T 10 -O - "+url); code == 0 {
-				return strings.Contains(out, "Example Domain")
+	for _, tt := range tests {
+		t.Run(string(tt.role), func(t *testing.T) {
+			t.Parallel()
+			s := sandboxtest.NewSandbox(t, p, tt.spec)
+			c, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: "member", Role: tt.role, Image: sandboxtest.Image, Cmd: []string{"sleep", "3600"}})
+			if err != nil {
+				t.Fatal(err)
 			}
-			time.Sleep(200 * time.Millisecond)
+			for _, host := range tt.reach {
+				if !fetchThroughProxy(t, s, c, "http://"+host+"/") {
+					t.Errorf("%s did not reach %s through its proxy", tt.role, host)
+				}
+			}
+			for _, host := range tt.miss {
+				if code, _, _ := sandboxtest.Sh(t, s, c, "wget -q -T 5 -O - http://"+host+"/"); code == 0 {
+					t.Errorf("%s reached %s", tt.role, host)
+				}
+			}
+			proxy := "august-run-" + s.ID() + "-" + tt.proxy
+			if err := s.Remove(t.Context(), c); err != nil {
+				t.Fatal(err)
+			}
+			if containerExists(t, p, proxy) {
+				t.Errorf("the %s proxy outlived the role's last container", tt.role)
+			}
+		})
+	}
+}
+
+// fetchThroughProxy fetches url in c, retrying while the proxy starts, and
+// reports whether it got the example domains' page.
+func fetchThroughProxy(t *testing.T, s sandbox.Sandbox, c sandbox.Container, url string) bool {
+	t.Helper()
+	for range 30 {
+		if code, out, _ := sandboxtest.Sh(t, s, c, "wget -q -T 10 -O - "+url); code == 0 {
+			return strings.Contains(out, "Example Domain")
 		}
-		return false
+		time.Sleep(200 * time.Millisecond)
 	}
-	if !fetch("http://example.org/") {
-		t.Fatal("the scanner did not reach its own host through the scan proxy")
-	}
-	if code, _, _ := sandboxtest.Sh(t, s, sc, "wget -q -T 5 -O - http://example.com/"); code == 0 {
-		t.Error("the scanner reached the run's allowlist through its proxy")
-	}
-	scanProxy := "august-run-" + s.ID() + "-" + scanEgressName
-	if err := s.Remove(t.Context(), sc); err != nil {
-		t.Fatal(err)
-	}
-	if containerExists(t, p, scanProxy) {
-		t.Error("the scan proxy outlived the last scanner")
-	}
+	return false
 }
 
 func containerExists(t *testing.T, p *Provider, name string) bool {

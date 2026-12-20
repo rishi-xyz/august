@@ -19,7 +19,10 @@ const (
 	buildEgressName = "egress-build"
 	// scanEgressName is the scan proxy's, which reaches Spec.ScanEgress only.
 	scanEgressName = "egress-scan"
-	egressPort     = "3128"
+	// agentEgressName is the agent proxy's, which also reaches the LLM
+	// gateway's host (Spec.AgentEgress).
+	agentEgressName = "egress-agent"
+	egressPort      = "3128"
 )
 
 // egressLimits are a proxy's own, outside the run's budget: it is August's
@@ -43,8 +46,20 @@ func (s *box) startProxy(ctx context.Context, name string, hosts []string) (stri
 }
 
 // sideProxyName is the proxy of each role that has one of its own, shared
-// by the role's containers and living only while one of them does.
-var sideProxyName = map[sandbox.Role]string{sandbox.RoleBuilder: buildEgressName, sandbox.RoleScanner: scanEgressName}
+// by the role's containers and living only while one of them does. Agents
+// have one only when the spec has AgentEgress (sideProxyOf).
+var sideProxyName = map[sandbox.Role]string{
+	sandbox.RoleBuilder: buildEgressName, sandbox.RoleScanner: scanEgressName, sandbox.RoleAgent: agentEgressName,
+}
+
+// sideProxyOf is the side proxy role's containers use, if any.
+func (s *box) sideProxyOf(role sandbox.Role) (string, bool) {
+	if role == sandbox.RoleAgent && len(s.spec.AgentEgress) == 0 {
+		return "", false
+	}
+	name, ok := sideProxyName[role]
+	return name, ok
+}
 
 // sideProxy is a running proxy of a role and how many containers use it.
 type sideProxy struct {
@@ -53,12 +68,17 @@ type sideProxy struct {
 }
 
 // sideHosts is what role's proxy allows: builders reach registries and the
-// run's allowlist; scanners reach their own few hosts and nothing else.
+// run's allowlist; agents the run's allowlist and the LLM gateway; scanners
+// reach their own few hosts and nothing else.
 func (s *box) sideHosts(role sandbox.Role) []string {
-	if role == sandbox.RoleBuilder {
+	switch role {
+	case sandbox.RoleBuilder:
 		return slices.Concat(s.spec.Egress, s.spec.BuildEgress)
+	case sandbox.RoleAgent:
+		return slices.Concat(s.spec.Egress, s.spec.AgentEgress)
+	default:
+		return s.spec.ScanEgress
 	}
-	return s.spec.ScanEgress
 }
 
 // acquireProxy starts role's proxy for its first container.

@@ -81,12 +81,16 @@ func (o Options) apiClient(d *retrying, bearer string) (*client.ClientWithRespon
 	return c, nil
 }
 
-// Session speaks the runner protocol for one run, with its run token.
+// Session speaks the runner protocol for one run, with its run token. A
+// Session is used by one goroutine at a time.
 type Session struct {
 	// Run is the run's ID.
 	Run  uuid.UUID
 	api  *client.ClientWithResponses
 	http *retrying
+	// uploaded are the artifact IDs of the files uploaded so far, by path,
+	// so a file is uploaded once however often it is asked for.
+	uploaded map[string]uuid.UUID
 }
 
 // Register registers a self-hosted run with an org API token (aug_…) and
@@ -118,7 +122,20 @@ func NewSession(o Options, runID uuid.UUID, runToken string) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Session{Run: runID, api: c, http: d}, nil
+	return &Session{Run: runID, api: c, http: d, uploaded: map[string]uuid.UUID{}}, nil
+}
+
+// Config fetches the run's configuration: the repository to clone, its
+// secrets and the agent's models (a cloud run's first call).
+func (s *Session) Config(ctx context.Context) (client.RunnerConfig, error) {
+	resp, err := s.api.GetRunnerConfigWithResponse(ctx, s.Run)
+	if err != nil {
+		return client.RunnerConfig{}, fmt.Errorf("fetch the run's config: %w", err)
+	}
+	if resp.JSON200 == nil {
+		return client.RunnerConfig{}, refused("fetch the run's config", resp.StatusCode(), resp.Body)
+	}
+	return *resp.JSON200, nil
 }
 
 // maxBatch is the most events or artifacts one request carries (api/openapi.yaml).
@@ -143,15 +160,25 @@ func (s *Session) Events(ctx context.Context, events []client.RunnerEvent) error
 }
 
 // Upload uploads files as the run's artifacts, in batches: each is
-// prepared, PUT to storage and confirmed. It returns each path's artifact ID.
+// prepared, PUT to storage and confirmed. It returns each path's artifact
+// ID; a file this Session already uploaded keeps its first ID.
 func (s *Session) Upload(ctx context.Context, files []result.File) (map[string]uuid.UUID, error) {
-	ids := make(map[string]uuid.UUID, len(files))
-	for len(files) > 0 {
-		n := min(len(files), maxBatch)
-		if err := s.uploadBatch(ctx, files[:n], ids); err != nil {
+	var todo []result.File
+	for _, f := range files {
+		if _, done := s.uploaded[f.Path]; !done {
+			todo = append(todo, f)
+		}
+	}
+	for len(todo) > 0 {
+		n := min(len(todo), maxBatch)
+		if err := s.uploadBatch(ctx, todo[:n], s.uploaded); err != nil {
 			return nil, err
 		}
-		files = files[n:]
+		todo = todo[n:]
+	}
+	ids := make(map[string]uuid.UUID, len(files))
+	for _, f := range files {
+		ids[f.Path] = s.uploaded[f.Path]
 	}
 	return ids, nil
 }

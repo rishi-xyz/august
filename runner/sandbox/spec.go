@@ -61,6 +61,11 @@ type Spec struct {
 	// ScanEgress lists the only hosts scanner containers may reach; nil
 	// means DefaultScanEgress. App containers never get these.
 	ScanEgress []string
+	// AgentEgress lists hosts agent containers may reach on top of Egress:
+	// the LLM gateway's (the August API in the cloud, Anthropic's API for
+	// a self-hosted run's gateway). Empty means agents use the run's proxy
+	// like the app. App containers never get these.
+	AgentEgress []string
 	// Runtime is the required runtime; empty means the strongest available.
 	Runtime Runtime
 	// Labels are attached to every resource, for tracing and cleanup.
@@ -100,6 +105,7 @@ func (s Spec) WithDefaults() Spec {
 		s.ScanEgress = DefaultScanEgress
 	}
 	s.ScanEgress = slices.Clone(s.ScanEgress)
+	s.AgentEgress = slices.Clone(s.AgentEgress)
 	s.Labels = maps.Clone(s.Labels)
 	return s
 }
@@ -116,7 +122,7 @@ func (s Spec) Validate() error {
 	case s.Runtime != "" && s.Runtime != RuntimeGVisor && s.Runtime != RuntimeRunc:
 		return invalid("unknown runtime %q", s.Runtime)
 	}
-	for _, h := range slices.Concat(s.Egress, s.BuildEgress, s.ScanEgress) {
+	for _, h := range slices.Concat(s.Egress, s.BuildEgress, s.ScanEgress, s.AgentEgress) {
 		if err := ValidateHost(h); err != nil {
 			return err
 		}

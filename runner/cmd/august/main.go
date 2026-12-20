@@ -43,6 +43,7 @@ Used inside a run's sandbox:
   egress    Serve a sandbox's egress proxy
   probe     Wait for the app's health check
   idp       Serve a mock OpenID Connect provider
+  gateway   Serve a self-hosted run's LLM gateway (the model key stays here)
 
 Exit codes: 0 passed, 1 failed (fix the repository), 2 usage error,
 3 runner error (retry), 4 not implemented yet.
@@ -70,6 +71,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runIDP(args[1:], stderr)
 	case "probe":
 		return runProbe(args[1:], stdout, stderr)
+	case "gateway":
+		return runGateway(args[1:], stderr)
 	case "version", "-v", "--version":
 		_, _ = fmt.Fprintln(stdout, "august", version)
 		return exitOK

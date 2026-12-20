@@ -1,0 +1,411 @@
+package flows
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/august-dev/august/runner/client"
+	"github.com/august-dev/august/runner/result"
+)
+
+// How the agent's work becomes findings (test-phases.md, phase 3):
+//   - An approved flow that fails is a bug, high: a journey a person
+//     approved broke. The agent replays it once more without healing and
+//     the finding carries that reproduction, so triage can call a flow
+//     that passed the second time flaky.
+//   - A bug the model reports while exploring is a bug at the model's
+//     severity with confidence 0.5: a lead for a person, not a verdict.
+//   - A flow the agent could not run, exploring that stopped on an error,
+//     and an agent that did not finish are info: August's problem, not
+//     the repository's.
+//
+// result.json comes from a container that drove the app's pages, so it is
+// read as untrusted: only flows the run asked for count, every path must
+// be a file the agent wrote, and counts and texts are bounded.
+
+// Bounds on what the phase reports.
+const (
+	// MaxIssues is the most explore issues reported, in the agent's order.
+	MaxIssues = 20
+	// maxDrafts bounds the drafts kept (the job's own cap is at most 50).
+	maxDrafts     = 50
+	maxTitleRunes = 64
+	maxTextRunes  = 2000
+	maxCodeRunes  = 300
+	maxLogRunes   = 2000
+)
+
+// Outcome is the flows phase's results.
+type Outcome struct {
+	Findings []result.Finding
+	// Event is the phase's status, with its counts as the summary.
+	Event client.RunnerEvent
+	// Flows are the replayed flows for the report, screenshots as local
+	// paths.
+	Flows []result.Flow
+	// Files are the agent's artifacts: videos, traces, HARs, console logs
+	// and step screenshots.
+	Files []result.File
+	// Replays are the flow runs for the control plane.
+	Replays []Replay
+	// Drafts are the flows exploring recorded, for a person to review.
+	Drafts []client.FlowDraft
+}
+
+// Replay is one replayed flow as the control plane records it.
+type Replay struct {
+	FlowID, VersionID uuid.UUID
+	// Coverage are the sources the replay executed, as the app's source
+	// maps name them; impact.Resolve maps them to the repository's files.
+	Coverage []string
+	// Healed is a healed version the flow passed with, proposed for review.
+	Healed *client.HealedVersion
+	report client.FlowRunReport
+	// shots are each step's screenshot as a local path, "" for none.
+	shots []string
+}
+
+// Report is the flow run as the control plane takes it: each screenshot
+// as its artifact's ID from ids (one not uploaded is left out), and the
+// repository files the replay covered, when known.
+func (r Replay) Report(ids map[string]uuid.UUID, coverageFiles []string) client.FlowRunReport {
+	out := r.report
+	out.Steps = slices.Clone(out.Steps)
+	for i, p := range r.shots {
+		if id, ok := ids[p]; ok && p != "" {
+			out.Steps[i].Screenshot = &id
+		}
+	}
+	if coverageFiles != nil {
+		files := client.CoverageFiles(slices.Clone(coverageFiles))
+		out.CoverageFiles = &files
+	}
+	return out
+}
+
+// agentResult is result.json (agent/src/job/job.ts JobResult).
+type agentResult struct {
+	Replays []agentReplay `json:"replays"`
+	Explore *agentExplore `json:"explore"`
+}
+
+type agentReplay struct {
+	FlowID       string                `json:"flow_id"`
+	VersionID    string                `json:"version_id"`
+	Name         string                `json:"name"`
+	Report       *agentReport          `json:"report"`
+	Healed       *client.HealedVersion `json:"healed"`
+	Reproduction *client.Reproduction  `json:"reproduction"`
+	Coverage     []string              `json:"coverage"`
+	Artifacts    []agentArtifact       `json:"artifacts"`
+	Error        string                `json:"error"`
+}
+
+// agentReport is the contract's FlowRunReport with each screenshot as a
+// path relative to the output (the shallower Steps field wins in JSON).
+type agentReport struct {
+	client.FlowRunReport
+	Steps []agentStep `json:"steps"`
+}
+
+type agentStep struct {
+	client.StepResult
+	Screenshot string `json:"screenshot"`
+}
+
+type agentArtifact struct {
+	Kind string `json:"kind"`
+	Path string `json:"path"`
+}
+
+type agentExplore struct {
+	Drafts []client.FlowDraft `json:"drafts"`
+	Issues []agentIssue       `json:"issues"`
+	Stop   string             `json:"stop"`
+	Error  string             `json:"error"`
+}
+
+type agentIssue struct {
+	Title    string          `json:"title"`
+	Severity client.Severity `json:"severity"`
+	Detail   string          `json:"detail"`
+	URL      string          `json:"url"`
+	Steps    []client.Step   `json:"steps"`
+}
+
+// contentTypes are the artifact kinds the agent writes, with the type
+// each is served as; the agent's own claim is not used.
+var contentTypes = map[client.ArtifactKind]string{
+	client.ArtifactKindVideo: "video/webm",
+	client.ArtifactKindTrace: "application/zip",
+	client.ArtifactKindHar:   "application/json",
+	client.ArtifactKindLog:   "text/plain",
+	// screenshots: result.ImageType reads the file
+}
+
+// outcome reads the agent's result, written with its files into dir.
+func outcome(r agentResult, dir string, req Request) *Outcome {
+	o := &Outcome{}
+	known := make(map[uuid.UUID]client.ReplayFlow, len(req.Replay))
+	for _, f := range req.Replay {
+		known[f.VersionId] = f
+	}
+	counts := map[string]int{}
+	for _, ar := range r.Replays {
+		addReplay(o, ar, dir, known, counts)
+	}
+	if e := r.Explore; e != nil {
+		addExplore(o, e, req, counts)
+	}
+	status := client.PhaseStatusPassed
+	if slices.ContainsFunc(o.Findings, func(f result.Finding) bool { return f.Kind == client.FindingKindBug }) {
+		status = client.PhaseStatusFailed
+	}
+	o.Event = result.Event(client.PhaseFlows, status, counts)
+	return o
+}
+
+// addReplay adds one replayed flow, if it is one the run asked for.
+func addReplay(o *Outcome, ar agentReplay, dir string, known map[uuid.UUID]client.ReplayFlow, counts map[string]int) {
+	vid, err := uuid.Parse(ar.VersionID)
+	flow, ok := known[vid]
+	if err != nil || !ok {
+		return
+	}
+	delete(known, vid) // each flow once
+	if ar.Error != "" || ar.Report == nil {
+		counts["errored"]++
+		why := ar.Error
+		if why == "" {
+			why = "its result was incomplete"
+		}
+		o.Findings = append(o.Findings, info(
+			"Flow could not run: "+result.Truncate(flow.Name, maxTitleRunes),
+			"August's test agent could not run the flow "+result.CodeSpan(flow.Name, 100)+": "+result.CodeSpan(why, maxTextRunes)+
+				". This is August's problem, not the app's; the next run tries again.",
+			"flows", flow.FlowId.String(), "error"))
+		return
+	}
+	rep := Replay{FlowID: flow.FlowId, VersionID: vid, Coverage: ar.Coverage, Healed: ar.Healed, shots: make([]string, len(ar.Report.Steps))}
+	rep.report = ar.Report.FlowRunReport
+	rep.report.FlowVersionId = vid
+	rep.report.Steps = make([]client.StepResult, len(ar.Report.Steps))
+	fl := result.Flow{Name: flow.Name, Status: string(ar.Report.Status), DurationMs: int64(ar.Report.DurationMs)}
+	for i, st := range ar.Report.Steps {
+		rep.report.Steps[i] = st.StepResult
+		rep.report.Steps[i].Screenshot = nil
+		shot := localFile(dir, st.Screenshot)
+		if shot != "" {
+			if _, err := result.ImageType(shot); err != nil {
+				shot = ""
+			}
+		}
+		rep.shots[i] = shot
+		fs := result.FlowStep{Index: i + 1, Code: st.Code, Status: string(st.Status), DurationMs: int64(st.DurationMs), Screenshot: shot}
+		if st.Error != nil {
+			fs.Error = *st.Error
+		}
+		fl.Steps = append(fl.Steps, fs)
+	}
+	o.Replays = append(o.Replays, rep)
+	o.Flows = append(o.Flows, fl)
+	var video string
+	for _, a := range ar.Artifacts {
+		if f, ok := artifact(dir, a); ok {
+			o.Files = append(o.Files, f)
+			if f.Kind == client.ArtifactKindVideo {
+				video = f.Path
+			}
+		}
+	}
+	counts["replayed"]++
+	if ar.Healed != nil {
+		counts["healed"]++
+	}
+	if ar.Report.Status != client.FlowRunStatusFailed {
+		counts["passed"]++
+		return
+	}
+	counts["failed"]++
+	o.Findings = append(o.Findings, failedFlow(flow, fl, ar.Reproduction, video))
+}
+
+// failedFlow is the bug finding for an approved flow that failed.
+func failedFlow(flow client.ReplayFlow, fl result.Flow, rp *client.Reproduction, video string) result.Finding {
+	at := len(fl.Steps) - 1
+	for i, st := range fl.Steps {
+		if st.Status == string(client.StepStatusFailed) {
+			at = i
+			break
+		}
+	}
+	var d strings.Builder
+	fmt.Fprintf(&d, "The approved flow %s failed", result.CodeSpan(flow.Name, 100))
+	var evidence []string
+	if at >= 0 {
+		st := fl.Steps[at]
+		fmt.Fprintf(&d, " at step %d, %s", st.Index, result.CodeSpan(st.Code, maxCodeRunes))
+		if st.Error != "" {
+			d.WriteString(":\n\n" + result.CodeBlock(st.Error, maxTextRunes))
+		}
+		if st.Screenshot != "" {
+			evidence = append(evidence, st.Screenshot)
+		}
+	}
+	d.WriteString("\n")
+	if rp != nil && rp.Attempts > 0 {
+		fmt.Fprintf(&d, "\nReplayed %d more time(s) without healing: it failed %d of them.\n", rp.Attempts, rp.Failures)
+	}
+	if video != "" {
+		evidence = append(evidence, video)
+	}
+	steps := make([]string, 0, at+2)
+	steps = append(steps, "Open the app, signed out, in a fresh browser.")
+	for _, st := range fl.Steps[:at+1] {
+		steps = append(steps, result.CodeSpan(st.Code, maxCodeRunes))
+	}
+	code := ""
+	if at >= 0 {
+		code = fl.Steps[at].Code
+	}
+	f := result.Finding{NewFinding: client.NewFinding{
+		Phase: client.PhaseFlows, Kind: client.FindingKindBug, Severity: client.SeverityHigh, Confidence: 1,
+		Title: "Flow failed: " + result.Truncate(flow.Name, maxTitleRunes), Detail: ptr(d.String()),
+		Fingerprint: result.Fingerprint("flows", flow.FlowId.String(), "failed", code),
+		ReproSteps:  &steps, Reproduction: rp,
+		Location: &client.FindingLocation{FlowId: &flow.FlowId, StepIndex: ptr(at + 1)},
+	}, EvidenceFiles: evidence}
+	return f
+}
+
+// addExplore adds what exploring found: drafts and the model's issues.
+func addExplore(o *Outcome, e *agentExplore, req Request, counts map[string]int) {
+	limit := maxDrafts
+	if req.Explore != nil && req.Explore.MaxFlows > 0 {
+		limit = min(limit, req.Explore.MaxFlows)
+	}
+	o.Drafts = slices.Clone(e.Drafts[:min(len(e.Drafts), limit)])
+	counts["drafts"] = len(o.Drafts)
+	counts["issues"] = min(len(e.Issues), MaxIssues)
+	for _, is := range e.Issues[:counts["issues"]] {
+		o.Findings = append(o.Findings, issue(is))
+	}
+	if e.Error != "" {
+		o.Findings = append(o.Findings, info("Exploring stopped early",
+			"August's test agent stopped exploring the app on an error: "+result.CodeSpan(e.Error, maxTextRunes)+
+				". Flows it recorded before are kept; the next run explores again.",
+			"flows", "explore", "error"))
+	}
+}
+
+// issue is a bug the model reported while exploring.
+func issue(is agentIssue) result.Finding {
+	sev := is.Severity
+	if !slices.Contains(result.Severities(), sev) {
+		sev = client.SeverityMedium
+	}
+	title := strings.Join(strings.Fields(is.Title), " ")
+	if title == "" {
+		title = "Issue found while exploring"
+	}
+	detail := result.Truncate(is.Detail, maxTextRunes) + "\n\nReported by August's test agent while exploring " +
+		result.CodeSpan(is.URL, 200) + "; check it before acting on it."
+	steps := make([]string, 0, len(is.Steps))
+	for _, st := range is.Steps[:min(len(is.Steps), 30)] {
+		if b, err := json.Marshal(st); err == nil {
+			steps = append(steps, result.CodeSpan(string(b), maxCodeRunes))
+		}
+	}
+	loc := &client.FindingLocation{}
+	if is.URL != "" {
+		u := result.Truncate(is.URL, 2000)
+		loc.Url = &u
+	}
+	return result.Finding{NewFinding: client.NewFinding{
+		Phase: client.PhaseFlows, Kind: client.FindingKindBug, Severity: sev, Confidence: 0.5,
+		Title: result.Truncate(title, maxTitleRunes), Detail: &detail, ReproSteps: &steps, Location: loc,
+		Fingerprint: result.Fingerprint("flows", "explore", strings.ToLower(title), urlPath(is.URL)),
+	}}
+}
+
+// urlPath is the path of a URL without its query, for a fingerprint that
+// holds across hosts and sessions.
+func urlPath(u string) string {
+	if _, rest, ok := strings.Cut(u, "://"); ok {
+		u = rest
+		if i := strings.IndexByte(u, '/'); i >= 0 {
+			u = u[i:]
+		} else {
+			u = "/"
+		}
+	}
+	u, _, _ = strings.Cut(u, "?")
+	u, _, _ = strings.Cut(u, "#")
+	return u
+}
+
+// artifact is a file the agent listed, if it is one it wrote into dir.
+func artifact(dir string, a agentArtifact) (result.File, bool) {
+	kind := client.ArtifactKind(a.Kind)
+	p := localFile(dir, a.Path)
+	if p == "" {
+		return result.File{}, false
+	}
+	if kind == client.ArtifactKindScreenshot {
+		ct, err := result.ImageType(p)
+		return result.File{Kind: kind, Path: p, ContentType: ct}, err == nil
+	}
+	ct, ok := contentTypes[kind]
+	return result.File{Kind: kind, Path: p, ContentType: ct}, ok
+}
+
+// localFile is rel inside dir as a path, if it names a regular file
+// there; "" otherwise.
+func localFile(dir, rel string) string {
+	if rel == "" || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return ""
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = root.Close() }()
+	fi, err := root.Lstat(filepath.FromSlash(rel))
+	if err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	return filepath.Join(dir, filepath.FromSlash(rel))
+}
+
+// skipped is the outcome of a run with nothing to replay or explore.
+func skipped() *Outcome {
+	return &Outcome{Event: client.RunnerEvent{Phase: client.PhaseFlows, Status: client.PhaseStatusSkipped}}
+}
+
+// failed is the outcome of an agent that did not finish: one info finding.
+func failed(why, log string) *Outcome {
+	detail := "August's test agent did not finish: " + why + ". The other phases are unaffected; the next run tries again."
+	if tail := strings.TrimSpace(result.Tail(log, 10)); tail != "" {
+		detail += "\n\nThe end of its log:\n\n" + result.CodeBlock(tail, maxLogRunes)
+	}
+	return &Outcome{
+		Findings: []result.Finding{info("The test agent did not finish", detail, "flows", "agent", "failed")},
+		Event:    client.RunnerEvent{Phase: client.PhaseFlows, Status: client.PhaseStatusFailed},
+	}
+}
+
+// info is an info finding about August's own trouble.
+func info(title, detail string, id ...string) result.Finding {
+	return result.Finding{NewFinding: client.NewFinding{
+		Phase: client.PhaseFlows, Kind: client.FindingKindInfo, Severity: client.SeverityInfo, Confidence: 1,
+		Title: title, Detail: &detail, Fingerprint: result.Fingerprint(id...),
+	}}
+}
+
+func ptr[T any](v T) *T { return &v }

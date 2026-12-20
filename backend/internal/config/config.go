@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/august-dev/august/runner/llm"
 )
 
 // Environment names a deployment environment.
@@ -222,7 +224,7 @@ func loadLLM(getenv func(string) string) (LLM, error) {
 		}
 		l.AnthropicBaseURL = u
 	}
-	b, err := decimal.NewFromString(withDefault(getenv("AUGUST_LLM_RUN_BUDGET_USD"), "5"))
+	b, err := decimal.NewFromString(withDefault(getenv("AUGUST_LLM_RUN_BUDGET_USD"), llm.DefaultRunBudgetUSD))
 	if err != nil || !b.IsPositive() {
 		return LLM{}, fmt.Errorf("%w: AUGUST_LLM_RUN_BUDGET_USD must be a positive amount, e.g. 5 or 2.50", ErrInvalid)
 	}

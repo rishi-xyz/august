@@ -110,7 +110,7 @@ func (s *box) Start(ctx context.Context, c sandbox.ContainerSpec) (sandbox.Conta
 // startMember points c at its proxy, if it has one, and starts it. A
 // builder uses the build proxy, started with the first builder.
 func (s *box) startMember(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.Limits) (string, error) {
-	proxy, side := sideProxyName[c.Role]
+	proxy, side := s.sideProxyOf(c.Role)
 	switch {
 	case side:
 		if err := s.acquireProxy(ctx, c.Role); err != nil {
@@ -144,7 +144,7 @@ func (s *box) Remove(ctx context.Context, c sandbox.Container) error {
 	delete(s.containers, c.ID)
 	s.cmu.Unlock()
 	s.budget.Release(m.name)
-	if _, side := sideProxyName[m.role]; side {
+	if _, side := s.sideProxyOf(m.role); side {
 		s.releaseProxy(ctx, m.role)
 	}
 	return nil

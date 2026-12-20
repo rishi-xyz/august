@@ -16,7 +16,8 @@ import (
 // <api>/v1/runner/runs/<run>/llm (its base URL) and the SDK adds
 // /v1/messages. It is operation llmMessages in api/openapi.yaml, served
 // here rather than by the generated server so the body passes through as is.
-const llmPath = runnerPrefix + "{run_id}/llm/v1/messages"
+// A self-hosted runner's gateway serves the same route (runner/llm).
+const llmPath = llm.GatewayPath
 
 // PurposeHeader names what a model call is for (LLMPurpose).
 const PurposeHeader = "X-August-Purpose"

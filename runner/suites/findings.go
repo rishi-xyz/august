@@ -139,11 +139,7 @@ func outcome(runs []ran) *Outcome {
 	}):
 		status = client.PhaseStatusFailed
 	}
-	summary := make(map[string]any, len(counts))
-	for k, v := range counts {
-		summary[k] = v
-	}
-	o.Event = client.RunnerEvent{Phase: client.PhaseTests, Status: status, Summary: &summary}
+	o.Event = result.Event(client.PhaseTests, status, counts)
 	return o
 }
 
