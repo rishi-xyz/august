@@ -50,13 +50,7 @@ func Run(t *testing.T, p sandbox.Provider) {
 func NewSandbox(t *testing.T, p sandbox.Provider, spec sandbox.Spec) sandbox.Sandbox {
 	t.Helper()
 	spec.RunID = "t-" + strings.ToLower(rand.Text())[:16]
-	s, err := p.Create(t.Context(), spec)
-	// Test packages run in parallel and can fill the host, as a busy runner
-	// would: wait, as the runner requeues.
-	for wait := time.Second; errors.Is(err, sandbox.ErrCapacity) && wait < time.Minute; wait *= 2 {
-		time.Sleep(wait)
-		s, err = p.Create(t.Context(), spec)
-	}
+	s, err := Waiting(p).Create(t.Context(), spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +60,26 @@ func NewSandbox(t *testing.T, p sandbox.Provider, spec sandbox.Spec) sandbox.San
 		}
 	})
 	return s
+}
+
+// Waiting wraps p so that Create waits while the host is at capacity:
+// test packages run in parallel and can fill the host, as a busy runner
+// would, and the runner requeues.
+func Waiting(p sandbox.Provider) sandbox.Provider { return waiting{p} }
+
+type waiting struct{ sandbox.Provider }
+
+func (w waiting) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandbox, error) {
+	s, err := w.Provider.Create(ctx, spec)
+	for wait := time.Second; errors.Is(err, sandbox.ErrCapacity) && wait < time.Minute; wait *= 2 {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+		s, err = w.Provider.Create(ctx, spec)
+	}
+	return s, err
 }
 
 // Sleeper starts a container from Image that runs until the sandbox ends.

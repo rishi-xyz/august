@@ -8,8 +8,8 @@
 #
 # Inputs arrive as INPUT_* environment variables set by action.yml; secrets
 # never travel on a command line. The step's exit code is the CLI's (0 passed,
-# 1 the repository must fix something, 2 usage, 3 the runner failed, 4 not
-# implemented yet) and is also written to the step output `exit-code`. The
+# 1 the repository must fix something, 2 usage, 3 the runner failed) and
+# is also written to the step output `exit-code`. The
 # script's own failures use the same codes: 2 for a wrong input or runner
 # platform, 3 when the download or its verification fails.
 #
@@ -64,11 +64,13 @@ unset INPUT_TOKEN INPUT_LLM_API_KEY
 mask "$token"
 mask "$llm_key"
 # The CLI reads the org API token and the API's origin from AUGUST_TOKEN and
-# AUGUST_API_URL (results upload, checklist 6.3) and refuses a malformed
-# pair. The LLM key has no consumer until the run pipeline (checklist 4.9)
-# names its variable, so it is accepted and dropped.
+# AUGUST_API_URL (results upload) and refuses a malformed pair; the model
+# key from AUGUST_LLM_API_KEY, which only its LLM gateway container gets.
 if [[ -n "$token" ]]; then
   export AUGUST_TOKEN="$token"
+fi
+if [[ -n "$llm_key" ]]; then
+  export AUGUST_LLM_API_KEY="$llm_key"
 fi
 if [[ -n "${INPUT_API_URL:-}" ]]; then
   export AUGUST_API_URL="$INPUT_API_URL"

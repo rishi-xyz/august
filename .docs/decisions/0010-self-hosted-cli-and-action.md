@@ -11,7 +11,7 @@ Self-hosted mode is our wedge ([positioning](../01-research/strategy/positioning
 - The runner ships as **static Linux binaries** (amd64, arm64) built reproducibly, with `checksums.txt`, plus two images of the same version: `august-runner` (the CLI, used inside the sandbox) and `august-agent` (the agent with Playwright's Chromium headless shell). Releases are published only by `.github/workflows/release.yml` on a `v*` tag, after builds on different machines match byte for byte.
 - The GitHub Action is a **composite** action: one bash step that downloads the pinned release, checks it against checksums **committed in the Action's directory**, and runs it on the job's runner with the runner's Docker.
   `scripts/release.sh pin` writes those checksums only if the published ones equal a local rebuild of the tag. Until the first release the Action pins `unreleased` and needs a `cli-path` input. The step's exit code is the CLI's and is also the output `exit-code` ([action/README.md](../../action/README.md)).
-- The CLI's exit codes are a stable contract: 0 passed, 1 the repository must fix something, 2 usage, 3 the runner failed, 4 not implemented yet.
+- The CLI's exit codes are a stable contract: 0 passed, 1 the repository must fix something, 2 usage, 3 the runner failed. (4, "not implemented yet", was retired when `run` landed in 4.9; it is not reused.)
 
 ## Why
 - **Static binary:** one file, no runtime, works on any Linux runner; reproducible builds let anyone check that a release matches the source.

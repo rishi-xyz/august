@@ -24,8 +24,6 @@ const (
 	// exitError: the runner itself failed (Docker unavailable, a sandbox
 	// error). Retrying may help; the repository is not at fault.
 	exitError = 3
-	// exitNotImplemented: the command is not built yet in this version.
-	exitNotImplemented = 4
 )
 
 const usage = `august — boot your app in a sandbox and test it end to end
@@ -46,7 +44,7 @@ Used inside a run's sandbox:
   gateway   Serve a self-hosted run's LLM gateway (the model key stays here)
 
 Exit codes: 0 passed, 1 failed (fix the repository), 2 usage error,
-3 runner error (retry), 4 not implemented yet.
+3 runner error (retry).
 Run 'august <command> -h' for a command's flags.
 `
 

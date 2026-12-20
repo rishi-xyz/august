@@ -53,7 +53,6 @@ func TestRepoCommands(t *testing.T) {
 		{name: "validate: unknown annotation format", files: nextApp, args: []string{"validate", "-annotate", "gitlab"}, wantCode: 2, wantStderr: `-annotate must be "github"`},
 		{name: "validate: stray argument", files: nextApp, args: []string{"validate", "extra"}, wantCode: 2, wantStderr: `unexpected argument "extra"`},
 		{name: "validate -h", files: nextApp, args: []string{"validate", "-h"}, wantCode: 0, wantStderr: "-print"},
-		{name: "run: pipeline not built yet", files: nextApp, args: []string{"run", "-out", "report"}, wantCode: 4, wantStderr: "checklist 4.9"},
 		{name: "run: invalid config", files: with(map[string]string{"august.yml": badConfig}), args: []string{"run"}, wantCode: 1, wantStderr: "1 problem(s)"},
 	}
 	for _, tt := range tests {

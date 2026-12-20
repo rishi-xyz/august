@@ -2,6 +2,8 @@ package llm
 
 import (
 	"github.com/shopspring/decimal"
+
+	"github.com/august-dev/august/runner/client"
 )
 
 // Price is USD per million tokens of each kind.
@@ -98,4 +100,11 @@ func (m Model) Cost(u Usage) decimal.Decimal {
 		sum = sum.Add(decimal.NewFromInt(part.tokens).Mul(part.price))
 	}
 	return sum.Div(million).Round(6)
+}
+
+// ClientModels is PurposeModels as the runner protocol names them: the
+// models a self-hosted run's agent asks its own gateway for.
+func ClientModels() client.LLMModels {
+	m := PurposeModels
+	return client.LLMModels{Explore: m["explore"], Heal: m["heal"], Judge: m["judge"], Triage: m["triage"]}
 }

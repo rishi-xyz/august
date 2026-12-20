@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -25,6 +24,11 @@ const (
 	// envAPIURL is the August API's origin, required with envToken. There
 	// is no default: a token must only ever go where its owner points it.
 	envAPIURL = "AUGUST_API_URL"
+	// envLLMKey is the customer's own Anthropic key: with it the agent
+	// heals and explores. Only the run's LLM gateway container gets it.
+	envLLMKey = "AUGUST_LLM_API_KEY"
+	// envLLMBudget caps what one run spends on model calls, in USD.
+	envLLMBudget = "AUGUST_LLM_BUDGET_USD"
 )
 
 // uploadTarget reads where a run's results go from the environment: an
@@ -65,17 +69,23 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "august run:", err)
 		return exitUsage
 	}
+	reg, err := identity(os.Getenv, token != "")
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "august run:", err)
+		return exitUsage
+	}
+	runnerImage, agentImage := pipeline.Images(version, os.Getenv)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	res, err := pipeline.Run(ctx, pipeline.Options{
-		Root: rp.root, Config: rp.config, Reasons: rp.reasons, ConfigFile: rp.file,
-		OutDir: *out, Version: version, Token: token, APIURL: apiURL, Getenv: os.LookupEnv,
+		Root: rp.root, Config: rp.config, Reasons: rp.reasons, ConfigFile: rp.file, OutDir: *out,
+		RunnerImage: runnerImage, AgentImage: agentImage, Token: token, APIURL: apiURL, Register: reg,
+		LLMKey: os.Getenv(envLLMKey), LLMBudgetUSD: os.Getenv(envLLMBudget), Getenv: os.LookupEnv,
 		Log: slog.New(slog.NewJSONHandler(stderr, nil)),
 	})
 	if err != nil {
-		if errors.Is(err, pipeline.ErrNotImplemented) {
-			_, _ = fmt.Fprintln(stderr, "august run:", err)
-			return exitNotImplemented
+		if res != nil && res.Report != "" {
+			_, _ = fmt.Fprintln(stdout, "report:", res.Report)
 		}
 		_, _ = fmt.Fprintln(stderr, "august run: the runner failed:", err)
 		return exitError
@@ -88,6 +98,11 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 func reportResult(stdout, stderr io.Writer, rf repoFlags, res *pipeline.Result) int {
 	if res.Report != "" {
 		_, _ = fmt.Fprintln(stdout, "report:", res.Report)
+	}
+	if u := res.Uploaded; u != nil {
+		// The exit code is this machine's verdict, the stricter one: the
+		// dashboard's discounts findings the repository already had.
+		_, _ = fmt.Fprintf(stdout, "dashboard: %s (%d findings, %d new)\n", u.Status, u.Findings, u.NewFindings)
 	}
 	if res.Status == pipeline.StatusPassed {
 		_, _ = fmt.Fprintln(stdout, "august: passed")

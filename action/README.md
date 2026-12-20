@@ -36,7 +36,7 @@ jobs:
           # Optional: send results to the August dashboard (both or neither).
           token: ${{ secrets.AUGUST_TOKEN }}
           api-url: https://api.example.com # placeholder: your August API's origin
-          llm-api-key: ${{ secrets.ANTHROPIC_API_KEY }} # not used yet
+          llm-api-key: ${{ secrets.ANTHROPIC_API_KEY }} # optional: healing and exploring
         env:
           # The secrets your august.yml names (app.secrets, users[].password_secret,
           # auth.totp_secret) are read from the environment under the same names.
@@ -57,12 +57,12 @@ Every action above is pinned by its full commit SHA, which a tag can't change un
 | `working-directory` | `.` | The checkout to test, relative to the workspace. Nothing outside it is read. |
 | `config` | `august.yml`, else `.github/august.yml` | Another `august.yml` path inside `working-directory` |
 | `report-dir` | `august-report` | Where `run` writes the report |
-| `token` | – | An August org API token (`aug_…`, from **Settings → Runners**). With `api-url`, the run registers itself and uploads its results to the dashboard; without it, nothing leaves the runner. The CLI receives it as `AUGUST_TOKEN` and checks it now; uploads start with the run pipeline (checklist 4.9). |
+| `token` | – | An August org API token (`aug_…`, from **Settings → Runners**). With `api-url`, the run registers itself and uploads its results to the dashboard; without it, nothing leaves the runner. The CLI receives it as `AUGUST_TOKEN`. On a pull request the run is registered with the PR's head commit, read from GitHub's event payload. |
 | `api-url` | – | The August API's origin, as `AUGUST_API_URL`; required with `token`. No default, so the token only goes where you point it. `https://` only (`http://` to localhost). |
-| `llm-api-key` | – | Your own LLM key for the AI phases. **Accepted but not used yet** (checklist 4.9). |
+| `llm-api-key` | – | Your own Anthropic API key, as `AUGUST_LLM_API_KEY`. With it the agent heals broken steps and explores for new flows, within `AUGUST_LLM_BUDGET_USD` (default 5) per run. Only the run's LLM gateway container gets the key; the agent and the app never see it. Without it, approved flows are replayed as they are. |
 | `cli-path` | – | Run this `august` binary instead of the pinned release. It is not checked against a checksum. Required until the first release is pinned. |
 
-`llm-api-key` exists already so workflows written today keep working when it takes effect. `token` and `llm-api-key` are masked in the log (also when they don't come straight from `secrets`), reach the step only as environment variables, and never appear on a command line.
+`token` and `llm-api-key` are masked in the log (also when they don't come straight from `secrets`), reach the step only as environment variables, and never appear on a command line.
 
 ## Outputs and exit codes
 The step's exit code is the CLI's, and the output `exit-code` carries it, so a later step can tell "fix your app" from "retry":
@@ -73,7 +73,6 @@ The step's exit code is the CLI's, and the output `exit-code` carries it, so a l
 | 1 | Something in the repository to fix: an invalid `august.yml`, an app that won't boot, findings at or above `security.fail_on` |
 | 2 | Usage: a wrong input (a malformed `token` or `api-url` too), or a runner that isn't Linux on amd64 or arm64 |
 | 3 | The runner failed: Docker unavailable, a sandbox error, or the CLI download didn't match its pinned checksum. Retry; report it if it persists. |
-| 4 | Not implemented yet in this version (`run`, until checklist 4.9) |
 
 To act on the code yourself, set `continue-on-error: true` on the step and read `steps.august.outputs.exit-code`.
 

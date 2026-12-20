@@ -17,12 +17,19 @@ import (
 // New creates a sandbox on Docker, with the runner image for its proxies.
 func New(t *testing.T, spec sandbox.Spec) sandbox.Sandbox {
 	t.Helper()
+	return sandboxtest.NewSandbox(t, Provider(t), spec)
+}
+
+// Provider connects to Docker, with the runner image for the proxies of
+// the sandboxes it creates; it is closed with the test.
+func Provider(t *testing.T) *docker.Provider {
+	t.Helper()
 	p, err := docker.New(t.Context(), docker.Options{EgressImage: dockertest.RunnerImage(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
-	return sandboxtest.NewSandbox(t, p, spec)
+	return p
 }
 
 // Checkout writes files (slash paths; directories are made) into a new

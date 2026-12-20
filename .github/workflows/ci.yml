@@ -67,17 +67,18 @@ jobs:
           command: validate
           working-directory: action/test/fixtures/valid
           cli-path: ${{ runner.temp }}/august
-      - id: run
+      - id: invalid
         uses: ./action
-        continue-on-error: true # `run` exits 4 until checklist 4.9
+        continue-on-error: true # an invalid config fails the step with 1
         with:
-          working-directory: action/test/fixtures/valid
+          command: validate
+          working-directory: action/test/fixtures/invalid
           cli-path: ${{ runner.temp }}/august
       - name: Check the exit-code outputs
         env:
           VALID: ${{ steps.valid.outputs.exit-code }}
-          RUN: ${{ steps.run.outputs.exit-code }}
+          INVALID: ${{ steps.invalid.outputs.exit-code }}
         run: |
-          echo "validate: $VALID, run: $RUN"
+          echo "valid: $VALID, invalid: $INVALID"
           test "$VALID" = 0
-          test "$RUN" = 4
+          test "$INVALID" = 1

@@ -44,7 +44,7 @@ cp -r action/test/fixtures/. "$tmp/ws/"
 # A stand-in CLI that shows what run.sh passes on: arguments and environment.
 cat > "$tmp/fake-august" <<'EOF'
 #!/usr/bin/env bash
-echo "args=$* token=${AUGUST_TOKEN:-none} api=${AUGUST_API_URL:-none} inputs=${INPUT_TOKEN:-}${INPUT_LLM_API_KEY:-}${INPUT_API_URL:-}"
+echo "args=$* token=${AUGUST_TOKEN:-none} api=${AUGUST_API_URL:-none} llm=${AUGUST_LLM_API_KEY:-none} inputs=${INPUT_TOKEN:-}${INPUT_LLM_API_KEY:-}${INPUT_API_URL:-}"
 exit "${FAKE_EXIT:-0}"
 EOF
 chmod +x "$tmp/fake-august"
@@ -74,7 +74,6 @@ check() {
 
 check "valid config passes" good 0 "matches the pinned checksum" INPUT_WORKING_DIRECTORY=valid
 check "invalid config is annotated" good 1 "::error file=invalid/august.yml,line=4" INPUT_WORKING_DIRECTORY=invalid
-check "run is not implemented yet" good 4 "checklist 4.9" INPUT_COMMAND=run INPUT_WORKING_DIRECTORY=valid
 check "tampered binary is refused" tampered 3 "does not match the checksum pinned" INPUT_WORKING_DIRECTORY=valid
 [[ "$last" != *"is valid"* ]] || { echo "FAIL tampered binary was run"; failures=$((failures + 1)); }
 check "no pinned checksum" unpinned 3 "pins no checksum for august_linux_"
@@ -86,11 +85,11 @@ check "unknown command" good 2 "must be run or validate" INPUT_COMMAND=deploy
 check "Linux only" good 2 "needs a Linux runner" RUNNER_OS=macOS
 check "inputs are escaped" good 2 "not 'x%0A::warning::y'" INPUT_COMMAND=$'x\n::warning::y'
 check "CLI exit code is kept" unreleased 3 "args=validate" INPUT_CLI_PATH="$tmp/fake-august" FAKE_EXIT=3
-check "run flags" unreleased 0 "args=run -dir app -annotate github -config ci/a.yml -out rep token=none api=none" \
+check "run flags" unreleased 0 "args=run -dir app -annotate github -config ci/a.yml -out rep token=none api=none llm=none" \
   INPUT_CLI_PATH="$tmp/fake-august" INPUT_COMMAND=run INPUT_WORKING_DIRECTORY=app INPUT_CONFIG=ci/a.yml INPUT_REPORT_DIR=rep
 check "secrets are masked" unreleased 0 "::add-mask::llm%25key" \
   INPUT_CLI_PATH="$tmp/fake-august" INPUT_TOKEN=$'tok-1\ntok-2' INPUT_LLM_API_KEY='llm%key' INPUT_API_URL=https://api.test
-for line in "::add-mask::tok-1" "::add-mask::tok-2" "token=tok-1"$'\n'"tok-2 api=https://api.test inputs="; do
+for line in "::add-mask::tok-1" "::add-mask::tok-2" "token=tok-1"$'\n'"tok-2 api=https://api.test llm=llm%key inputs="; do
   [[ "$last" == *"$line"* ]] || { echo "FAIL secrets: output lacks '$line'"; failures=$((failures + 1)); }
 done
 check "the CLI checks the token" good 2 "AUGUST_TOKEN" \

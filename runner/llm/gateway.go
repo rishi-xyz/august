@@ -146,3 +146,7 @@ func respond(w http.ResponseWriter, status int, body []byte) {
 	// to the run's agent.
 	_, _ = w.Write(body) //nolint:gosec // see above
 }
+
+// AnthropicHost is the provider's API host: the one host a self-hosted
+// run's gateway must reach (sandbox.Spec.AgentEgress).
+const AnthropicHost = "api.anthropic.com"

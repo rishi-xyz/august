@@ -622,7 +622,7 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Error.Error` | `() string` | _(no doc comment)_ | `runner/boot/boot.go:65` | exported API / interface |
-| `Boot` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Result, error)` | Boot builds and starts the app in sb and waits until it is healthy. | `runner/boot/boot.go:69` | exported API / interface |
+| `Boot` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Result, error)` | Boot builds and starts the app in sb and waits until it is healthy. | `runner/boot/boot.go:69` | pipeline.run.test |
 | `buildImage` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Config) (string, error)` | buildImage builds the app image and turns a build failure into a blocker. | `runner/boot/boot.go:113` | boot.planApp |
 | `appEnv` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) (map[string]string, error)` | appEnv is the app's environment: what the services tell it, then app.env, then the secrets, each overriding the one before. | `runner/boot/boot.go:134` | boot.Boot |
 | `testUsers` | `(c github.com/august-dev/august/runner/config.Config, secrets map[string]string) ([]User, error)` | testUsers pairs the config's users with their passwords. | `runner/boot/boot.go:149` | boot.Boot |
@@ -672,9 +672,12 @@
 | `serve` | `(srv *net/http.Server, log *log/slog.Logger, what string) int` | serve runs srv until SIGTERM or SIGINT, then shuts it down gracefully; the result is the exit code. | `runner/cmd/august/egress.go:48` | august.runEgress, august.runGateway, august.runIDP |
 | `runGateway` | `(args []string, stderr io.Writer) int` | runGateway serves a self-hosted run's LLM gateway until SIGTERM: the agent's model calls, checked and budgeted, forwarded with the customer's key (runner/llm.Gateway). | `runner/cmd/august/gateway.go:20` | august.run |
 | `githubError` | `(w io.Writer, file string, line int, title string, msg string)` | githubError writes an error annotation on file (a path from the workspace root) at line; line 0 means the whole file. | `runner/cmd/august/github.go:20` | august.reportBlocker, august.reportConfigError, august.runValidate |
+| `identity` | `(getenv func(string) string, required bool) (*github.com/august-dev/august/runner/client.RegisterRun, error)` | identity names the run for the report and the control plane, from AUGUST_* variables, else GitHub Actions'. | `runner/cmd/august/identity.go:50` | august.runRun |
+| `prNumber` | `(getenv func(string) string, fromEvent int32) (int32, error)` | prNumber is AUGUST_PR_NUMBER, else the event's. | `runner/cmd/august/identity.go:98` | august.identity |
+| `readEvent` | `(path string) (githubEvent, error)` | readEvent reads GitHub's event payload, if there is one. | `runner/cmd/august/identity.go:111` | august.identity |
 | `runIDP` | `(args []string, stderr io.Writer) int` | runIDP serves the mock OpenID Connect provider until SIGTERM. | `runner/cmd/august/idp.go:18` | august.run |
-| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:53` | entrypoint |
-| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:58` | august.main |
+| `main` | `()` | _(no doc comment)_ | `runner/cmd/august/main.go:51` | entrypoint |
+| `run` | `(args []string, stdout io.Writer, stderr io.Writer) int` | run executes one CLI command and returns the process exit code. | `runner/cmd/august/main.go:56` | august.main |
 | `runProbe` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runProbe waits for a URL to answer 2xx; exit 0 when it does, 1 on timeout. | `runner/cmd/august/probe.go:14` | august.run |
 | `repoFlags.register` | `(fs *flag.FlagSet)` | _(no doc comment)_ | `runner/cmd/august/repo.go:24` | august.openCommand |
 | `repoFlags.problems` | `(stdout io.Writer, stderr io.Writer) io.Writer` | problems is where problems go: stdout as workflow commands for GitHub (the way linters report there), else stderr. | `runner/cmd/august/repo.go:32` | august.openCommand, august.reportResult |
@@ -684,10 +687,10 @@
 | `reportConfigError` | `(w io.Writer, r repoFlags, err error) bool` | reportConfigError prints an invalid file's problems, as annotations when asked, and reports whether err was one. | `runner/cmd/august/repo.go:89` | august.openCommand |
 | `openCommand` | `(name string, args []string, stdout io.Writer, stderr io.Writer, define func(*flag.FlagSet)) (*repo, repoFlags, int)` | openCommand parses a repository command's flags, after define adds the command's own, and opens the checkout. | `runner/cmd/august/repo.go:110` | august.runRun, august.runValidate |
 | `parseFlags` | `(fs *flag.FlagSet, args []string, rf *repoFlags) (code int, ok bool)` | parseFlags parses a repository command's flags. ok is false when the command must stop with code: help asked for (0) or a usage error (2). | `runner/cmd/august/repo.go:132` | august.openCommand |
-| `uploadTarget` | `(getenv func(string) string) (token string, apiURL string, err error)` | uploadTarget reads where a run's results go from the environment: an org API token and the API's origin, or both empty for a local report only. | `runner/cmd/august/run.go:33` | august.runRun |
-| `runRun` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runRun runs the whole pipeline on a checkout: the self-hosted mode. | `runner/cmd/august/run.go:54` | august.run |
-| `reportResult` | `(stdout io.Writer, stderr io.Writer, rf repoFlags, res *github.com/august-dev/august/runner/pipeline.Result) int` | reportResult prints a finished run's outcome and turns it into the exit code. | `runner/cmd/august/run.go:88` | august.runRun |
-| `reportBlocker` | `(w io.Writer, rf repoFlags, b github.com/august-dev/august/runner/result.Blocker)` | reportBlocker prints why the app could not be tested. | `runner/cmd/august/run.go:104` | august.reportResult |
+| `uploadTarget` | `(getenv func(string) string) (token string, apiURL string, err error)` | uploadTarget reads where a run's results go from the environment: an org API token and the API's origin, or both empty for a local report only. | `runner/cmd/august/run.go:37` | august.runRun |
+| `runRun` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runRun runs the whole pipeline on a checkout: the self-hosted mode. | `runner/cmd/august/run.go:58` | august.run |
+| `reportResult` | `(stdout io.Writer, stderr io.Writer, rf repoFlags, res *github.com/august-dev/august/runner/pipeline.Result) int` | reportResult prints a finished run's outcome and turns it into the exit code. | `runner/cmd/august/run.go:98` | august.runRun |
+| `reportBlocker` | `(w io.Writer, rf repoFlags, b github.com/august-dev/august/runner/result.Blocker)` | reportBlocker prints why the app could not be tested. | `runner/cmd/august/run.go:119` | august.reportResult |
 | `runValidate` | `(args []string, stdout io.Writer, stderr io.Writer) int` | runValidate checks the repository's august.yml and, with -print, shows the config a run would use: the file laid over what detection found. | `runner/cmd/august/validate.go:13` | august.run |
 | `printResolved` | `(w io.Writer, rp *repo) error` | printResolved writes the resolved config as YAML, then the evidence behind each value August chose, as comments. | `runner/cmd/august/validate.go:47` | august.runValidate |
 | `prune` | `(n *go.yaml.in/yaml/v4.Node)` | prune drops unset fields (empty, zero, null) from mappings, so the printed config shows only what is set. | `runner/cmd/august/validate.go:73` | august.printResolved, august.prune |
@@ -715,11 +718,14 @@
 ### `github.com/august-dev/august/runner/config`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Flows.ImpactEnabled` | `() bool` | ImpactEnabled reports whether impact mode picks the flows a change touches; it does unless flows.impact is false. | `runner/config/config.go:111` | exported API / interface |
-| `Security.StaticEnabled` | `() bool` | StaticEnabled reports whether the static scans run; they do unless security.static is false. | `runner/config/config.go:135` | security.Static |
-| `Security.DynamicEnabled` | `() bool` | DynamicEnabled reports whether ZAP's passive scan runs; it does unless security.dynamic is off. | `runner/config/config.go:139` | security.Dynamic |
-| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:155` | exported API / interface |
-| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:165` | exported API / interface |
+| `Flows.ImpactEnabled` | `() bool` | ImpactEnabled reports whether impact mode picks the flows a change touches; it does unless flows.impact is false. | `runner/config/config.go:112` | exported API / interface |
+| `Explore.On` | `() bool` | On reports whether the agent explores for new flows; it does unless flows.explore.enabled is false. | `runner/config/config.go:126` | pipeline.run.flows |
+| `Explore.Flows` | `() int` | Flows is how many new flows one run may record. | `runner/config/config.go:129` | pipeline.run.flows |
+| `Security.StaticEnabled` | `() bool` | StaticEnabled reports whether the static scans run; they do unless security.static is false. | `runner/config/config.go:151` | pipeline.run.security, security.Static |
+| `Security.DynamicEnabled` | `() bool` | DynamicEnabled reports whether ZAP's passive scan runs; it does unless security.dynamic is off. | `runner/config/config.go:155` | pipeline.run.security, security.Dynamic |
+| `Duration.UnmarshalText` | `(b []byte) error` | UnmarshalText parses Go duration syntax. | `runner/config/config.go:171` | exported API / interface |
+| `Duration.MarshalText` | `() ([]byte, error)` | MarshalText writes Go duration syntax. | `runner/config/config.go:181` | exported API / interface |
+| `Config.SecretNames` | `() []string` | SecretNames lists the secrets the config names (app.secrets, users[].password_secret, auth.totp_secret), each once, sorted: the only values a run looks up. | `runner/config/config.go:186` | pipeline.run.secrets |
 | `Problem.String` | `() string` | _(no doc comment)_ | `runner/config/parse.go:31` | august.reportConfigError, config.Error.Blocker, config.Error.Error |
 | `Error.Error` | `() string` | _(no doc comment)_ | `runner/config/parse.go:49` | exported API / interface |
 | `Error.Blocker` | `() github.com/august-dev/august/runner/result.Blocker` | Blocker turns the problems into the finding that stops the run. | `runner/config/parse.go:61` | exported API / interface |
@@ -818,7 +824,7 @@
 ### `github.com/august-dev/august/runner/flows`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs the phase: it starts the agent (and, for a self-hosted model key, the gateway), runs the job and reads the result. | `runner/flows/flows.go:123` | exported API / interface |
+| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs the phase: it starts the agent (and, for a self-hosted model key, the gateway), runs the job and reads the result. | `runner/flows/flows.go:123` | pipeline.run.flows |
 | `startGateway` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*gateway, func(), error)` | startGateway returns the gateway the agent uses, starting the runner's own for a customer key; stop removes it. | `runner/flows/flows.go:183` | flows.Run |
 | `newJob` | `(req Request, g *gateway) job` | _(no doc comment)_ | `runner/flows/flows.go:233` | flows.Run |
 | `nonNil` | `[T any](s []T) []T` | _(no doc comment)_ | `runner/flows/flows.go:247` | flows.newJob |
@@ -827,7 +833,7 @@
 | `copyOut` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, req Request) (*Outcome, error)` | copyOut copies the agent's output to req.OutDir and reads its result. | `runner/flows/flows.go:281` | flows.Run |
 | `extract` | `(tr *archive/tar.Reader, dir string) error` | extract writes the regular files and directories of the archive CopyOut made of outDir (its entries start with outDir's base name) into dir. | `runner/flows/flows.go:305` | flows.copyOut |
 | `writeFile` | `(root *os.Root, name string, r io.Reader) error` | writeFile writes r to name in root, making its directory. | `runner/flows/flows.go:349` | flows.extract |
-| `Replay.Report` | `(ids map[string]github.com/google/uuid.UUID, coverageFiles []string) github.com/august-dev/august/runner/client.FlowRunReport` | Report is the flow run as the control plane takes it: each screenshot as its artifact's ID from ids (one not uploaded is left out), and the repository files the replay covered, when known. | `runner/flows/outcome.go:77` | exported API / interface |
+| `Replay.Report` | `(ids map[string]github.com/google/uuid.UUID, coverageFiles []string) github.com/august-dev/august/runner/client.FlowRunReport` | Report is the flow run as the control plane takes it: each screenshot as its artifact's ID from ids (one not uploaded is left out), and the repository files the replay covered, when known. | `runner/flows/outcome.go:77` | pipeline.run.recordFlows |
 | `outcome` | `(r agentResult, dir string, req Request) *Outcome` | outcome reads the agent's result, written with its files into dir. | `runner/flows/outcome.go:153` | flows.copyOut |
 | `addReplay` | `(o *Outcome, ar agentReplay, dir string, known map[github.com/google/uuid.UUID]github.com/august-dev/august/runner/client.ReplayFlow, counts map[string]int)` | addReplay adds one replayed flow, if it is one the run asked for. | `runner/flows/outcome.go:175` | flows.outcome |
 | `failedFlow` | `(flow github.com/august-dev/august/runner/client.ReplayFlow, fl github.com/august-dev/august/runner/result.Flow, rp *github.com/august-dev/august/runner/client.Reproduction, video string) github.com/august-dev/august/runner/result.Finding` | failedFlow is the bug finding for an approved flow that failed. | `runner/flows/outcome.go:240` | flows.addReplay |
@@ -851,7 +857,7 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `Write` | `(w io.Writer, run github.com/august-dev/august/runner/result.Run, o Options) error` | Write renders run as one HTML page to w. | `runner/htmlreport/htmlreport.go:82` | htmlreport.WriteFile |
-| `WriteFile` | `(path string, run github.com/august-dev/august/runner/result.Run, o Options) error` | WriteFile writes the report to path, creating its directory, and replaces any earlier report there only once the new one is complete. | `runner/htmlreport/htmlreport.go:112` | exported API / interface |
+| `WriteFile` | `(path string, run github.com/august-dev/august/runner/result.Run, o Options) error` | WriteFile writes the report to path, creating its directory, and replaces any earlier report there only once the new one is complete. | `runner/htmlreport/htmlreport.go:112` | pipeline.run.finish |
 | `embed` | `(path string, perImage int64, budget *int64) (html/template.URL, string)` | embed returns a screenshot as a data: URI, taking its size from budget, or a note saying why it is left out. | `runner/htmlreport/htmlreport.go:140` | htmlreport.Write |
 | `short` | `(sha string) string` | short is a commit SHA's first 12 characters. | `runner/htmlreport/htmlreport.go:169` | unused |
 | `duration` | `(ms int64) string` | duration formats milliseconds for people. | `runner/htmlreport/htmlreport.go:172` | unused |
@@ -887,12 +893,12 @@
 | `matchAny` | `(patterns []string, name string) bool` | matchAny reports whether name matches one of patterns. | `runner/impact/files.go:89` | impact.classify |
 | `anyIn` | `(set map[string]bool, dirs []string) bool` | anyIn reports whether one of dirs is in set. | `runner/impact/files.go:99` | impact.classify |
 | `route` | `(p string) (string, bool)` | route is the URL path of a page file by Next.js conventions, with dynamic segments as :name, and whether p is one. | `runner/impact/files.go:121` | impact.affected |
-| `All` | `(flows []github.com/august-dev/august/runner/client.ReplayFlow, reason string) Selection` | All runs every flow, for reason: impact mode is off, or the run has no base commit to diff against. | `runner/impact/impact.go:56` | impact.Select |
+| `All` | `(flows []github.com/august-dev/august/runner/client.ReplayFlow, reason string) Selection` | All runs every flow, for reason: impact mode is off, or the run has no base commit to diff against. | `runner/impact/impact.go:56` | impact.Select, pipeline.run.flows |
 | `Select` | `(changes []github.com/august-dev/august/runner/repo.Change, flows []github.com/august-dev/august/runner/client.ReplayFlow, smoke []string) Selection` | Select picks the flows changes can affect, plus the smoke set: the flows marked smoke and those whose slug is in smoke (august.yml flows.smoke), or else the DefaultSmoke flows covering the most files. | `runner/impact/impact.go:68` | exported API / interface |
 | `affected` | `(changes []github.com/august-dev/august/runner/repo.Change, flows []github.com/august-dev/august/runner/client.ReplayFlow) (why []string, newRoutes []string, all string)` | affected returns why each flow runs ("" for not affected) and the pages changes add, or why every flow must run. | `runner/impact/impact.go:90` | impact.Select |
 | `markSmoke` | `(flows []github.com/august-dev/august/runner/client.ReplayFlow, smoke []string, why []string)` | markSmoke sets why for the smoke set's flows, unless a change already picked them. | `runner/impact/impact.go:130` | impact.Select |
 | `broadest` | `(flows []github.com/august-dev/august/runner/client.ReplayFlow, n int) []int` | broadest returns the indexes of the n flows that cover the most files, ties by slug. | `runner/impact/impact.go:149` | impact.markSmoke |
-| `Resolve` | `(sources []string, files []string) []string` | Resolve maps the sources a flow run's coverage names to the repository's files. | `runner/impact/resolve.go:19` | exported API / interface |
+| `Resolve` | `(sources []string, files []string) []string` | Resolve maps the sources a flow run's coverage names to the repository's files. | `runner/impact/resolve.go:19` | pipeline.run.recordFlows |
 | `segments` | `(src string) []string` | segments splits a source name into its path segments, without a URL scheme, query or fragment, and without "", "." and "..". | `runner/impact/resolve.go:53` | impact.Resolve |
 | `common` | `(a []string, b []string) int` | common is how many trailing segments a and b share. | `runner/impact/resolve.go:73` | impact.Resolve |
 
@@ -911,9 +917,10 @@
 | `present` | `(v encoding/json.RawMessage) bool` | present reports whether a JSON field was set to something other than null. | `runner/llm/llm.go:97` | llm.Check |
 | `NewClient` | `(apiKey string, base *net/url.URL) *Client` | NewClient returns a Client for apiKey; base, when set, replaces Anthropic's address (tests, a corporate proxy). | `runner/llm/llm.go:113` | august.runGateway, gateway.New |
 | `Client.Forward` | `(ctx context.Context, r Request) (Call, error)` | Forward sends r and prices the reply. | `runner/llm/llm.go:123` | gateway.Service.Call, llm.Gateway.call |
-| `usd` | `(s string) github.com/shopspring/decimal.Decimal` | usd parses a price; the table below is constant, so a bad entry is a bug. | `runner/llm/prices.go:22` | unused |
-| `Usage.prompt` | `() int64` | prompt is every input token of the request, cached or not. | `runner/llm/prices.go:71` | llm.Model.Cost |
-| `Model.Cost` | `(u Usage) github.com/shopspring/decimal.Decimal` | Cost is what u costs on m. | `runner/llm/prices.go:77` | llm.Client.Forward |
+| `usd` | `(s string) github.com/shopspring/decimal.Decimal` | usd parses a price; the table below is constant, so a bad entry is a bug. | `runner/llm/prices.go:24` | unused |
+| `Usage.prompt` | `() int64` | prompt is every input token of the request, cached or not. | `runner/llm/prices.go:73` | llm.Model.Cost |
+| `Model.Cost` | `(u Usage) github.com/shopspring/decimal.Decimal` | Cost is what u costs on m. | `runner/llm/prices.go:79` | llm.Client.Forward |
+| `ClientModels` | `() github.com/august-dev/august/runner/client.LLMModels` | ClientModels is PurposeModels as the runner protocol names them: the models a self-hosted run's agent asks its own gateway for. | `runner/llm/prices.go:107` | pipeline.run.flows |
 
 ### `github.com/august-dev/august/runner/llm/llmtest`
 | Name | Signature | Description | Defined in | Used by |
@@ -926,7 +933,22 @@
 ### `github.com/august-dev/august/runner/pipeline`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Run` | `(_ context.Context, _ Options) (*Result, error)` | Run executes one run. | `runner/pipeline/pipeline.go:72` | august.runRun |
+| `run.tests` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, booted *github.com/august-dev/august/runner/boot.Result) error` | tests runs the repository's own test suites (phase 2). | `runner/pipeline/phases.go:33` | pipeline.run.test |
+| `run.flows` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, booted *github.com/august-dev/august/runner/boot.Result) error` | flows replays the approved flows and explores (phase 3). | `runner/pipeline/phases.go:53` | pipeline.run.test |
+| `run.recordFlows` | `(ctx context.Context, out *github.com/august-dev/august/runner/flows.Outcome) error` | recordFlows sends the flow runs with their screenshots, the healed versions and the drafts, which wait for a person's review. | `runner/pipeline/phases.go:97` | pipeline.run.flows |
+| `repoFiles` | `(root *os.Root) []string` | repoFiles lists the checkout's files by slash path, for impact.Resolve: a self-hosted run has no clone of its own to ask git. | `runner/pipeline/phases.go:135` | pipeline.run.recordFlows |
+| `run.security` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, booted *github.com/august-dev/august/runner/boot.Result) error` | security runs the static scanners on the checkout and ZAP's passive scan against the booted app (phases 4 and 5). | `runner/pipeline/phases.go:156` | pipeline.run.test |
+| `run.addScans` | `(phase github.com/august-dev/august/runner/client.Phase, on bool, scans []github.com/august-dev/august/runner/security.Result) error` | addScans records one security phase: each tool's findings, with its cleaned SARIF report as their evidence. | `runner/pipeline/phases.go:178` | pipeline.run.security |
+| `writeFile` | `(p string, b []byte) error` | writeFile writes b to p, making its directory. | `runner/pipeline/phases.go:207` | pipeline.run.addScans |
+| `Run` | `(ctx context.Context, o Options) (*Result, error)` | Run executes one run. | `runner/pipeline/pipeline.go:108` | august.runRun |
+| `Options.withDefaults` | `() Options` | _(no doc comment)_ | `runner/pipeline/pipeline.go:130` | pipeline.Run |
+| `run.register` | `(ctx context.Context) error` | register registers the run with the control plane, when it has a token. | `runner/pipeline/pipeline.go:155` | pipeline.Run |
+| `run.test` | `(ctx context.Context) error` | test boots the app and runs every phase. | `runner/pipeline/pipeline.go:174` | pipeline.Run |
+| `run.secrets` | `() map[string]string` | secrets are the values of the secrets the config names that are set. | `runner/pipeline/pipeline.go:214` | pipeline.run.test |
+| `run.block` | `(b github.com/august-dev/august/runner/result.Blocker)` | block records why the app could not be tested. | `runner/pipeline/pipeline.go:225` | pipeline.run.test |
+| `run.phase` | `(e github.com/august-dev/august/runner/client.RunnerEvent)` | phase records a phase's last status. | `runner/pipeline/pipeline.go:232` | pipeline.run.addScans, pipeline.run.block, pipeline.run.flows, pipeline.run.test, +1 more |
+| `run.finish` | `(ctx context.Context) (*Result, error)` | finish writes the report and sends the results. | `runner/pipeline/pipeline.go:235` | pipeline.Run |
+| `Images` | `(version string, getenv func(string) string) (runnerImage string, agentImage string)` | Images are the runner and agent images of a runner's version, unless the environment names others. | `runner/pipeline/pipeline.go:271` | august.runRun |
 
 ### `github.com/august-dev/august/runner/repo`
 | Name | Signature | Description | Defined in | Used by |
@@ -984,10 +1006,11 @@
 ### `github.com/august-dev/august/runner/result`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Blocker.Fingerprint` | `() string` | Fingerprint identifies the blocker across runs, so the same failure on the next push is recognized as pre-existing. | `runner/result/blocker.go:41` | exported API / interface |
-| `Fingerprint` | `(parts ...string) string` | Fingerprint hashes the parts that identify a finding (its kind of check, then what it is about) into a stable ID. | `runner/result/blocker.go:47` | flows.failedFlow, flows.info, flows.issue, result.Blocker.Fingerprint, +5 more |
-| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:53` | boot.appFailed, boot.serviceFailed, boot.setupFailed, build.Error.Blocker, +2 more |
-| `Event` | `(phase github.com/august-dev/august/runner/client.Phase, status github.com/august-dev/august/runner/client.PhaseStatus, counts map[string]int) github.com/august-dev/august/runner/client.RunnerEvent` | Event is a finished phase's status, with counts as its summary. | `runner/result/event.go:6` | flows.outcome, suites.outcome |
+| `Blocker.Fingerprint` | `() string` | Fingerprint identifies the blocker across runs, so the same failure on the next push is recognized as pre-existing. | `runner/result/blocker.go:43` | result.Blocker.Finding |
+| `Fingerprint` | `(parts ...string) string` | Fingerprint hashes the parts that identify a finding (its kind of check, then what it is about) into a stable ID. | `runner/result/blocker.go:49` | flows.failedFlow, flows.info, flows.issue, result.Blocker.Fingerprint, +5 more |
+| `Tail` | `(s string, n int) string` | Tail returns the last n lines of s. | `runner/result/blocker.go:55` | boot.appFailed, boot.serviceFailed, boot.setupFailed, build.Error.Blocker, +2 more |
+| `Blocker.Finding` | `() github.com/august-dev/august/runner/client.NewFinding` | Finding is the blocker as the boot phase's finding: high, so it fails the run, with the step's log in its detail. | `runner/result/blocker.go:73` | pipeline.run.block |
+| `Event` | `(phase github.com/august-dev/august/runner/client.Phase, status github.com/august-dev/august/runner/client.PhaseStatus, counts map[string]int) github.com/august-dev/august/runner/client.RunnerEvent` | Event is a finished phase's status, with counts as its summary. | `runner/result/event.go:6` | flows.outcome, pipeline.run.addScans, suites.outcome |
 | `ImageType` | `(path string) (string, error)` | ImageType sniffs a screenshot's content type from its first bytes: one of the image types screenshots may have (PNG, JPEG, WebP). | `runner/result/image.go:16` | flows.addReplay, flows.artifact, htmlreport.embed, upload.Files |
 | `LogTail.limit` | `() int` | _(no doc comment)_ | `runner/result/logtail.go:15` | result.LogTail.String, result.LogTail.Write |
 | `LogTail.Write` | `(p []byte) (int, error)` | Write implements io.Writer; it never fails. | `runner/result/logtail.go:23` | exported API / interface |
@@ -995,10 +1018,10 @@
 | `ReadTail` | `(r io.Reader) string` | ReadTail reads r to its end and returns its last MaxLogBytes; a read error ends it early with what was read. | `runner/result/logtail.go:41` | boot.logs |
 | `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.composeFailed, boot.missingSecret, boot.planApp, boot.serviceImage, +20 more |
 | `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, boot.composeFailed, flows.addReplay, flows.failedFlow, +8 more |
-| `CodeBlock` | `(s string, maxRunes int) string` | CodeBlock renders untrusted text, cut to its last maxRunes runes (a failure is at the end of a log), as a fenced code block. | `runner/result/markdown.go:35` | flows.failed, flows.failedFlow, suites.exitFinding, suites.noResults, +1 more |
+| `CodeBlock` | `(s string, maxRunes int) string` | CodeBlock renders untrusted text, cut to its last maxRunes runes (a failure is at the end of a log), as a fenced code block. | `runner/result/markdown.go:35` | flows.failed, flows.failedFlow, result.Blocker.Finding, suites.exitFinding, +2 more |
 | `Severities` | `() []github.com/august-dev/august/runner/client.Severity` | Severities lists the severities from the most severe down, in the order of the OpenAPI Severity enum. | `runner/result/run.go:80` | flows.issue, htmlreport.Write, result.AtLeast |
 | `AtLeast` | `(s github.com/august-dev/august/runner/client.Severity, minimum github.com/august-dev/august/runner/client.Severity) bool` | AtLeast reports whether s is as severe as minimum or more. | `runner/result/run.go:87` | result.Run.Status |
-| `Run.Status` | `() github.com/august-dev/august/runner/client.RunStatus` | Status is how the run ends judged on this machine alone: blocked by a blocker finding, failed by a finding at least as severe as FailOn, else passed. (The control plane fails only on findings new to the repository.) | `runner/result/run.go:95` | htmlreport.Write |
+| `Run.Status` | `() github.com/august-dev/august/runner/client.RunStatus` | Status is how the run ends judged on this machine alone: blocked by a blocker finding, failed by a finding at least as severe as FailOn, else passed. (The control plane fails only on findings new to the repository.) | `runner/result/run.go:95` | htmlreport.Write, pipeline.run.finish |
 
 ### `github.com/august-dev/august/runner/sandbox`
 | Name | Signature | Description | Defined in | Used by |
@@ -1038,8 +1061,8 @@
 | `box.Destroy` | `(ctx context.Context) error` | Destroy removes the sandbox's containers and network. | `runner/sandbox/docker/box.go:374` | exported API / interface |
 | `envList` | `(env map[string]string) []string` | envList turns env into Docker's sorted KEY=value form. | `runner/sandbox/docker/box.go:392` | docker.box.Exec, docker.box.create |
 | `orDiscard` | `(w io.Writer) io.Writer` | _(no doc comment)_ | `runner/sandbox/docker/box.go:401` | docker.box.Exec |
-| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:55` | testbox.New |
-| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:79` | testbox.New |
+| `New` | `(ctx context.Context, o Options) (*Provider, error)` | New connects to the daemon and finds out which runtimes it offers. | `runner/sandbox/docker/docker.go:55` | pipeline.run.test, testbox.Provider |
+| `Provider.Close` | `() error` | Close releases the daemon connection. | `runner/sandbox/docker/docker.go:79` | pipeline.run.test, testbox.Provider |
 | `Provider.Name` | `() string` | Name is "docker". | `runner/sandbox/docker/docker.go:82` | exported API / interface |
 | `Provider.Create` | `(ctx context.Context, spec github.com/august-dev/august/runner/sandbox.Spec) (github.com/august-dev/august/runner/sandbox.Sandbox, error)` | Create makes the sandbox's internal network and, if the spec has an egress allowlist, starts the egress proxy: the one container that is also on a network with a route out. | `runner/sandbox/docker/docker.go:87` | exported API / interface |
 | `Provider.createNetwork` | `(ctx context.Context, name string, internal bool, labels map[string]string) error` | createNetwork makes a bridge network; internal ones have no route out. | `runner/sandbox/docker/docker.go:126` | docker.Provider.Create |
@@ -1070,7 +1093,7 @@
 ### `github.com/august-dev/august/runner/sandbox/docker/dockertest`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `RunnerImage` | `(t *testing.T) string` | RunnerImage builds deploy/images/runner from a fresh static binary, once per test binary, and returns its reference. | `runner/sandbox/docker/dockertest/dockertest.go:30` | testbox.New |
+| `RunnerImage` | `(t *testing.T) string` | RunnerImage builds deploy/images/runner from a fresh static binary, once per test binary, and returns its reference. | `runner/sandbox/docker/dockertest/dockertest.go:30` | testbox.Provider |
 | `buildRunnerImage` | `(ctx context.Context, dir string) (string, error)` | buildRunnerImage builds the image under a lock shared by every test process: test packages run in parallel, and two builds of one tag at once can fail. | `runner/sandbox/docker/dockertest/dockertest.go:42` | dockertest.RunnerImage |
 
 ### `github.com/august-dev/august/runner/sandbox/sandboxtest`
@@ -1078,21 +1101,23 @@
 |---|---|---|---|---|
 | `Run` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | Run runs the suite against p. | `runner/sandbox/sandboxtest/sandboxtest.go:24` | exported API / interface |
 | `NewSandbox` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | NewSandbox creates a sandbox with a fresh run ID, destroyed after the test. | `runner/sandbox/sandboxtest/sandboxtest.go:50` | sandboxtest.testBudget, sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, +10 more |
-| `Sleeper` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, name string) github.com/august-dev/august/runner/sandbox.Container` | Sleeper starts a container from Image that runs until the sandbox ends. | `runner/sandbox/sandboxtest/sandboxtest.go:72` | sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, sandboxtest.testExecTimeout, +5 more |
-| `Sh` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, script string) (int, string, string)` | Sh runs script with sh -c and returns its exit code, stdout and stderr. | `runner/sandbox/sandboxtest/sandboxtest.go:82` | sandboxtest.testCopy, sandboxtest.testExec, sandboxtest.testNetwork, sandboxtest.testNoEgress, +1 more |
-| `testWait` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testWait checks that Wait returns the exit code, also of a container that already exited, and that Destroy ends a wait. | `runner/sandbox/sandboxtest/sandboxtest.go:94` | sandboxtest.Run |
-| `testExec` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:121` | sandboxtest.Run |
-| `testExecTimeout` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:137` | sandboxtest.Run |
-| `testNetwork` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNetwork checks that containers reach each other by name. | `runner/sandbox/sandboxtest/sandboxtest.go:148` | sandboxtest.Run |
-| `testNoEgress` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNoEgress checks that a sandbox with no allowlist reaches nothing outside. | `runner/sandbox/sandboxtest/sandboxtest.go:172` | sandboxtest.Run |
-| `testCopy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:182` | sandboxtest.Run |
-| `testLogs` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:215` | sandboxtest.Run |
-| `testBudget` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:239` | sandboxtest.Run |
-| `testDestroy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:252` | sandboxtest.Run |
-| `testRemove` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testRemove checks that a removed container is gone and its budget back. | `runner/sandbox/sandboxtest/sandboxtest.go:270` | sandboxtest.Run |
-| `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:290` | sandboxtest.Run |
-| `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:308` | sandboxtest.Run |
-| `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:319` | sandboxtest.Run |
+| `Waiting` | `(p github.com/august-dev/august/runner/sandbox.Provider) github.com/august-dev/august/runner/sandbox.Provider` | Waiting wraps p so that Create waits while the host is at capacity: test packages run in parallel and can fill the host, as a busy runner would, and the runner requeues. | `runner/sandbox/sandboxtest/sandboxtest.go:68` | sandboxtest.NewSandbox |
+| `waiting.Create` | `(ctx context.Context, spec github.com/august-dev/august/runner/sandbox.Spec) (github.com/august-dev/august/runner/sandbox.Sandbox, error)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:72` | exported API / interface |
+| `Sleeper` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, name string) github.com/august-dev/august/runner/sandbox.Container` | Sleeper starts a container from Image that runs until the sandbox ends. | `runner/sandbox/sandboxtest/sandboxtest.go:86` | sandboxtest.testCopy, sandboxtest.testDestroy, sandboxtest.testExec, sandboxtest.testExecTimeout, +5 more |
+| `Sh` | `(t *testing.T, s github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, script string) (int, string, string)` | Sh runs script with sh -c and returns its exit code, stdout and stderr. | `runner/sandbox/sandboxtest/sandboxtest.go:96` | sandboxtest.testCopy, sandboxtest.testExec, sandboxtest.testNetwork, sandboxtest.testNoEgress, +1 more |
+| `testWait` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testWait checks that Wait returns the exit code, also of a container that already exited, and that Destroy ends a wait. | `runner/sandbox/sandboxtest/sandboxtest.go:108` | sandboxtest.Run |
+| `testExec` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:135` | sandboxtest.Run |
+| `testExecTimeout` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:151` | sandboxtest.Run |
+| `testNetwork` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNetwork checks that containers reach each other by name. | `runner/sandbox/sandboxtest/sandboxtest.go:162` | sandboxtest.Run |
+| `testNoEgress` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testNoEgress checks that a sandbox with no allowlist reaches nothing outside. | `runner/sandbox/sandboxtest/sandboxtest.go:186` | sandboxtest.Run |
+| `testCopy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:196` | sandboxtest.Run |
+| `testLogs` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:229` | sandboxtest.Run |
+| `testBudget` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:253` | sandboxtest.Run |
+| `testDestroy` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:266` | sandboxtest.Run |
+| `testRemove` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testRemove checks that a removed container is gone and its budget back. | `runner/sandbox/sandboxtest/sandboxtest.go:284` | sandboxtest.Run |
+| `testSweep` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testSweep checks that an expired sandbox is destroyed by Sweep, as after a runner crash, and a live one is left alone. | `runner/sandbox/sandboxtest/sandboxtest.go:304` | sandboxtest.Run |
+| `testInvalid` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | _(no doc comment)_ | `runner/sandbox/sandboxtest/sandboxtest.go:322` | sandboxtest.Run |
+| `testForeignContainer` | `(t *testing.T, p github.com/august-dev/august/runner/sandbox.Provider)` | testForeignContainer checks that a sandbox refuses another's container. | `runner/sandbox/sandboxtest/sandboxtest.go:333` | sandboxtest.Run |
 
 ### `github.com/august-dev/august/runner/security`
 | Name | Signature | Description | Defined in | Used by |
@@ -1115,12 +1140,12 @@
 | `severity` | `(rule sarifRule, res *sarifResult) github.com/august-dev/august/runner/client.Severity` | Severity mapping (test-phases.md#security-findings): a rule's security-severity score wins when it has one; otherwise the result's level, or its rule's default level, or SARIF's default, warning. score ≥ 9.0 critical · ≥ 7.0 high · ≥ 4.0 medium · > 0 low · 0 info level error high · warning medium · note low · none info | `runner/security/sarif.go:186` | security.tool.finding |
 | `repoPath` | `(uri string) string` | repoPath turns a tool's file URI (relative, absolute, or file://) into a path in the repository, so reports and fingerprints do not depend on where the checkout sat in the container. | `runner/security/sarif.go:220` | security.sarifRun.clean |
 | `pageURL` | `(raw string) string` | pageURL is a scanned URL without its query and fragment: the page, not the values the scan happened to send. | `runner/security/sarif.go:235` | security.tool.perRuleFindings |
-| `Result.ArtifactName` | `() string` | ArtifactName is the name of the result's sarif artifact. | `runner/security/security.go:62` | exported API / interface |
+| `Result.ArtifactName` | `() string` | ArtifactName is the name of the result's sarif artifact. | `runner/security/security.go:62` | pipeline.run.addScans |
 | `tool.run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root) (Result, error)` | run starts the scanner in sb, gives it its inputs, runs it and reads its report. | `runner/security/security.go:106` | security.Dynamic, security.Static |
 | `tool.copyIn` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, root *os.Root) error` | copyIn gives the scanner the checkout, under srcDir, and its own files. | `runner/security/security.go:149` | security.tool.run |
 | `readReport` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, p string) ([]byte, error)` | readReport reads the report file p from c. | `runner/security/security.go:167` | security.tool.run |
 | `tool.failed` | `(why string, log string) Result` | failed is the info finding of a scan that did not finish. | `runner/security/security.go:190` | security.tool.run |
-| `Static` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Security) ([]Result, error)` | Static runs Semgrep, osv-scanner and gitleaks on the checkout in root, one after another so that together they never hold more of the sandbox's budget than the largest of them. | `runner/security/static.go:39` | exported API / interface |
+| `Static` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, root *os.Root, c github.com/august-dev/august/runner/config.Security) ([]Result, error)` | Static runs Semgrep, osv-scanner and gitleaks on the checkout in root, one after another so that together they never hold more of the sandbox's budget than the largest of them. | `runner/security/static.go:39` | pipeline.run.security |
 | `staticTool` | `(name string, label string, image string, limits github.com/august-dev/august/runner/sandbox.Limits) tool` | staticTool is what the static scanners share. | `runner/security/static.go:56` | security.gitleaks, security.osv, security.semgrep |
 | `semgrep` | `() tool` | semgrep scans the code with August's rules, offline: no registry, no metrics, no version check. | `runner/security/static.go:66` | security.Static |
 | `ruleFiles` | `() map[string]string` | ruleFiles are the embedded rules, by their path under workDir. | `runner/security/static.go:94` | security.semgrep |
@@ -1129,7 +1154,7 @@
 | `gitleaks` | `() tool` | gitleaks looks for secrets in the files of the commit under test. | `runner/security/static.go:162` | security.Static |
 | `firstSentence` | `(s string) string` | firstSentence is s up to its first sentence end, for a title. | `runner/security/static.go:184` | security.semgrep |
 | `Target.url` | `() (string, error)` | url is the target's address on the sandbox network. | `runner/security/zap.go:44` | security.zap |
-| `Dynamic` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, target Target, c github.com/august-dev/august/runner/config.Security) (*Result, error)` | Dynamic runs ZAP's passive scan against the booted app: the spider walks the app's own pages and the passive rules read the responses; no attack is sent. | `runner/security/zap.go:59` | exported API / interface |
+| `Dynamic` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, target Target, c github.com/august-dev/august/runner/config.Security) (*Result, error)` | Dynamic runs ZAP's passive scan against the booted app: the spider walks the app's own pages and the passive rules read the responses; no attack is sent. | `runner/security/zap.go:59` | pipeline.run.security |
 | `zap` | `(target Target) (tool, error)` | zap is the ZAP run against target. | `runner/security/zap.go:75` | security.Dynamic |
 | `zapFix` | `(rule sarifRule, _ *sarifResult) string` | zapFix points at ZAP's own explanation of the alert, which says how to fix it. | `runner/security/zap.go:104` | security.zap |
 | `zapPlanYAML` | `(url string) string` | zapPlanYAML is the automation plan: one context holding only the target, the spider and the passive scan inside it, and a SARIF report. | `runner/security/zap.go:117` | security.zap |
@@ -1152,7 +1177,7 @@
 | `location` | `(c github.com/august-dev/august/runner/report.Case, workdir string) *github.com/august-dev/august/runner/client.FindingLocation` | location is where the test is, when the report says and it is inside the repository: an absolute path must be under the working directory. | `runner/suites/findings.go:283` | suites.testFinding |
 | `reportProblem` | `(r ran) string` | _(no doc comment)_ | `runner/suites/findings.go:302` | suites.suiteFindings |
 | `reportFix` | `(r ran) string` | _(no doc comment)_ | `runner/suites/findings.go:313` | suites.suiteFindings |
-| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs every suite in order and returns the phase's findings and event. | `runner/suites/suites.go:68` | exported API / interface |
+| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs every suite in order and returns the phase's findings and event. | `runner/suites/suites.go:68` | pipeline.run.tests |
 | `env` | `(req Request) map[string]string` | env is a suite's environment: CI=true, which keeps test runners out of watch mode and interactive prompts unless the app's environment says otherwise, then the app's, then AUGUST_APP_URL. | `runner/suites/suites.go:83` | suites.runSuite |
 | `runSuite` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request, i int, s github.com/august-dev/august/runner/config.Suite) (ran, error)` | _(no doc comment)_ | `runner/suites/suites.go:90` | suites.Run |
 | `readReport` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, file string, format string) (*github.com/august-dev/august/runner/report.Report, error)` | readReport copies the report out of the container and parses it. | `runner/suites/suites.go:133` | suites.runSuite |
@@ -1161,7 +1186,8 @@
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
 | `New` | `(t *testing.T, spec github.com/august-dev/august/runner/sandbox.Spec) github.com/august-dev/august/runner/sandbox.Sandbox` | New creates a sandbox on Docker, with the runner image for its proxies. | `runner/testbox/testbox.go:18` | exported API / interface |
-| `Checkout` | `(t *testing.T, files map[string]string) *os.Root` | Checkout writes files (slash paths; directories are made) into a new directory and opens it as a repository checkout, closed with the test. | `runner/testbox/testbox.go:30` | exported API / interface |
+| `Provider` | `(t *testing.T) *github.com/august-dev/august/runner/sandbox/docker.Provider` | Provider connects to Docker, with the runner image for the proxies of the sandboxes it creates; it is closed with the test. | `runner/testbox/testbox.go:25` | testbox.New |
+| `Checkout` | `(t *testing.T, files map[string]string) *os.Root` | Checkout writes files (slash paths; directories are made) into a new directory and opens it as a repository checkout, closed with the test. | `runner/testbox/testbox.go:37` | exported API / interface |
 
 ### `github.com/august-dev/august/runner/upload`
 | Name | Signature | Description | Defined in | Used by |
@@ -1170,10 +1196,10 @@
 | `notBase64URL` | `(r rune) bool` | notBase64URL reports whether r is outside the base64url alphabet. | `runner/upload/check.go:41` | upload.CheckToken |
 | `CheckBaseURL` | `(raw string) (string, error)` | CheckBaseURL reports whether raw is an API origin a token may be sent to: https with a host and nothing else, or plain http to a loopback host for local development. | `runner/upload/check.go:48` | august.uploadTarget |
 | `loopback` | `(host string) bool` | loopback reports whether host is localhost or a loopback address. | `runner/upload/check.go:63` | upload.CheckBaseURL |
-| `Session.Flows` | `(ctx context.Context) ([]github.com/august-dev/august/runner/client.ReplayFlow, error)` | Flows lists the repository's approved flow versions, which the run replays (.docs/03-architecture/api.md#flows-built-in-44). | `runner/upload/flows.go:14` | exported API / interface |
-| `Session.FlowRun` | `(ctx context.Context, r github.com/august-dev/august/runner/client.FlowRunReport) error` | FlowRun records one replayed flow, step by step; its screenshots must be artifacts this Session uploaded. | `runner/upload/flows.go:27` | exported API / interface |
-| `Session.Drafts` | `(ctx context.Context, drafts []github.com/august-dev/august/runner/client.FlowDraft) error` | Drafts saves explored flows as drafts, which wait for a person's review. | `runner/upload/flows.go:40` | exported API / interface |
-| `Session.Healed` | `(ctx context.Context, version github.com/google/uuid.UUID, h github.com/august-dev/august/runner/client.HealedVersion) error` | Healed proposes a healed version of the approved version it healed. | `runner/upload/flows.go:58` | exported API / interface |
+| `Session.Flows` | `(ctx context.Context) ([]github.com/august-dev/august/runner/client.ReplayFlow, error)` | Flows lists the repository's approved flow versions, which the run replays (.docs/03-architecture/api.md#flows-built-in-44). | `runner/upload/flows.go:14` | pipeline.run.flows |
+| `Session.FlowRun` | `(ctx context.Context, r github.com/august-dev/august/runner/client.FlowRunReport) error` | FlowRun records one replayed flow, step by step; its screenshots must be artifacts this Session uploaded. | `runner/upload/flows.go:27` | pipeline.run.recordFlows |
+| `Session.Drafts` | `(ctx context.Context, drafts []github.com/august-dev/august/runner/client.FlowDraft) error` | Drafts saves explored flows as drafts, which wait for a person's review. | `runner/upload/flows.go:40` | pipeline.run.recordFlows |
+| `Session.Healed` | `(ctx context.Context, version github.com/google/uuid.UUID, h github.com/august-dev/august/runner/client.HealedVersion) error` | Healed proposes a healed version of the approved version it healed. | `runner/upload/flows.go:58` | pipeline.run.recordFlows |
 | `retrying.Do` | `(req *net/http.Request) (*net/http.Response, error)` | Do sends req, retrying with exponential backoff (or the server's Retry-After). | `runner/upload/retry.go:30` | upload.Session.put |
 | `retryable` | `(req *net/http.Request, resp *net/http.Response, err error) bool` | retryable reports whether a failed attempt may be sent again. | `runner/upload/retry.go:58` | upload.retrying.Do |
 | `retryAfter` | `(resp *net/http.Response) time.Duration` | retryAfter is the response's Retry-After in seconds, capped; 0 when absent. | `runner/upload/retry.go:73` | upload.retrying.Do |
@@ -1181,17 +1207,17 @@
 | `Error.Error` | `() string` | Error describes the refusal. | `runner/upload/upload.go:39` | exported API / interface |
 | `Options.doer` | `() *retrying` | doer returns the retrying HTTP client o describes. | `runner/upload/upload.go:56` | upload.NewSession, upload.Register |
 | `Options.apiClient` | `(d *retrying, bearer string) (*github.com/august-dev/august/runner/client.ClientWithResponses, error)` | apiClient returns a generated client that sends bearer with every request. | `runner/upload/upload.go:72` | upload.NewSession, upload.Register |
-| `Register` | `(ctx context.Context, o Options, orgToken string, run github.com/august-dev/august/runner/client.RegisterRun) (*Session, github.com/august-dev/august/runner/client.RegisteredRun, error)` | Register registers a self-hosted run with an org API token (aug_…) and returns a Session for it, with the run as the API registered it. | `runner/upload/upload.go:100` | exported API / interface |
+| `Register` | `(ctx context.Context, o Options, orgToken string, run github.com/august-dev/august/runner/client.RegisterRun) (*Session, github.com/august-dev/august/runner/client.RegisteredRun, error)` | Register registers a self-hosted run with an org API token (aug_…) and returns a Session for it, with the run as the API registered it. | `runner/upload/upload.go:100` | pipeline.run.register |
 | `NewSession` | `(o Options, runID github.com/google/uuid.UUID, runToken string) (*Session, error)` | NewSession returns a Session for a run whose token the runner already has. | `runner/upload/upload.go:119` | upload.Register |
 | `Session.Config` | `(ctx context.Context) (github.com/august-dev/august/runner/client.RunnerConfig, error)` | Config fetches the run's configuration: the repository to clone, its secrets and the agent's models (a cloud run's first call). | `runner/upload/upload.go:130` | exported API / interface |
 | `Session.Events` | `(ctx context.Context, events []github.com/august-dev/august/runner/client.RunnerEvent) error` | Events reports phase progress, in batches. | `runner/upload/upload.go:145` | upload.Session.Send |
-| `Session.Upload` | `(ctx context.Context, files []github.com/august-dev/august/runner/result.File) (map[string]github.com/google/uuid.UUID, error)` | Upload uploads files as the run's artifacts, in batches: each is prepared, PUT to storage and confirmed. | `runner/upload/upload.go:165` | upload.Session.Send |
+| `Session.Upload` | `(ctx context.Context, files []github.com/august-dev/august/runner/result.File) (map[string]github.com/google/uuid.UUID, error)` | Upload uploads files as the run's artifacts, in batches: each is prepared, PUT to storage and confirmed. | `runner/upload/upload.go:165` | pipeline.run.recordFlows, upload.Session.Send |
 | `Session.uploadBatch` | `(ctx context.Context, files []github.com/august-dev/august/runner/result.File, ids map[string]github.com/google/uuid.UUID) error` | uploadBatch uploads at most maxBatch files and adds their IDs to ids. | `runner/upload/upload.go:187` | upload.Session.Upload |
 | `describe` | `(f github.com/august-dev/august/runner/result.File) (github.com/august-dev/august/runner/client.ArtifactSpec, error)` | describe returns the artifact spec of a file: its name, size and SHA-256. | `runner/upload/upload.go:223` | upload.Session.uploadBatch |
 | `Session.put` | `(ctx context.Context, path string, up github.com/august-dev/august/runner/client.PreparedArtifact) error` | put sends a file to its presigned URL with the headers the signature pins. | `runner/upload/upload.go:240` | upload.Session.uploadBatch |
 | `Session.Results` | `(ctx context.Context, r github.com/august-dev/august/runner/client.RunnerResults) (github.com/august-dev/august/runner/client.RunnerOutcome, error)` | Results sends the run's findings, which finishes it, and returns how it ended. | `runner/upload/upload.go:269` | upload.Session.Send |
-| `Session.Send` | `(ctx context.Context, run github.com/august-dev/august/runner/result.Run) (github.com/august-dev/august/runner/client.RunnerOutcome, error)` | Send sends everything run produced: its files, flow screenshots and evidence as artifacts, then its phases, then its findings (with their evidence's artifact IDs), which finishes the run. | `runner/upload/upload.go:284` | exported API / interface |
-| `Files` | `(run github.com/august-dev/august/runner/result.Run) ([]github.com/august-dev/august/runner/result.File, error)` | Files lists every file Send uploads, once each: run.Files, then the flows' step screenshots. | `runner/upload/upload.go:319` | upload.Session.Send |
+| `Session.Send` | `(ctx context.Context, run github.com/august-dev/august/runner/result.Run) (github.com/august-dev/august/runner/client.RunnerOutcome, error)` | Send sends everything run produced: its files, flow screenshots and evidence as artifacts, then its phases, then its findings (with their evidence's artifact IDs), which finishes the run. | `runner/upload/upload.go:284` | pipeline.run.finish |
+| `Files` | `(run github.com/august-dev/august/runner/result.Run) ([]github.com/august-dev/august/runner/result.File, error)` | Files lists every file Send uploads, once each: run.Files, then the flows' step screenshots. | `runner/upload/upload.go:319` | pipeline.run.recordFlows, upload.Session.Send |
 | `refused` | `(op string, status int, body []byte) error` | refused turns a refusal into an *Error, with the problem's detail. | `runner/upload/upload.go:353` | upload.Register, upload.Session.Config, upload.Session.Drafts, upload.Session.Events, +5 more |
 | `newKey` | `() string` | newKey returns a fresh Idempotency-Key: retries of one request reuse it. | `runner/upload/upload.go:363` | upload.Session.Drafts, upload.Session.Events, upload.Session.FlowRun, upload.Session.Healed, +2 more |
 

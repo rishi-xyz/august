@@ -34,7 +34,7 @@ inputs:
     required: false
     default: ""
   llm-api-key:
-    description: Your own LLM API key for the AI test phases. Accepted but not used yet (the run pipeline, coming soon).
+    description: "Your own Anthropic API key: with it the agent heals broken steps and explores for new flows. Only the runs LLM gateway container gets it; without it, approved flows are replayed as they are."
     required: false
     default: ""
   cli-path:
@@ -44,7 +44,7 @@ inputs:
 
 outputs:
   exit-code:
-    description: "The CLI's exit code: 0 passed, 1 the repository must fix something, 2 usage error, 3 the runner failed (retry), 4 not implemented yet."
+    description: "The CLI's exit code: 0 passed, 1 the repository must fix something, 2 usage error, 3 the runner failed (retry)."
     value: ${{ steps.august.outputs.exit-code }}
 
 runs:

@@ -77,6 +77,16 @@ Tool-call arguments are validated with zod. Anything outside the tool set is rej
 - Provider-agnostic interface (`LLM` in the agent); Claude by default, through Anthropic's SDK. Tiering: small model for judge and summaries, mid model for explore and heal, top model only for hard triage. The tiers, model IDs and prices live once in `runner/llm`, checked against Anthropic's pricing page on 2026-12-16; runners receive the tiers in their config.
 - Prompts are versioned files (`agent/src/llm/prompts/*.md`) ([ai-safety](../rules/coding/ai-safety.md)).
 
+## Agent job (built in 4.9)
+The runner drives the agent as a job, not a service (`runner/flows`, `agent/src/job`):
+1. With a customer key (self-hosted), the runner starts `august gateway` from its own image as the `llm` container: the only container holding the key, budgeted in memory. In the cloud the agent calls the control plane's gateway with its run token instead.
+2. It starts the agent's image as the `agent` container (`sleep infinity`), copies `job.json` in (app URL, test-user variables, mask selectors, the approved versions to replay, heal and coverage switches, the gateway's URL and run ID) and runs `node /app/agent.mjs job.json`. The gateway's token arrives as `AUGUST_LLM_TOKEN` in that command's environment only, never on disk.
+3. The agent replays each flow (healing a step whose target no longer matches, then replaying a failure once more without healing), explores when asked, and writes `result.json` with every artifact under `/tmp/august-out`.
+4. The runner copies the output back and reads it **as untrusted**: it came from a container that drove the app's pages. Only versions the run asked for count, every path must be a regular file inside the output (`os.Root`; links refused), content types come from the artifact's kind, and issues (20) and drafts (`max_flows`) are bounded.
+5. Results: a failed approved flow is a high `bug` with the reproduction counts and its failing step's screenshot as evidence; a model-reported issue is a `bug` at the model's severity with confidence 0.5; a flow the agent could not run, exploring that stopped on an error, and an agent that did not finish are `info`. With an upload, each flow run is recorded with its screenshots and the coverage resolved to repository files; healed versions and drafts are proposed for review and never approved by the run.
+
+A self-hosted run replays every approved flow: impact mode needs the runner's own clone to diff against the base commit. Its agent has egress to the app's allowlist plus the gateway's host (`sandbox.Spec.AgentEgress`), through its own proxy.
+
 ## Capture (every flow run)
 Screenshot per step · video (WebM) · Playwright trace (`trace.zip`) · console log · network HAR (bodies redacted) · per-step timing. Secrets are redacted in screenshots by masking inputs of type password and the selectors listed in config.
 

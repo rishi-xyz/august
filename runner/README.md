@@ -27,7 +27,7 @@ From source (Go, see `go.mod`): `go -C runner build -o "$PWD/august" ./cmd/augus
 | `august validate` | Check `august.yml`; `-print` shows the config a run would use, with the evidence for every detected value |
 | `august version` | Print the version (`-v`, `--version` too) |
 | `august help` | List the commands; `august <command> -h` lists a command's flags |
-| `august egress`, `probe`, `idp` | Used inside a run's sandbox; you don't call them |
+| `august egress`, `probe`, `idp`, `gateway` | Used inside a run's sandbox; you don't call them |
 
 ### Flags of `run` and `validate`
 | Flag | Default | Meaning |
@@ -44,6 +44,11 @@ From source (Go, see `go.mod`): `go -C runner build -o "$PWD/august" ./cmd/augus
 | The secrets `august.yml` names | `app.secrets`, `users[].password_secret` and `auth.totp_secret` are read from environment variables of the same names. Only those names reach the sandbox. |
 | `AUGUST_TOKEN` | Org API token (`aug_…`, from **Settings → Runners**): with it, the run registers itself and uploads its results and artifacts to the August dashboard. Without it, nothing leaves the machine. |
 | `AUGUST_API_URL` | The August API's origin, e.g. `https://api.example.com`; required with `AUGUST_TOKEN`, and there is no default, so the token only goes where you point it. Must be `https://` (`http://` only to localhost). |
+| `AUGUST_REPO`, `AUGUST_BRANCH`, `AUGUST_HEAD_SHA` | The run's repository (`owner/name`), branch and commit, required with `AUGUST_TOKEN`. In GitHub Actions they default to the workflow's own (a pull request's head commit, from the event payload), so a workflow sets none of them. |
+| `AUGUST_BASE_SHA`, `AUGUST_PR_NUMBER` | A pull request's base commit and number; defaults as above |
+| `AUGUST_LLM_API_KEY` | Your own Anthropic API key. With it the agent heals steps whose element moved and explores for new flows (`flows.explore`); without it, approved flows are replayed as they are. Only the run's LLM gateway container (`august gateway`) gets the key; the agent calls the gateway with a one-run token, and the app never sees either. |
+| `AUGUST_LLM_BUDGET_USD` | Most one run spends on model calls (default 5) |
+| `AUGUST_RUNNER_IMAGE`, `AUGUST_AGENT_IMAGE` | Other images than the release's, e.g. local builds from `scripts/release.sh images` |
 | `DOCKER_HOST` | The Docker daemon to use; the local socket by default |
 
 Secrets are read from the environment only, never from flags, so they stay out of process listings. A malformed `AUGUST_TOKEN` or `AUGUST_API_URL` is a usage error (exit 2) before anything is sent; no message repeats the token.
@@ -60,7 +65,6 @@ Stable, for CI:
 | 1 | Failed: something in the repository to fix: an invalid `august.yml`, an app that won't boot (a blocker), or findings at or above `security.fail_on` | Read the annotations or the report |
 | 2 | Usage error: a wrong flag, argument or path | Fix the command line |
 | 3 | The runner failed (Docker unavailable, a sandbox error); the repository is not at fault | Retry; report it if it persists |
-| 4 | Not implemented yet in this version (`run`, until checklist 4.9) | – |
 
 ## Releasing
 Maintainers. Releases are reproducible: the same source and Go toolchain give byte-identical binaries (`-trimpath`, no VCS stamp, empty build ID, CGO off).

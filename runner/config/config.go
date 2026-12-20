@@ -6,6 +6,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -117,6 +118,21 @@ type Explore struct {
 	IgnorePaths []string `yaml:"ignore_paths"`
 }
 
+// DefaultExploreFlows is flows.explore.max_flows when it is not set.
+const DefaultExploreFlows = 8
+
+// On reports whether the agent explores for new flows; it does unless
+// flows.explore.enabled is false.
+func (e Explore) On() bool { return e.Enabled == nil || *e.Enabled }
+
+// Flows is how many new flows one run may record.
+func (e Explore) Flows() int {
+	if e.MaxFlows == 0 {
+		return DefaultExploreFlows
+	}
+	return e.MaxFlows
+}
+
 // Security configures the security phases.
 type Security struct {
 	// Static runs semgrep, osv-scanner and gitleaks (default true).
@@ -163,3 +179,19 @@ func (d *Duration) UnmarshalText(b []byte) error {
 
 // MarshalText writes Go duration syntax.
 func (d Duration) MarshalText() ([]byte, error) { return []byte(time.Duration(d).String()), nil }
+
+// SecretNames lists the secrets the config names (app.secrets,
+// users[].password_secret, auth.totp_secret), each once, sorted: the only
+// values a run looks up.
+func (c Config) SecretNames() []string {
+	names := slices.Clone(c.App.Secrets)
+	for _, u := range c.Users {
+		names = append(names, u.PasswordSecret)
+	}
+	if c.Auth.TOTPSecret != "" {
+		names = append(names, c.Auth.TOTPSecret)
+	}
+	names = slices.DeleteFunc(names, func(n string) bool { return n == "" })
+	slices.Sort(names)
+	return slices.Compact(names)
+}
