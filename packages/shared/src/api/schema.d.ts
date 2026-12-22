@@ -575,6 +575,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/findings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /**
+     * The findings inbox, what is wrong now across runs
+     * @description One finding per repository and fingerprint, the newest, from the newest run that tested each branch or pull request. Most severe first.
+     */
+    get: operations["listFindings"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Acknowledge findings, call them not a bug, or reopen them
+     * @description Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+     */
+    patch: operations["triageFindings"];
+    trace?: never;
+  };
+  "/v1/orgs/{org}/findings/{finding_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        finding_id: string;
+      };
+      cookie?: never;
+    };
+    /** One finding with its evidence and its history across runs */
+    get: operations["getFinding"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/orgs/{org}/runs/{run_id}/cancel": {
     parameters: {
       query?: never;
@@ -1641,6 +1689,74 @@ export interface components {
       status: components["schemas"]["FindingStatus"];
       /** @description The default branch's latest run does not have it. */
       is_new: boolean;
+    };
+    /** @description A finding with where it was found. */
+    InboxFinding: {
+      finding: components["schemas"]["Finding"];
+      /** Format: uuid */
+      repo_id: string;
+      repo_full_name: string;
+      branch: string;
+      /** Format: int32 */
+      pr_number?: number;
+    };
+    FindingInbox: {
+      findings: components["schemas"]["InboxFinding"][];
+      /**
+       * Format: int64
+       * @description How many match
+       */
+      total: number;
+    };
+    /** @description One run that had the finding. */
+    FindingOccurrence: {
+      /** Format: uuid */
+      finding_id: string;
+      /** Format: uuid */
+      run_id: string;
+      /** Format: date-time */
+      run_created_at: string;
+      branch: string;
+      /** Format: int32 */
+      pr_number?: number;
+      status: components["schemas"]["FindingStatus"];
+      is_new: boolean;
+    };
+    /** @description Why later runs do not show the finding. */
+    FindingSuppression: {
+      scope: components["schemas"]["SuppressionScope"];
+      reason: string;
+      /** Format: date-time */
+      created_at: string;
+    };
+    /**
+     * @description What a suppression matches on.
+     * @enum {string}
+     */
+    SuppressionScope: "fingerprint" | "flow" | "path";
+    FindingDetail: {
+      found: components["schemas"]["InboxFinding"];
+      evidence: components["schemas"]["Artifact"][];
+      /** @description The repository's latest runs with this finding, newest first, at most 20. */
+      history: components["schemas"]["FindingOccurrence"][];
+      suppression?: components["schemas"]["FindingSuppression"];
+    };
+    /**
+     * @description open undoes a decision; an acknowledged finding still counts as a problem.
+     * @enum {string}
+     */
+    TriageStatus: "open" | "acknowledged" | "not_a_bug";
+    /**
+     * @description How far not_a_bug reaches: this run, the same finding in every run of the repository, or everything found in the same flow.
+     * @enum {string}
+     */
+    TriageScope: "run" | "finding" | "flow";
+    TriageFindings: {
+      finding_ids: string[];
+      status: components["schemas"]["TriageStatus"];
+      scope?: components["schemas"]["TriageScope"];
+      /** @description Required for the scopes finding and flow. */
+      reason?: string;
     };
     /**
      * @description How a target names its element, most stable first (agent/src/locator/strategy.ts).
@@ -2748,6 +2864,91 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Finding"][];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  listFindings: {
+    parameters: {
+      query?: {
+        /** @description Defaults to open. */
+        status?: components["schemas"]["FindingStatus"];
+        /** @description Only this repository's findings. */
+        repo_id?: string;
+        /** @description Only findings of this kind. */
+        kind?: components["schemas"]["FindingKind"];
+      };
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The first 200 findings and how many there are. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FindingInbox"];
+        };
+      };
+      400: components["responses"]["Problem"];
+    };
+  };
+  triageFindings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TriageFindings"];
+      };
+    };
+    responses: {
+      /** @description Done. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["Problem"];
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+    };
+  };
+  getFinding: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        finding_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The finding. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FindingDetail"];
         };
       };
       404: components["responses"]["Problem"];

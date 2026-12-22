@@ -17,19 +17,23 @@ type verdict struct {
 	severity   store.Severity
 	isNew      bool
 	suppressed *uuid.UUID // the suppression that hides it
+	status     store.FindingStatus
 }
 
-// decide applies the triage rules to a stored finding. inBaseline says the
-// repository's baseline has its fingerprint. Applying it again to its own
+// decide applies the triage rules to a stored finding, given what earlier
+// runs of the repository say about its fingerprint. Applying it again to its own
 // result changes nothing, so a retried job is safe.
-func decide(f store.Finding, inBaseline bool, sups []store.Suppression) verdict {
-	v := verdict{kind: f.Kind, isNew: !inBaseline}
+func decide(f store.Finding, past store.FingerprintHistoryRow, sups []store.Suppression) verdict {
+	v := verdict{kind: f.Kind, isNew: !past.InBaseline, status: store.FindingStatusOpen}
+	if past.Acknowledged {
+		v.status = store.FindingStatusAcknowledged
+	}
 	if notReproduced(f) {
 		v.kind = store.FindingKindFlaky
 	}
 	v.severity = normalize(v.kind, f.Severity)
 	if s := suppressing(f, sups); s != nil {
-		v.suppressed = &s.ID
+		v.suppressed, v.status = &s.ID, store.FindingStatusNotABug
 	}
 	return v
 }
@@ -68,10 +72,11 @@ var failingKinds = []store.FindingKind{store.FindingKindBlocker, store.FindingKi
 // failingKind reports whether a finding of kind k can fail a run.
 func failingKind(k store.FindingKind) bool { return slices.Contains(failingKinds, k) }
 
-// fails reports whether a triaged finding fails its run: open (not
-// suppressed), new, of a failing kind and at least as severe as failOn.
+// fails reports whether a triaged finding fails its run: a problem still
+// (acknowledging one does not make it pass, only "not a bug" does), new, of a failing kind and at least as severe as failOn.
 func fails(f store.Finding, failOn store.Severity) bool {
-	return f.Status == store.FindingStatusOpen && f.IsNew && failingKind(f.Kind) && f.Severity.AtLeast(failOn)
+	unresolved := f.Status == store.FindingStatusOpen || f.Status == store.FindingStatusAcknowledged
+	return unresolved && f.IsNew && failingKind(f.Kind) && f.Severity.AtLeast(failOn)
 }
 
 // location is the part of a finding's location suppressions match on.

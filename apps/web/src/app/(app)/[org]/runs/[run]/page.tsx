@@ -6,7 +6,7 @@ import { PageSkeleton } from "@/components/app/page-skeleton";
 import { LiveRun } from "@/components/runs/live-run";
 import { PhaseWaterfall } from "@/components/runs/phase-waterfall";
 import { RunFacts } from "@/components/runs/run-facts";
-import { RunFindings } from "@/components/runs/run-findings";
+import { isUnresolved, RunFindings } from "@/components/runs/run-findings";
 import { RunFlows } from "@/components/runs/run-flows";
 import { StopRunButton } from "@/components/runs/stop-run-button";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -38,7 +38,7 @@ async function RunPage({ params }: Props) {
   );
   const now = serverNow();
   const { run, phases, flow_runs: flows } = detail;
-  const findings = all.filter((f) => f.status === "open");
+  const findings = all.filter(isUnresolved);
   const live = isLive(run);
   return (
     <>

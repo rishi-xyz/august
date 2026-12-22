@@ -555,6 +555,64 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Finding" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/findings:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: listFindings
+      summary: The findings inbox, what is wrong now across runs
+      description: >
+        One finding per repository and fingerprint, the newest, from the newest
+        run that tested each branch or pull request. Most severe first.
+      tags: [findings]
+      x-august-capability: view
+      parameters:
+        - { name: status, in: query, description: Defaults to open., schema: { $ref: "#/components/schemas/FindingStatus" } }
+        - { name: repo_id, in: query, description: Only this repository's findings., schema: { type: string, format: uuid } }
+        - { name: kind, in: query, description: Only findings of this kind., schema: { $ref: "#/components/schemas/FindingKind" } }
+      responses:
+        "200":
+          description: The first 200 findings and how many there are.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingInbox" }
+        "400": { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: triageFindings
+      summary: Acknowledge findings, call them not a bug, or reopen them
+      description: >
+        Applies to all the findings or to none. Later runs follow the decision;
+        how a finished run concluded does not change. A finding of a run that
+        is still going cannot be triaged (409).
+      tags: [findings]
+      x-august-capability: triage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TriageFindings" }
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/findings/{finding_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: finding_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getFinding
+      summary: One finding with its evidence and its history across runs
+      tags: [findings]
+      x-august-capability: view
+      responses:
+        "200":
+          description: The finding.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/runs/{run_id}/cancel:
     parameters:
       - $ref: "#/components/parameters/OrgSlug"
@@ -1707,6 +1765,84 @@ components:
         reproduction: { $ref: "#/components/schemas/Reproduction" }
         status: { $ref: "#/components/schemas/FindingStatus" }
         is_new: { type: boolean, description: The default branch's latest run does not have it. }
+    InboxFinding:
+      description: A finding with where it was found.
+      type: object
+      required: [finding, repo_id, repo_full_name, branch]
+      properties:
+        finding: { $ref: "#/components/schemas/Finding" }
+        repo_id: { type: string, format: uuid }
+        repo_full_name: { type: string }
+        branch: { type: string }
+        pr_number: { type: integer, format: int32 }
+    FindingInbox:
+      type: object
+      required: [findings, total]
+      properties:
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/InboxFinding" }
+        total: { type: integer, format: int64, description: How many match, also those past the first 200. }
+    FindingOccurrence:
+      description: One run that had the finding.
+      type: object
+      required: [finding_id, run_id, run_created_at, branch, status, is_new]
+      properties:
+        finding_id: { type: string, format: uuid }
+        run_id: { type: string, format: uuid }
+        run_created_at: { type: string, format: date-time }
+        branch: { type: string }
+        pr_number: { type: integer, format: int32 }
+        status: { $ref: "#/components/schemas/FindingStatus" }
+        is_new: { type: boolean }
+    FindingSuppression:
+      description: Why later runs do not show the finding.
+      type: object
+      required: [scope, reason, created_at]
+      properties:
+        scope: { $ref: "#/components/schemas/SuppressionScope" }
+        reason: { type: string }
+        created_at: { type: string, format: date-time }
+    SuppressionScope:
+      description: What a suppression matches on.
+      type: string
+      enum: [fingerprint, flow, path]
+    FindingDetail:
+      type: object
+      required: [found, evidence, history]
+      properties:
+        found: { $ref: "#/components/schemas/InboxFinding" }
+        evidence:
+          type: array
+          items: { $ref: "#/components/schemas/Artifact" }
+        history:
+          type: array
+          description: The repository's latest runs with this finding, newest first, at most 20.
+          items: { $ref: "#/components/schemas/FindingOccurrence" }
+        suppression: { $ref: "#/components/schemas/FindingSuppression" }
+    TriageStatus:
+      description: open undoes a decision; an acknowledged finding still counts as a problem.
+      type: string
+      enum: [open, acknowledged, not_a_bug]
+    TriageScope:
+      description: >
+        How far not_a_bug reaches: this run, the same finding in every run of
+        the repository, or everything found in the same flow.
+      type: string
+      enum: [run, finding, flow]
+    TriageFindings:
+      type: object
+      additionalProperties: false
+      required: [finding_ids, status]
+      properties:
+        finding_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/TriageStatus" }
+        scope: { $ref: "#/components/schemas/TriageScope" }
+        reason: { type: string, maxLength: 1000, description: Required for the scopes finding and flow. }
     LocatorKind:
       description: How a target names its element, most stable first (agent/src/locator/strategy.ts).
       type: string

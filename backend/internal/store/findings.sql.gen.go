@@ -152,7 +152,7 @@ func (q *Queries) CreateSuppression(ctx context.Context, arg CreateSuppressionPa
 	return i, err
 }
 
-const fingerprintInBaseline = `-- name: FingerprintInBaseline :one
+const fingerprintHistory = `-- name: FingerprintHistory :one
 SELECT EXISTS (
   SELECT 1 FROM findings f
   WHERE f.org_id = $1 AND f.fingerprint = $2 AND f.run_id = (
@@ -162,29 +162,40 @@ SELECT EXISTS (
     ORDER BY b.id DESC
     LIMIT 1
   )
-)
+) AS in_baseline, COALESCE((
+  SELECT f.status = 'acknowledged' FROM findings f
+  WHERE f.org_id = $1 AND f.repo_id = $3 AND f.fingerprint = $2 AND f.run_id <> $4
+  ORDER BY f.id DESC
+  LIMIT 1
+), false)::boolean AS acknowledged
 `
 
-type FingerprintInBaselineParams struct {
+type FingerprintHistoryParams struct {
 	OrgID       uuid.UUID
 	Fingerprint string
 	RepoID      uuid.UUID
 	RunID       uuid.UUID
 }
 
-// Whether the repo's newest baseline (a push to the default branch whose run
-// passed or failed), other than run_id, has this finding: then the finding
-// is pre-existing, not new. Retention always keeps that baseline.
-func (q *Queries) FingerprintInBaseline(ctx context.Context, arg FingerprintInBaselineParams) (bool, error) {
-	row := q.db.QueryRow(ctx, fingerprintInBaseline,
+type FingerprintHistoryRow struct {
+	InBaseline   bool
+	Acknowledged bool
+}
+
+// What earlier runs say about a finding. in_baseline: the repo's newest
+// baseline (a push to the default branch whose run passed or failed), other
+// than run_id, has it, so it is pre-existing, not new; retention always keeps
+// that baseline. acknowledged: someone acknowledged it where it last appeared.
+func (q *Queries) FingerprintHistory(ctx context.Context, arg FingerprintHistoryParams) (FingerprintHistoryRow, error) {
+	row := q.db.QueryRow(ctx, fingerprintHistory,
 		arg.OrgID,
 		arg.Fingerprint,
 		arg.RepoID,
 		arg.RunID,
 	)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var i FingerprintHistoryRow
+	err := row.Scan(&i.InBaseline, &i.Acknowledged)
+	return i, err
 }
 
 const listFindingsByRun = `-- name: ListFindingsByRun :many

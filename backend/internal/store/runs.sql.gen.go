@@ -134,7 +134,7 @@ func (q *Queries) GetRunVersion(ctx context.Context, arg GetRunVersionParams) (G
 
 const getRunView = `-- name: GetRunView :one
 SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name,
-  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+  unresolved_findings(r.org_id, r.id, false) AS findings, unresolved_findings(r.org_id, r.id, true) AS new_findings
 FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = $1 AND r.id = $2
@@ -152,7 +152,7 @@ type GetRunViewRow struct {
 	NewFindings  int32
 }
 
-// A run with its repository's name and open findings, for the API.
+// A run with its repository's name and unresolved findings, for the API.
 func (q *Queries) GetRunView(ctx context.Context, arg GetRunViewParams) (GetRunViewRow, error) {
 	row := q.db.QueryRow(ctx, getRunView, arg.OrgID, arg.ID)
 	var i GetRunViewRow
@@ -230,7 +230,7 @@ func (q *Queries) ListRunPhases(ctx context.Context, arg ListRunPhasesParams) ([
 
 const listRuns = `-- name: ListRuns :many
 SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name,
-  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+  unresolved_findings(r.org_id, r.id, false) AS findings, unresolved_findings(r.org_id, r.id, true) AS new_findings
 FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = $1

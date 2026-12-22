@@ -738,6 +738,69 @@ func (e StepWaitForAction) Valid() bool {
 	}
 }
 
+// Defines values for SuppressionScope.
+const (
+	SuppressionScopeFingerprint SuppressionScope = "fingerprint"
+	SuppressionScopeFlow        SuppressionScope = "flow"
+	SuppressionScopePath        SuppressionScope = "path"
+)
+
+// Valid indicates whether the value is a known member of the SuppressionScope enum.
+func (e SuppressionScope) Valid() bool {
+	switch e {
+	case SuppressionScopeFingerprint:
+		return true
+	case SuppressionScopeFlow:
+		return true
+	case SuppressionScopePath:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TriageScope.
+const (
+	TriageScopeFinding TriageScope = "finding"
+	TriageScopeFlow    TriageScope = "flow"
+	TriageScopeRun     TriageScope = "run"
+)
+
+// Valid indicates whether the value is a known member of the TriageScope enum.
+func (e TriageScope) Valid() bool {
+	switch e {
+	case TriageScopeFinding:
+		return true
+	case TriageScopeFlow:
+		return true
+	case TriageScopeRun:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TriageStatus.
+const (
+	TriageStatusAcknowledged TriageStatus = "acknowledged"
+	TriageStatusNotABug      TriageStatus = "not_a_bug"
+	TriageStatusOpen         TriageStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the TriageStatus enum.
+func (e TriageStatus) Valid() bool {
+	switch e {
+	case TriageStatusAcknowledged:
+		return true
+	case TriageStatusNotABug:
+		return true
+	case TriageStatusOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIToken defines model for APIToken.
 type APIToken struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -870,6 +933,28 @@ type Finding struct {
 	Title string `json:"title"`
 }
 
+// FindingDetail defines model for FindingDetail.
+type FindingDetail struct {
+	Evidence []Artifact `json:"evidence"`
+
+	// Found A finding with where it was found.
+	Found InboxFinding `json:"found"`
+
+	// History The repository's latest runs with this finding, newest first, at most 20.
+	History []FindingOccurrence `json:"history"`
+
+	// Suppression Why later runs do not show the finding.
+	Suppression *FindingSuppression `json:"suppression,omitempty"`
+}
+
+// FindingInbox defines model for FindingInbox.
+type FindingInbox struct {
+	Findings []InboxFinding `json:"findings"`
+
+	// Total How many match
+	Total int64 `json:"total"`
+}
+
 // FindingKind defines model for FindingKind.
 type FindingKind string
 
@@ -882,8 +967,28 @@ type FindingLocation struct {
 	Url       *string             `json:"url,omitempty"`
 }
 
+// FindingOccurrence One run that had the finding.
+type FindingOccurrence struct {
+	Branch       string             `json:"branch"`
+	FindingId    openapi_types.UUID `json:"finding_id"`
+	IsNew        bool               `json:"is_new"`
+	PrNumber     *int32             `json:"pr_number,omitempty"`
+	RunCreatedAt time.Time          `json:"run_created_at"`
+	RunId        openapi_types.UUID `json:"run_id"`
+	Status       FindingStatus      `json:"status"`
+}
+
 // FindingStatus defines model for FindingStatus.
 type FindingStatus string
+
+// FindingSuppression Why later runs do not show the finding.
+type FindingSuppression struct {
+	CreatedAt time.Time `json:"created_at"`
+	Reason    string    `json:"reason"`
+
+	// Scope What a suppression matches on.
+	Scope SuppressionScope `json:"scope"`
+}
 
 // Flow defines model for Flow.
 type Flow struct {
@@ -1019,6 +1124,17 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// InboxFinding A finding with where it was found.
+type InboxFinding struct {
+	Branch string `json:"branch"`
+
+	// Finding Normalized result shared by every phase (.docs/03-architecture/test-phases.md).
+	Finding      Finding            `json:"finding"`
+	PrNumber     *int32             `json:"pr_number,omitempty"`
+	RepoFullName string             `json:"repo_full_name"`
+	RepoId       openapi_types.UUID `json:"repo_id"`
+}
 
 // Invite defines model for Invite.
 type Invite struct {
@@ -1559,6 +1675,9 @@ type StepWaitFor struct {
 // StepWaitForAction defines model for StepWaitFor.Action.
 type StepWaitForAction string
 
+// SuppressionScope What a suppression matches on.
+type SuppressionScope string
+
 // Target The element a step acts on: an ARIA role and accessible name, a label, a test ID, exact text, or CSS as a last resort.
 type Target struct {
 	// Kind How a target names its element, most stable first (agent/src/locator/strategy.ts).
@@ -1568,6 +1687,26 @@ type Target struct {
 	Name  *string `json:"name,omitempty"`
 	Value string  `json:"value"`
 }
+
+// TriageFindings defines model for TriageFindings.
+type TriageFindings struct {
+	FindingIds []openapi_types.UUID `json:"finding_ids"`
+
+	// Reason Required for the scopes finding and flow.
+	Reason *string `json:"reason,omitempty"`
+
+	// Scope How far not_a_bug reaches: this run, the same finding in every run of the repository, or everything found in the same flow.
+	Scope *TriageScope `json:"scope,omitempty"`
+
+	// Status open undoes a decision; an acknowledged finding still counts as a problem.
+	Status TriageStatus `json:"status"`
+}
+
+// TriageScope How far not_a_bug reaches: this run, the same finding in every run of the repository, or everything found in the same flow.
+type TriageScope string
+
+// TriageStatus open undoes a decision; an acknowledged finding still counts as a problem.
+type TriageStatus string
 
 // UpdateMember defines model for UpdateMember.
 type UpdateMember struct {
@@ -1669,6 +1808,18 @@ type GithubWebhookParams struct {
 	XHubSignature256 string `json:"X-Hub-Signature-256"`
 }
 
+// ListFindingsParams defines parameters for ListFindings.
+type ListFindingsParams struct {
+	// Status Defaults to open.
+	Status *FindingStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// RepoId Only this repository's findings.
+	RepoId *openapi_types.UUID `form:"repo_id,omitempty" json:"repo_id,omitempty"`
+
+	// Kind Only findings of this kind.
+	Kind *FindingKind `form:"kind,omitempty" json:"kind,omitempty"`
+}
+
 // ListFlowsParams defines parameters for ListFlows.
 type ListFlowsParams struct {
 	// RepoId Only this repository's flows.
@@ -1761,6 +1912,9 @@ type CreateOrgJSONRequestBody = CreateOrg
 
 // UpdateOrgJSONRequestBody defines body for UpdateOrg for application/json ContentType.
 type UpdateOrgJSONRequestBody = UpdateOrg
+
+// TriageFindingsJSONRequestBody defines body for TriageFindings for application/json ContentType.
+type TriageFindingsJSONRequestBody = TriageFindings
 
 // CreateInviteJSONRequestBody defines body for CreateInvite for application/json ContentType.
 type CreateInviteJSONRequestBody = CreateInvite
@@ -2361,6 +2515,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 	DownloadArtifact(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListFindings The findings inbox, what is wrong now across runs
+	//
+	// One finding per repository and fingerprint, the newest, from the newest run that tested each branch or pull request. Most severe first.
+	//
+	// Corresponds with GET /v1/orgs/{org}/findings (the `ListFindings` operationId).
+	ListFindings(ctx context.Context, org OrgSlug, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TriageFindingsWithBody Acknowledge findings, call them not a bug, or reopen them
+	//
+	// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+	TriageFindingsWithBody(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TriageFindings Acknowledge findings, call them not a bug, or reopen them
+	//
+	// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+	TriageFindings(ctx context.Context, org OrgSlug, body TriageFindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetFinding One finding with its evidence and its history across runs
+	//
+	// Corresponds with GET /v1/orgs/{org}/findings/{finding_id} (the `GetFinding` operationId).
+	GetFinding(ctx context.Context, org OrgSlug, findingId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListFlows The org's flows, by repository and slug
 	//
@@ -3134,6 +3318,76 @@ func (c *Client) UpdateOrg(ctx context.Context, org OrgSlug, body UpdateOrgJSONR
 // Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 func (c *Client) DownloadArtifact(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDownloadArtifactRequest(c.Server, org, artifactId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListFindings The findings inbox, what is wrong now across runs
+//
+// One finding per repository and fingerprint, the newest, from the newest run that tested each branch or pull request. Most severe first.
+//
+// Corresponds with GET /v1/orgs/{org}/findings (the `ListFindings` operationId).
+func (c *Client) ListFindings(ctx context.Context, org OrgSlug, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFindingsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TriageFindingsWithBody Acknowledge findings, call them not a bug, or reopen them
+//
+// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+func (c *Client) TriageFindingsWithBody(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTriageFindingsRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TriageFindings Acknowledge findings, call them not a bug, or reopen them
+//
+// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+func (c *Client) TriageFindings(ctx context.Context, org OrgSlug, body TriageFindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTriageFindingsRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetFinding One finding with its evidence and its history across runs
+//
+// Corresponds with GET /v1/orgs/{org}/findings/{finding_id} (the `GetFinding` operationId).
+func (c *Client) GetFinding(ctx context.Context, org OrgSlug, findingId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFindingRequest(c.Server, org, findingId)
 	if err != nil {
 		return nil, err
 	}
@@ -4869,6 +5123,179 @@ func NewDownloadArtifactRequest(server string, org OrgSlug, artifactId openapi_t
 	}
 
 	operationPath := "/v1/orgs/" + pathParam0 + "/artifacts/" + pathParam1 + "/download"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListFindingsRequest constructs an http.Request for the ListFindings method
+func NewListFindingsRequest(server string, org OrgSlug, params *ListFindingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/findings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.RepoId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo_id", *params.RepoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Kind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "kind", *params.Kind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTriageFindingsRequest calls the generic TriageFindings builder with application/json body
+func NewTriageFindingsRequest(server string, org OrgSlug, body TriageFindingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTriageFindingsRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewTriageFindingsRequestWithBody constructs an http.Request for the TriageFindings method, with any body, and a specified content type
+func NewTriageFindingsRequestWithBody(server string, org OrgSlug, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/findings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetFindingRequest constructs an http.Request for the GetFinding method
+func NewGetFindingRequest(server string, org OrgSlug, findingId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/findings/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6955,6 +7382,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/orgs/{org}/artifacts/{artifact_id}/download (the `DownloadArtifact` operationId).
 	DownloadArtifactWithResponse(ctx context.Context, org OrgSlug, artifactId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadArtifactResponse, error)
 
+	// ListFindingsWithResponse The findings inbox, what is wrong now across runs
+	//
+	// One finding per repository and fingerprint, the newest, from the newest run that tested each branch or pull request. Most severe first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/findings (the `ListFindings` operationId).
+	ListFindingsWithResponse(ctx context.Context, org OrgSlug, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*ListFindingsResponse, error)
+
+	// TriageFindingsWithBodyWithResponse Acknowledge findings, call them not a bug, or reopen them
+	//
+	// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+	TriageFindingsWithBodyWithResponse(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TriageFindingsResponse, error)
+
+	// TriageFindingsWithResponse Acknowledge findings, call them not a bug, or reopen them
+	//
+	// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+	TriageFindingsWithResponse(ctx context.Context, org OrgSlug, body TriageFindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*TriageFindingsResponse, error)
+
+	// GetFindingWithResponse One finding with its evidence and its history across runs
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/findings/{finding_id} (the `GetFinding` operationId).
+	GetFindingWithResponse(ctx context.Context, org OrgSlug, findingId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetFindingResponse, error)
+
 	// ListFlowsWithResponse The org's flows, by repository and slug
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -8277,6 +8738,164 @@ func (r DownloadArtifactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DownloadArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListFindingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FindingInbox
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFindingsResponse) GetJSON200() *FindingInbox {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListFindingsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFindingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFindingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFindingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFindingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TriageFindingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TriageFindingsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r TriageFindingsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TriageFindingsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TriageFindingsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r TriageFindingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TriageFindingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TriageFindingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TriageFindingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FindingDetail
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFindingResponse) GetJSON200() *FindingDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetFindingResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFindingResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10823,6 +11442,64 @@ func (c *ClientWithResponses) DownloadArtifactWithResponse(ctx context.Context, 
 	return ParseDownloadArtifactResponse(rsp)
 }
 
+// ListFindingsWithResponse The findings inbox, what is wrong now across runs
+//
+// One finding per repository and fingerprint, the newest, from the newest run that tested each branch or pull request. Most severe first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/findings (the `ListFindings` operationId).
+func (c *ClientWithResponses) ListFindingsWithResponse(ctx context.Context, org OrgSlug, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*ListFindingsResponse, error) {
+	rsp, err := c.ListFindings(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFindingsResponse(rsp)
+}
+
+// TriageFindingsWithBodyWithResponse Acknowledge findings, call them not a bug, or reopen them
+//
+// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+func (c *ClientWithResponses) TriageFindingsWithBodyWithResponse(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TriageFindingsResponse, error) {
+	rsp, err := c.TriageFindingsWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTriageFindingsResponse(rsp)
+}
+
+// TriageFindingsWithResponse Acknowledge findings, call them not a bug, or reopen them
+//
+// Applies to all the findings or to none. Later runs follow the decision; how a finished run concluded does not change. A finding of a run that is still going cannot be triaged (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/orgs/{org}/findings (the `TriageFindings` operationId).
+func (c *ClientWithResponses) TriageFindingsWithResponse(ctx context.Context, org OrgSlug, body TriageFindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*TriageFindingsResponse, error) {
+	rsp, err := c.TriageFindings(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTriageFindingsResponse(rsp)
+}
+
+// GetFindingWithResponse One finding with its evidence and its history across runs
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/findings/{finding_id} (the `GetFinding` operationId).
+func (c *ClientWithResponses) GetFindingWithResponse(ctx context.Context, org OrgSlug, findingId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetFindingResponse, error) {
+	rsp, err := c.GetFinding(ctx, org, findingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFindingResponse(rsp)
+}
+
 // ListFlowsWithResponse The org's flows, by repository and slug
 //
 // Returns a wrapper object for the known response body format(s).
@@ -12221,6 +12898,122 @@ func ParseDownloadArtifactResponse(rsp *http.Response) (*DownloadArtifactRespons
 	switch {
 	case rsp.StatusCode == 302:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListFindingsResponse parses an HTTP response from a ListFindingsWithResponse call
+func ParseListFindingsResponse(rsp *http.Response) (*ListFindingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFindingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FindingInbox
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTriageFindingsResponse parses an HTTP response from a TriageFindingsWithResponse call
+func ParseTriageFindingsResponse(rsp *http.Response) (*TriageFindingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TriageFindingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetFindingResponse parses an HTTP response from a GetFindingWithResponse call
+func ParseGetFindingResponse(rsp *http.Response) (*GetFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FindingDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem

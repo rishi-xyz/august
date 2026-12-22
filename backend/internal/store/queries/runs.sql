@@ -11,9 +11,9 @@ SELECT * FROM runs WHERE org_id = @org_id AND id = @id;
 SELECT * FROM runs WHERE org_id = @org_id AND id = @id FOR UPDATE;
 
 -- name: GetRunView :one
--- A run with its repository's name and open findings, for the API.
+-- A run with its repository's name and unresolved findings, for the API.
 SELECT sqlc.embed(r), p.full_name AS repo_full_name,
-  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+  unresolved_findings(r.org_id, r.id, false) AS findings, unresolved_findings(r.org_id, r.id, true) AS new_findings
 FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = @org_id AND r.id = @id;
@@ -22,7 +22,7 @@ WHERE r.org_id = @org_id AND r.id = @id;
 -- Newest first, optionally for one repository or status. Keyset pagination: pass the
 -- last id of the previous page as before_id, or NULL for the first page.
 SELECT sqlc.embed(r), p.full_name AS repo_full_name,
-  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+  unresolved_findings(r.org_id, r.id, false) AS findings, unresolved_findings(r.org_id, r.id, true) AS new_findings
 FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = @org_id

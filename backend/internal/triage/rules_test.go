@@ -58,7 +58,7 @@ func TestDecide(t *testing.T) {
 			verdict{kind: store.FindingKindBug, severity: store.SeverityHigh, isNew: true, suppressed: &sups[1].ID},
 		},
 	} {
-		got := decide(tt.f, false, sups)
+		got := decide(tt.f, store.FingerprintHistoryRow{}, sups)
 		if got.kind != tt.want.kind || got.severity != tt.want.severity || got.isNew != tt.want.isNew ||
 			(got.suppressed == nil) != (tt.want.suppressed == nil) || (got.suppressed != nil && *got.suppressed != *tt.want.suppressed) {
 			t.Errorf("%s: %+v, want %+v", name, got, tt.want)
@@ -66,12 +66,24 @@ func TestDecide(t *testing.T) {
 		// Triaging its own result again changes nothing (a retried job).
 		again := tt.f
 		again.Kind, again.Severity = got.kind, got.severity
-		if decide(again, false, sups) != got {
+		if decide(again, store.FingerprintHistoryRow{}, sups) != got {
 			t.Errorf("%s: deciding twice differs", name)
 		}
 	}
-	if decide(base, true, nil).isNew {
+	if decide(base, store.FingerprintHistoryRow{InBaseline: true}, nil).isNew {
 		t.Error("a finding in the baseline is not new")
+	}
+	base.IsNew = true
+	for status, past := range map[store.FindingStatus]store.FingerprintHistoryRow{
+		store.FindingStatusOpen: {}, store.FindingStatusAcknowledged: {Acknowledged: true},
+	} {
+		if base.Status = decide(base, past, nil).status; base.Status != status || !fails(base, store.SeverityHigh) {
+			t.Errorf("status %s, want %s, and it fails the run either way", base.Status, status)
+		}
+	}
+	base.Status = store.FindingStatusNotABug
+	if fails(base, store.SeverityHigh) {
+		t.Error("not a bug must not fail a run")
 	}
 }
 

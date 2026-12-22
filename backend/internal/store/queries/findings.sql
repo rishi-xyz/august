@@ -22,10 +22,11 @@ JOIN findings f ON f.org_id = e.org_id AND f.id = e.finding_id
 WHERE f.org_id = @org_id AND f.run_id = @run_id
 ORDER BY e.finding_id, e.artifact_id;
 
--- name: FingerprintInBaseline :one
--- Whether the repo's newest baseline (a push to the default branch whose run
--- passed or failed), other than run_id, has this finding: then the finding
--- is pre-existing, not new. Retention always keeps that baseline.
+-- name: FingerprintHistory :one
+-- What earlier runs say about a finding. in_baseline: the repo's newest
+-- baseline (a push to the default branch whose run passed or failed), other
+-- than run_id, has it, so it is pre-existing, not new; retention always keeps
+-- that baseline. acknowledged: someone acknowledged it where it last appeared.
 SELECT EXISTS (
   SELECT 1 FROM findings f
   WHERE f.org_id = @org_id AND f.fingerprint = @fingerprint AND f.run_id = (
@@ -35,7 +36,12 @@ SELECT EXISTS (
     ORDER BY b.id DESC
     LIMIT 1
   )
-);
+) AS in_baseline, COALESCE((
+  SELECT f.status = 'acknowledged' FROM findings f
+  WHERE f.org_id = @org_id AND f.repo_id = @repo_id AND f.fingerprint = @fingerprint AND f.run_id <> @run_id
+  ORDER BY f.id DESC
+  LIMIT 1
+), false)::boolean AS acknowledged;
 
 -- name: TriageFinding :exec
 -- Stores triage's verdict on a finding of a run being triaged.

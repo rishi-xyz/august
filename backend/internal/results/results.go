@@ -206,7 +206,7 @@ func insert(ctx context.Context, tx *store.Tx, run store.Run, f Finding) (bool, 
 	} else if err != nil {
 		return false, err
 	}
-	seen, err := tx.FingerprintInBaseline(ctx, store.FingerprintInBaselineParams{
+	past, err := tx.FingerprintHistory(ctx, store.FingerprintHistoryParams{
 		OrgID: run.OrgID, RepoID: run.RepoID, Fingerprint: f.Fingerprint, RunID: run.ID,
 	})
 	if err != nil {
@@ -222,7 +222,7 @@ func insert(ctx context.Context, tx *store.Tx, run store.Run, f Finding) (bool, 
 	p := store.CreateFindingParams{
 		OrgID: run.OrgID, RepoID: run.RepoID, RunID: run.ID, Phase: f.Phase, Kind: f.Kind, Severity: f.Severity,
 		Title: f.Title, Detail: f.Detail, Fingerprint: f.Fingerprint, Location: location, ReproSteps: steps,
-		SuggestedFix: f.SuggestedFix, Confidence: f.Confidence, IsNew: !seen,
+		SuggestedFix: f.SuggestedFix, Confidence: f.Confidence, IsNew: !past.InBaseline,
 	}
 	if f.Reproduction != nil {
 		p.ReproAttempts, p.ReproFailures = &f.Reproduction.Attempts, &f.Reproduction.Failures
@@ -236,7 +236,7 @@ func insert(ctx context.Context, tx *store.Tx, run store.Run, f Finding) (bool, 
 			return false, fmt.Errorf("link evidence: %w", err)
 		}
 	}
-	return !seen, nil
+	return !past.InBaseline, nil
 }
 
 // next moves a booting run (with a blocker) to blocked and a testing run to

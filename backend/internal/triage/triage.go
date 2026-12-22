@@ -110,17 +110,14 @@ func (s *Service) classify(ctx context.Context, orgID, runID uuid.UUID) (store.R
 
 // classifyOne stores f's verdict and returns f as triaged.
 func classifyOne(ctx context.Context, tx *store.Tx, run store.Run, f store.Finding, sups []store.Suppression) (store.Finding, error) {
-	inBaseline, err := tx.FingerprintInBaseline(ctx, store.FingerprintInBaselineParams{
+	past, err := tx.FingerprintHistory(ctx, store.FingerprintHistoryParams{
 		OrgID: run.OrgID, RepoID: run.RepoID, Fingerprint: f.Fingerprint, RunID: run.ID,
 	})
 	if err != nil {
 		return f, fmt.Errorf("dedupe %s: %w", f.ID, err)
 	}
-	v := decide(f, inBaseline, sups)
-	f.Kind, f.Severity, f.IsNew, f.SuppressionID, f.Status = v.kind, v.severity, v.isNew, v.suppressed, store.FindingStatusOpen
-	if v.suppressed != nil {
-		f.Status = store.FindingStatusNotABug
-	}
+	v := decide(f, past, sups)
+	f.Kind, f.Severity, f.IsNew, f.SuppressionID, f.Status = v.kind, v.severity, v.isNew, v.suppressed, v.status
 	err = tx.TriageFinding(ctx, store.TriageFindingParams{
 		OrgID: run.OrgID, ID: f.ID, Kind: f.Kind, Severity: f.Severity, IsNew: f.IsNew, Status: f.Status, SuppressionID: f.SuppressionID,
 	})

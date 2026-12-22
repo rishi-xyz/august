@@ -1390,6 +1390,11 @@ type Artifact struct {
 	UploadedAt  *time.Time
 }
 
+type CurrentFinding struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
 type Finding struct {
 	ID            uuid.UUID
 	OrgID         uuid.UUID

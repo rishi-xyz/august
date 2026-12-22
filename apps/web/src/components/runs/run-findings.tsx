@@ -6,6 +6,11 @@ import { ChevronDownIcon } from "@/components/ui/icons";
 import { focusRing } from "@/components/ui/styles";
 import { phaseLabels } from "@/lib/runs";
 
+/** Whether a finding is still a problem: open, or acknowledged by someone. */
+export function isUnresolved({ status }: Finding): boolean {
+  return status === "open" || status === "acknowledged";
+}
+
 /** Where a finding is: "src/cart.ts:42", a URL, or nothing. */
 function where({ location }: Finding): string {
   if (location?.file) {
@@ -17,7 +22,7 @@ function where({ location }: Finding): string {
 }
 
 /**
- * A run's open findings, most severe first, each opening to its details. All
+ * A run's unresolved findings, most severe first, each opening to its details. All
  * of it comes from the tested app or a model, so it is shown as plain text.
  */
 export function RunFindings({ findings }: { findings: Finding[] }) {
@@ -33,6 +38,7 @@ export function RunFindings({ findings }: { findings: Finding[] }) {
               <SeverityBadge severity={finding.severity} />
               <span className="min-w-0 font-medium wrap-anywhere">{finding.title}</span>
               {finding.is_new ? <Badge tone="primary">New</Badge> : null}
+              {finding.status === "acknowledged" ? <Badge>Acknowledged</Badge> : null}
               {finding.kind === "flaky" ? <Badge tone="flaky">Flaky</Badge> : null}
               <span className="ml-auto text-xs text-muted-foreground">
                 {phaseLabels[finding.phase]}
