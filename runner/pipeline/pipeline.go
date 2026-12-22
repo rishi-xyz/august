@@ -199,9 +199,10 @@ func (r *run) register(ctx context.Context) error {
 // as a result, not an error.
 func (r *run) test(ctx context.Context) error {
 	if b := r.o.Blocker; b != nil {
-		r.block(*b)
+		r.block(ctx, *b)
 		return nil
 	}
+	r.begin(ctx, client.PhaseBoot)
 	provider := r.o.Provider
 	if provider == nil {
 		d, err := docker.New(ctx, docker.Options{EgressImage: r.o.RunnerImage, DevGateway: r.o.DevGateway, Log: r.o.Log})
@@ -235,13 +236,13 @@ func (r *run) test(ctx context.Context) error {
 		Root: r.o.Root, Config: r.o.Config, Secrets: secrets, ToolImage: r.o.RunnerImage,
 	})
 	if be, ok := errors.AsType[*boot.Error](err); ok {
-		r.block(be.Blocker)
+		r.block(ctx, be.Blocker)
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("boot: %w", err)
 	}
-	r.phase(client.RunnerEvent{Phase: client.PhaseBoot, Status: client.PhaseStatusPassed})
+	r.phase(ctx, client.RunnerEvent{Phase: client.PhaseBoot, Status: client.PhaseStatusPassed})
 	for _, phase := range []func(context.Context, sandbox.Sandbox, *boot.Result) error{r.tests, r.flows, r.security} {
 		if err := phase(ctx, sb, booted); err != nil {
 			return err
@@ -262,14 +263,39 @@ func (r *run) secrets() map[string]string {
 }
 
 // block records why the app could not be tested.
-func (r *run) block(b result.Blocker) {
+func (r *run) block(ctx context.Context, b result.Blocker) {
 	r.blocker = &b
 	r.out.Findings = append(r.out.Findings, result.Finding{NewFinding: b.Finding()})
-	r.phase(client.RunnerEvent{Phase: client.PhaseBoot, Status: client.PhaseStatusFailed})
+	r.phase(ctx, client.RunnerEvent{Phase: client.PhaseBoot, Status: client.PhaseStatusFailed})
 }
 
-// phase records a phase's last status.
-func (r *run) phase(e client.RunnerEvent) { r.out.Phases = append(r.out.Phases, e) }
+// progressTimeout bounds how long telling the control plane may hold a run up.
+const progressTimeout = 10 * time.Second
+
+// begin tells the control plane that a phase started, so the dashboard
+// shows it while it runs.
+func (r *run) begin(ctx context.Context, p client.Phase) {
+	r.progress(ctx, client.RunnerEvent{Phase: p, Status: client.PhaseStatusRunning})
+}
+
+// phase records how a phase ended.
+func (r *run) phase(ctx context.Context, e client.RunnerEvent) {
+	r.out.Phases = append(r.out.Phases, e)
+	r.progress(ctx, e)
+}
+
+// progress reports e now. Failing to is no reason to stop testing: finish
+// sends the last status of every phase again.
+func (r *run) progress(ctx context.Context, e client.RunnerEvent) {
+	if r.sess == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, progressTimeout)
+	defer cancel()
+	if err := r.sess.Events(ctx, []client.RunnerEvent{e}); err != nil {
+		r.o.Log.WarnContext(ctx, "progress not reported", "phase", e.Phase, "error", err.Error())
+	}
+}
 
 // finish writes the report and sends the results.
 func (r *run) finish(ctx context.Context) (*Result, error) {

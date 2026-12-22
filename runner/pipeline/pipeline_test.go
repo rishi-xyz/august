@@ -185,7 +185,8 @@ func TestRunBlockedUploads(t *testing.T) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	want := []string{"POST /v1/runner/runs", "POST /v1/runner/runs/{run}/events", "POST /v1/runner/runs/{run}/results"}
+	const events = "POST /v1/runner/runs/{run}/events"
+	want := []string{"POST /v1/runner/runs", events, events, events, "POST /v1/runner/runs/{run}/results"} // booting, failed, and again at the end
 	if !slices.Equal(f.paths, want) {
 		t.Errorf("requests = %v, want %v", f.paths, want)
 	}

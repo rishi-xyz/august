@@ -31,6 +31,7 @@ const sarifType = "application/sarif+json"
 
 // tests runs the repository's own test suites (phase 2).
 func (r *run) tests(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result) error {
+	r.begin(ctx, client.PhaseTests)
 	out, err := suites.Run(ctx, sb, suites.Request{Image: booted.Image, Env: booted.Env, AppURL: booted.URL, Suites: r.o.Config.Tests, Redact: r.redact})
 	if err != nil {
 		return err
@@ -38,7 +39,7 @@ func (r *run) tests(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 	for _, f := range out.Findings {
 		r.out.Findings = append(r.out.Findings, result.Finding{NewFinding: f})
 	}
-	r.phase(out.Event)
+	r.phase(ctx, out.Event)
 	return nil
 }
 
@@ -51,6 +52,7 @@ const noImpact = "self-hosted run: every approved flow"
 // that uploads has approved flows; only one with a model (the control
 // plane's gateway, or the customer's key) heals and explores.
 func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result) error {
+	r.begin(ctx, client.PhaseFlows)
 	var approved []client.ReplayFlow
 	if r.sess != nil {
 		var err error
@@ -91,7 +93,7 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 	r.out.Findings = append(r.out.Findings, out.Findings...)
 	r.out.Flows = append(r.out.Flows, out.Flows...)
 	r.out.Files = append(r.out.Files, out.Files...)
-	r.phase(out.Event)
+	r.phase(ctx, out.Event)
 	if r.sess != nil {
 		return r.recordFlows(ctx, out)
 	}
@@ -161,13 +163,15 @@ func repoFiles(root *os.Root) []string {
 // scan against the booted app (phases 4 and 5).
 func (r *run) security(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result) error {
 	c := r.o.Config.Security
+	r.begin(ctx, client.PhaseSecurityStatic)
 	static, err := security.Static(ctx, sb, r.o.Root, c)
 	if err != nil {
 		return err
 	}
-	if err := r.addScans(client.PhaseSecurityStatic, c.StaticEnabled(), static); err != nil {
+	if err := r.addScans(ctx, client.PhaseSecurityStatic, c.StaticEnabled(), static); err != nil {
 		return err
 	}
+	r.begin(ctx, client.PhaseSecurityDynamic)
 	dynamic, err := security.Dynamic(ctx, sb, security.Target{App: booted.App, Port: r.o.Config.App.Port}, c)
 	if err != nil {
 		return err
@@ -176,12 +180,12 @@ func (r *run) security(ctx context.Context, sb sandbox.Sandbox, booted *boot.Res
 	if dynamic != nil {
 		scans = append(scans, *dynamic)
 	}
-	return r.addScans(client.PhaseSecurityDynamic, c.DynamicEnabled(), scans)
+	return r.addScans(ctx, client.PhaseSecurityDynamic, c.DynamicEnabled(), scans)
 }
 
 // addScans records one security phase: each tool's findings, with its
 // cleaned SARIF report as their evidence.
-func (r *run) addScans(phase client.Phase, on bool, scans []security.Result) error {
+func (r *run) addScans(ctx context.Context, phase client.Phase, on bool, scans []security.Result) error {
 	status := client.PhaseStatusSkipped
 	if on {
 		status = client.PhaseStatusPassed
@@ -205,7 +209,7 @@ func (r *run) addScans(phase client.Phase, on bool, scans []security.Result) err
 			}
 		}
 	}
-	r.phase(result.Event(phase, status, counts))
+	r.phase(ctx, result.Event(phase, status, counts))
 	return nil
 }
 

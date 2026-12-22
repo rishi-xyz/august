@@ -94,6 +94,15 @@ func TestJob(t *testing.T) {
 	if got := statuses(f.events); got[client.PhaseBoot] != client.PhaseStatusPassed || got[client.PhaseTests] != client.PhaseStatusFailed {
 		t.Errorf("events = %v", got)
 	}
+	// Each phase was reported when it started and when it ended, not only
+	// at the end, before the results.
+	var live []string
+	for _, e := range f.events[:4] {
+		live = append(live, string(e.Phase)+" "+string(e.Status))
+	}
+	if want := []string{"boot running", "boot passed", "tests running", "tests failed"}; !slices.Equal(live, want) {
+		t.Errorf("the first events = %v, want %v", live, want)
+	}
 	sent, err := json.Marshal(f.results)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +136,8 @@ func TestJobBlocked(t *testing.T) {
 			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			want := []string{"GET /v1/runner/runs/{run}/config", "POST /v1/runner/runs/{run}/events", "POST /v1/runner/runs/{run}/results"}
+			const events = "POST /v1/runner/runs/{run}/events"
+			want := []string{"GET /v1/runner/runs/{run}/config", events, events, "POST /v1/runner/runs/{run}/results"} // at once, and again at the end
 			if !slices.Equal(f.paths, want) {
 				t.Errorf("requests = %v, want %v", f.paths, want)
 			}
