@@ -524,6 +524,64 @@ func (q *Queries) ListFlows(ctx context.Context, arg ListFlowsParams) ([]ListFlo
 	return items, nil
 }
 
+const listLastFlowRuns = `-- name: ListLastFlowRuns :many
+SELECT f.id AS flow_id, l.id, l.run_id, l.version, l.mode, l.status, l.created_at
+FROM flows f
+CROSS JOIN LATERAL (
+  SELECT fr.id, fr.run_id, v.version, fr.mode, fr.status, fr.created_at
+  FROM flow_versions v
+  JOIN flow_runs fr ON fr.org_id = v.org_id AND fr.flow_version_id = v.id
+  WHERE v.org_id = f.org_id AND v.flow_id = f.id
+  ORDER BY fr.id DESC
+  LIMIT 1
+) l
+WHERE f.org_id = $1 AND ($2::uuid IS NULL OR f.repo_id = $2)
+`
+
+type ListLastFlowRunsParams struct {
+	OrgID  uuid.UUID
+	RepoID *uuid.UUID
+}
+
+type ListLastFlowRunsRow struct {
+	FlowID    uuid.UUID
+	ID        uuid.UUID
+	RunID     uuid.UUID
+	Version   int32
+	Mode      FlowRunMode
+	Status    FlowRunStatus
+	CreatedAt time.Time
+}
+
+// The newest run of each flow ListFlows returns, for those that ever ran.
+func (q *Queries) ListLastFlowRuns(ctx context.Context, arg ListLastFlowRunsParams) ([]ListLastFlowRunsRow, error) {
+	rows, err := q.db.Query(ctx, listLastFlowRuns, arg.OrgID, arg.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLastFlowRunsRow{}
+	for rows.Next() {
+		var i ListLastFlowRunsRow
+		if err := rows.Scan(
+			&i.FlowID,
+			&i.ID,
+			&i.RunID,
+			&i.Version,
+			&i.Mode,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReplayFlows = `-- name: ListReplayFlows :many
 SELECT f.id AS flow_id, f.slug, f.name, f.smoke, v.id AS version_id, v.version, v.steps, v.coverage_files
 FROM flows f

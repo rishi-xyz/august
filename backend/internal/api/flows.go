@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/google/uuid"
 
 	"github.com/august-dev/august/backend/internal/flow"
 	"github.com/august-dev/august/backend/internal/store"
@@ -190,11 +191,21 @@ func (s *Server) ListFlows(ctx context.Context, req ListFlowsRequestObject) (Lis
 	if err != nil {
 		return nil, err
 	}
+	played, err := s.Store.ListLastFlowRuns(ctx, store.ListLastFlowRunsParams{OrgID: a.Org.ID, RepoID: req.Params.RepoId})
+	if err != nil {
+		return nil, err
+	}
+	last := make(map[uuid.UUID]*FlowLastRun, len(played))
+	for _, l := range played {
+		last[l.FlowID] = &FlowLastRun{
+			FlowRunId: l.ID, RunId: l.RunID, Version: l.Version, Mode: FlowRunMode(l.Mode), Status: FlowRunStatus(l.Status), CreatedAt: l.CreatedAt,
+		}
+	}
 	out := make(ListFlows200JSONResponse, len(rows))
 	for i, r := range rows {
 		out[i] = Flow{
 			Id: r.ID, RepoId: r.RepoID, Name: r.Name, Slug: r.Slug, Origin: FlowOrigin(r.Origin), Smoke: r.Smoke,
-			LatestVersion: r.LatestVersion, ApprovedVersion: r.ApprovedVersion, PendingReview: r.PendingReview, CreatedAt: r.CreatedAt,
+			LatestVersion: r.LatestVersion, ApprovedVersion: r.ApprovedVersion, PendingReview: r.PendingReview, LastRun: last[r.ID], CreatedAt: r.CreatedAt,
 		}
 	}
 	return out, nil

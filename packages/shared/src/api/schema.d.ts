@@ -2061,6 +2061,23 @@ export interface components {
        * @description Draft and healed versions awaiting review.
        */
       pending_review: number;
+      /** @description The newest time it was played; absent when it never was or its runs are gone. */
+      last_run?: components["schemas"]["FlowLastRun"];
+      /** Format: date-time */
+      created_at: string;
+    };
+    FlowLastRun: {
+      /** Format: uuid */
+      flow_run_id: string;
+      /** Format: uuid */
+      run_id: string;
+      /**
+       * Format: int32
+       * @description The version that was played.
+       */
+      version: number;
+      mode: components["schemas"]["FlowRunMode"];
+      status: components["schemas"]["FlowRunStatus"];
       /** Format: date-time */
       created_at: string;
     };

@@ -1017,9 +1017,12 @@ type Flow struct {
 	ApprovedVersion *int32             `json:"approved_version,omitempty"`
 	CreatedAt       time.Time          `json:"created_at"`
 	Id              openapi_types.UUID `json:"id"`
-	LatestVersion   int32              `json:"latest_version"`
-	Name            string             `json:"name"`
-	Origin          FlowOrigin         `json:"origin"`
+
+	// LastRun The newest time it was played; absent when it never was or its runs are gone.
+	LastRun       *FlowLastRun `json:"last_run,omitempty"`
+	LatestVersion int32        `json:"latest_version"`
+	Name          string       `json:"name"`
+	Origin        FlowOrigin   `json:"origin"`
 
 	// PendingReview Draft and healed versions awaiting review.
 	PendingReview int32              `json:"pending_review"`
@@ -1045,6 +1048,18 @@ type FlowDraft struct {
 // FlowDrafts defines model for FlowDrafts.
 type FlowDrafts struct {
 	Drafts []FlowDraft `json:"drafts"`
+}
+
+// FlowLastRun defines model for FlowLastRun.
+type FlowLastRun struct {
+	CreatedAt time.Time          `json:"created_at"`
+	FlowRunId openapi_types.UUID `json:"flow_run_id"`
+	Mode      FlowRunMode        `json:"mode"`
+	RunId     openapi_types.UUID `json:"run_id"`
+	Status    FlowRunStatus      `json:"status"`
+
+	// Version The version that was played.
+	Version int32 `json:"version"`
 }
 
 // FlowOrigin defines model for FlowOrigin.

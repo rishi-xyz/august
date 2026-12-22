@@ -165,7 +165,7 @@ func (e flowsEnv) wantAwaitingReview(t *testing.T, v1, v2 FlowVersion) {
 	t.Helper()
 	var flows []Flow
 	rec := e.do(t, req{method: "GET", path: "/v1/orgs/acme/flows?repo_id=" + e.web.Id.String(), session: e.viewer.session})
-	if decode(t, rec, http.StatusOK, &flows); len(flows) != 1 || flows[0].LatestVersion != 2 || *flows[0].ApprovedVersion != 1 || flows[0].PendingReview != 1 {
+	if decode(t, rec, http.StatusOK, &flows); len(flows) != 1 || flows[0].LatestVersion != 2 || *flows[0].ApprovedVersion != 1 || flows[0].PendingReview != 1 || flows[0].LastRun != nil {
 		t.Fatalf("flows = %+v", flows)
 	}
 	var versions []FlowVersion
@@ -236,6 +236,19 @@ func TestExportFlowVersion(t *testing.T) {
 	}
 }
 
+// wantLastRun checks that the library shows id, a healing play that failed,
+// as its one flow's last run.
+func (e flowsEnv) wantLastRun(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	flows := *viewerGet(t, e.runsEnv, "/v1/orgs/acme/flows", &[]Flow{})
+	if len(flows) != 1 || flows[0].LastRun == nil {
+		t.Fatalf("flows = %+v, want one with its last run", flows)
+	}
+	if l := *flows[0].LastRun; l.FlowRunId != id || l.RunId != e.a.ID || l.Version != 1 || l.Mode != FlowRunModeHeal || l.Status != FlowRunStatusFailed {
+		t.Errorf("last run = %+v", l)
+	}
+}
+
 // wantRecorded checks what the dashboard reads of TestRunnerFlowRun's flow
 // run, whose screenshot shot doubles as its recording.
 func (e flowsEnv) wantRecorded(t *testing.T, id uuid.UUID, shot Artifact) {
@@ -276,6 +289,7 @@ func TestRunnerFlowRun(t *testing.T) {
 		t.Errorf("a retry must replay: %d %s", again.Code, again.Body)
 	}
 	e.wantRecorded(t, fr.Id, own)
+	e.wantLastRun(t, fr.Id)
 	if code := e.as(t, e.viewer, req{method: "GET", path: runPath(e.b) + "/flow-runs/" + fr.Id.String()}); code != http.StatusNotFound {
 		t.Errorf("the flow run under another run: %d, want 404", code)
 	}

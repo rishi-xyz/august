@@ -59,6 +59,20 @@ LEFT JOIN flow_versions a ON a.org_id = f.org_id AND a.flow_id = f.id AND a.stat
 WHERE f.org_id = @org_id AND (sqlc.narg(repo_id)::uuid IS NULL OR f.repo_id = sqlc.narg(repo_id))
 ORDER BY f.repo_id, f.slug;
 
+-- name: ListLastFlowRuns :many
+-- The newest run of each flow ListFlows returns, for those that ever ran.
+SELECT f.id AS flow_id, l.id, l.run_id, l.version, l.mode, l.status, l.created_at
+FROM flows f
+CROSS JOIN LATERAL (
+  SELECT fr.id, fr.run_id, v.version, fr.mode, fr.status, fr.created_at
+  FROM flow_versions v
+  JOIN flow_runs fr ON fr.org_id = v.org_id AND fr.flow_version_id = v.id
+  WHERE v.org_id = f.org_id AND v.flow_id = f.id
+  ORDER BY fr.id DESC
+  LIMIT 1
+) l
+WHERE f.org_id = @org_id AND (sqlc.narg(repo_id)::uuid IS NULL OR f.repo_id = sqlc.narg(repo_id));
+
 -- name: ListFlowVersions :many
 -- Newest first.
 SELECT * FROM flow_versions WHERE org_id = @org_id AND flow_id = @flow_id ORDER BY version DESC;

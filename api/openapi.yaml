@@ -2148,6 +2148,19 @@ components:
         latest_version: { type: integer, format: int32 }
         approved_version: { type: integer, format: int32, description: Absent until a version is approved. }
         pending_review: { type: integer, format: int32, description: Draft and healed versions awaiting review. }
+        last_run:
+          description: The newest time it was played; absent when it never was or its runs are gone.
+          allOf: [{ $ref: "#/components/schemas/FlowLastRun" }]
+        created_at: { type: string, format: date-time }
+    FlowLastRun:
+      type: object
+      required: [flow_run_id, run_id, version, mode, status, created_at]
+      properties:
+        flow_run_id: { type: string, format: uuid }
+        run_id: { type: string, format: uuid }
+        version: { type: integer, format: int32, description: The version that was played. }
+        mode: { $ref: "#/components/schemas/FlowRunMode" }
+        status: { $ref: "#/components/schemas/FlowRunStatus" }
         created_at: { type: string, format: date-time }
     FlowVersion:
       description: Immutable once written; only its status moves (draft or healed → approved → retired).

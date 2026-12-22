@@ -61,6 +61,12 @@ export type RunPhase = Schema<"RunPhase">;
 export type PhaseStatus = Schema<"PhaseStatus">;
 /** The name of a run phase. */
 export type Phase = Schema<"Phase">;
+/** A flow of a repository, with its versions' state and last result. */
+export type Flow = Schema<"Flow">;
+
+/** One version of a flow: its steps, script and coverage. */
+export type FlowVersion = Schema<"FlowVersion">;
+
 /** One flow played in a run. */
 export type RunFlow = Schema<"RunFlow">;
 /** What a run's event stream sends when the run changed. */

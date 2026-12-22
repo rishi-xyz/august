@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/states";
 import { sessionCookie } from "@/config/api";
 import { orgPath } from "@/config/routes";
 import { getOrg, orNotFound, serverApi } from "@/lib/api/server";
+import { flowHref } from "@/lib/flows";
 import { formatDuration } from "@/lib/format";
 import { firstParam, isId } from "@/lib/search-params";
 
@@ -72,9 +73,18 @@ async function FlowViewer({
           </span>
         }
         actions={
-          <ButtonLink href={runHref} variant="ghost" size="sm">
-            Back to the run
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink
+              href={flowHref(org.slug, flow.flow_id, flow.flow_version)}
+              variant="secondary"
+              size="sm"
+            >
+              Review this version
+            </ButtonLink>
+            <ButtonLink href={runHref} variant="ghost" size="sm">
+              Back to the run
+            </ButtonLink>
+          </div>
         }
       />
       <Panel title="Steps">
