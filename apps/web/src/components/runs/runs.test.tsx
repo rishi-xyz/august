@@ -88,6 +88,7 @@ describe("RunFlows", () => {
   it("shows how each flow went and what was healed", () => {
     const html = renderToStaticMarkup(
       <RunFlows
+        runHref="/acme/runs/r1"
         flows={[
           {
             id: "x1",
@@ -104,7 +105,14 @@ describe("RunFlows", () => {
         ]}
       />,
     );
-    for (const text of ["Sign up", "v2", "Healed", "(1 healed)", "1 s"]) {
+    for (const text of [
+      "Sign up",
+      "v2",
+      "Replayed with healing",
+      "(1 healed)",
+      "1 s",
+      'href="/acme/runs/r1/flows/x1"',
+    ]) {
       expect(html).toContain(text);
     }
   });

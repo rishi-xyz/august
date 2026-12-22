@@ -2,37 +2,13 @@
 
 import type { Run, RunPhase } from "@august/shared";
 
-import { toneClassName, type Tone } from "@/components/ui/badge";
-import {
-  BanIcon,
-  ClockIcon,
-  FailedIcon,
-  PassedIcon,
-  RunningIcon,
-  type IconProps,
-} from "@/components/ui/icons";
+import { toneClassName } from "@/components/ui/badge";
 import { Table, Td, Th } from "@/components/ui/table";
 import { formatDuration } from "@/lib/format";
-import { axisTicks, isLive, phaseLabels, waterfall, type WaterfallRow } from "@/lib/runs";
+import { axisTicks, isLive, phaseLabels, waterfall } from "@/lib/runs";
 
+import { outcomeLook } from "./outcome-look";
 import { useNow } from "./use-now";
-
-interface Look {
-  label: string;
-  tone: Tone;
-  /** The bar's fill; the same status colour as the icon. */
-  bar: string;
-  Icon: (props: IconProps) => React.JSX.Element;
-}
-
-const looks: Record<WaterfallRow["status"], Look> = {
-  pending: { label: "Waiting", tone: "queued", bar: "", Icon: ClockIcon },
-  running: { label: "Running", tone: "running", bar: "bg-status-running", Icon: RunningIcon },
-  passed: { label: "Passed", tone: "passed", bar: "bg-status-passed", Icon: PassedIcon },
-  failed: { label: "Failed", tone: "failed", bar: "bg-status-failed", Icon: FailedIcon },
-  skipped: { label: "Skipped", tone: "canceled", bar: "", Icon: BanIcon },
-  stopped: { label: "Stopped", tone: "canceled", bar: "bg-status-canceled", Icon: BanIcon },
-};
 
 /** Props of {@link PhaseWaterfall}. */
 export interface PhaseWaterfallProps {
@@ -76,7 +52,7 @@ export function PhaseWaterfall({ run, phases, now: serverTime }: PhaseWaterfallP
       </thead>
       <tbody>
         {rows.map(({ phase, status, counts, bar }) => {
-          const { label, tone, bar: fill, Icon } = looks[status];
+          const { label, tone, bar: fill, Icon } = outcomeLook[status];
           return (
             <tr key={phase}>
               <Td>

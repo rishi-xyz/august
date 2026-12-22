@@ -1,25 +1,29 @@
 import type { RunFlow } from "@august/shared";
+import Link from "next/link";
 
-import { Badge, type Tone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
+import { focusRing } from "@/components/ui/styles";
 import { Table, Td, Th } from "@/components/ui/table";
 import { formatDuration } from "@/lib/format";
 
-const statuses: Record<RunFlow["status"], { label: string; tone: Tone }> = {
-  pending: { label: "Waiting", tone: "queued" },
-  running: { label: "Running", tone: "running" },
-  passed: { label: "Passed", tone: "passed" },
-  failed: { label: "Failed", tone: "failed" },
-  skipped: { label: "Skipped", tone: "canceled" },
-};
+import { outcomeLook } from "./outcome-look";
 
-const modes: Record<RunFlow["mode"], string> = {
+/** How a flow was played. */
+export const flowModes: Record<RunFlow["mode"], string> = {
   replay: "Replayed",
-  heal: "Healed",
+  heal: "Replayed with healing",
   explore: "Explored",
 };
 
-/** The flows a run played, in order. */
-export function RunFlows({ flows }: { flows: RunFlow[] }) {
+/** Props of {@link RunFlows}. */
+export interface RunFlowsProps {
+  /** The run's page; each flow's viewer is below it. */
+  runHref: string;
+  flows: RunFlow[];
+}
+
+/** The flows a run played, in order; each leads to its viewer. */
+export function RunFlows({ runHref, flows }: RunFlowsProps) {
   return (
     <Table caption="Flows played in the run">
       <thead>
@@ -33,17 +37,22 @@ export function RunFlows({ flows }: { flows: RunFlow[] }) {
       </thead>
       <tbody>
         {flows.map((flow) => {
-          const { label, tone } = statuses[flow.status];
+          const { label, tone } = outcomeLook[flow.status];
           return (
             <tr key={flow.id}>
               <Td>
-                <span className="font-medium">{flow.flow_name}</span>{" "}
+                <Link
+                  href={`${runHref}/flows/${flow.id}`}
+                  className={`rounded-sm font-medium hover:underline ${focusRing}`}
+                >
+                  {flow.flow_name}
+                </Link>{" "}
                 <span className="text-xs text-muted-foreground">v{flow.flow_version}</span>
               </Td>
               <Td>
                 <Badge tone={tone}>{label}</Badge>
               </Td>
-              <Td>{modes[flow.mode]}</Td>
+              <Td>{flowModes[flow.mode]}</Td>
               <Td className="text-right whitespace-nowrap tabular-nums">
                 {flow.steps}
                 {flow.healed_steps > 0 ? (

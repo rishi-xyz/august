@@ -16,7 +16,10 @@
 - **Built in 5.4:** `/[org]/runs` (filters by repository and status in the URL, older pages by cursor, refreshed every 5 s while a listed run is going) and `/[org]/runs/[run]` (facts with GitHub links, `PhaseWaterfall`, open findings with their details, flows played, Stop run).
   - **Live:** `followRun` (`src/lib/run-events.ts`) holds the run's event stream only while the tab is visible, since browsers allow few connections per site, and `LiveRun` refreshes the page on each event. Between events, running bars and times count up in the browser from the server's clock (`useNow`).
   - **Waterfall:** the axis starts when the run started; time spent queued is left out because it could dwarf the phases. It is a table, so everything a bar shows is also text; on narrow screens only the text stays. A phase cut short by the end of its run shows as Stopped.
-  - **Not there yet:** logs, screenshots and traces (5.5), and the resolved config, which the API does not store.
+  - **Not there yet:** the resolved config, which the API does not store.
+- **Built in 5.5:** `/[org]/runs/[run]/flows/[flowRun]`, the flow viewer. It opens on the step that failed, with its screenshot and error; the video moves to the selected step (roughly: a step's place is the sum of the steps before it).
+  - Screenshots and video load from `GET …/artifacts/{id}/download` (`artifactHref`), a redirect to storage. Console and network logs are read on the server (`readArtifact`, first 256 KB, HAR up to 5 MB) only when `?show=` asks for them, so storage needs no CORS rule.
+  - **The trace is a download, not an embedded viewer.** Playwright's viewer replays the tested app's DOM; on the dashboard's origin that would put untrusted pages next to the session (threat T23). Embedding it needs an origin of its own.
 - Settings so far: **General** (rename for owners, plan, your role), **Members** (invite with a role, open invites with revoke, role changes, remove, leave), **Sessions** (revoke; this device signs out).
 
 ## Pages
@@ -25,7 +28,7 @@
 | `/[org]/onboarding` | First-run checklist | Connect GitHub → turn on a repo → first run | US-1–3 |
 | `/[org]/runs` | All runs | Table: status pill, repo, PR/branch, SHA, trigger, duration, cost, findings counts. Filters; live rows | US-14 |
 | `/[org]/runs/[run]` | **Run detail** | Header (status, PR link, SHA, mode cloud/self-hosted, cost) · **phase waterfall** (Gantt bars: boot, tests, flows, security, triage) · findings summary · flows list · logs tab · resolved config tab | US-15 |
-| `/[org]/runs/[run]/flows/[flowRun]` | **Flow viewer** | Step list (✓/✗, duration) · large screenshot of the selected step · video player synced to the step · embedded Playwright trace viewer · console and network panels · "approve as test" | US-16, US-18 |
+| `/[org]/runs/[run]/flows/[flowRun]` | **Flow viewer** | Step list (✓/✗, duration) · large screenshot of the selected step · video player synced to the step · Playwright trace (download) · console and network panels · "approve as test" | US-16, US-18 |
 | `/[org]/findings` | Findings inbox | Grouped by kind/severity; new vs pre-existing; bulk triage; suppression scope dialog | US-12, US-17 |
 | `/[org]/findings/[id]` | Finding detail | Repro steps, evidence gallery, suggested fix (copy button, never apply), history across runs | US-12 |
 | `/[org]/flows` | Flow library per repo | Status (draft/approved/healed), last result, coverage files, export as Playwright | US-18 |

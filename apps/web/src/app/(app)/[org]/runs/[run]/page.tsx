@@ -84,7 +84,7 @@ async function RunPage({ params }: Props) {
       </Panel>
       {flows.length > 0 ? (
         <Panel title="Flows">
-          <RunFlows flows={flows} />
+          <RunFlows runHref={orgPath(org.slug, "runs", run.id)} flows={flows} />
         </Panel>
       ) : null}
     </>

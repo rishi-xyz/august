@@ -59,3 +59,11 @@ export type Phase = Schema<"Phase">;
 export type RunFlow = Schema<"RunFlow">;
 /** What a run's event stream sends when the run changed. */
 export type RunEvent = Schema<"RunEvent">;
+/** One flow played in a run, step by step, with its recordings. */
+export type RunFlowDetail = Schema<"RunFlowDetail">;
+/** How one step of a flow went. */
+export type StepResult = Schema<"StepResult">;
+/** The element a step acts on. */
+export type Target = Schema<"Target">;
+/** A file a run uploaded. */
+export type Artifact = Schema<"Artifact">;
