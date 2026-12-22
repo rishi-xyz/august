@@ -37,7 +37,7 @@ export function Panel({ title, description, actions, children }: PanelProps) {
   return (
     <section
       aria-labelledby={id}
-      className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:p-6"
+      className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-4 sm:p-6"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="grid gap-1">

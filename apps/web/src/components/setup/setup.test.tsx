@@ -25,7 +25,17 @@ const ready: RepoSetup = {
 };
 
 const render = (setup: RepoSetup | null) =>
-  renderToStaticMarkup(withSession("admin", <SetupProposal repoId="r1" setup={setup} />));
+  renderToStaticMarkup(
+    withSession(
+      "admin",
+      <SetupProposal
+        repoId="r1"
+        setup={setup}
+        storedSecrets={["STRIPE_KEY"]}
+        secretsHref="/acme/repos/r1/secrets"
+      />,
+    ),
+  );
 
 describe("githubFile", () => {
   it("prefills GitHub's new-file page, keeping slashes in the branch", () => {
@@ -71,10 +81,11 @@ describe("SetupProposal", () => {
       current_path: "august.yml",
       current_content: "version: 1\n",
       warnings: ["No port."],
-      secrets: ["STRIPE_KEY"],
+      secrets: ["STRIPE_KEY", "TEST_ADMIN_PASSWORD"],
     });
     expect(html).toContain("No port.");
-    expect(html).toContain("STRIPE_KEY");
+    expect(html).toMatch(/STRIPE_KEY.*Set.*TEST_ADMIN_PASSWORD.*No value/s);
+    expect(html).toContain('href="/acme/repos/r1/secrets"');
     expect(html).toContain("Edit on GitHub");
     expect(html).toContain("paste it over august.yml");
   });

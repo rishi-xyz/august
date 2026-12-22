@@ -2,6 +2,7 @@
 
 import { useState, type SubmitEvent } from "react";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { useAction, useApi, useOrg } from "@/components/app/session";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -51,11 +52,7 @@ export function RenameOrgForm() {
           aria-describedby={fieldIds("org-name").hint}
         />
       </Field>
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
       {saved ? <Alert tone="success">Saved.</Alert> : null}
       {allowed ? (
         <div>

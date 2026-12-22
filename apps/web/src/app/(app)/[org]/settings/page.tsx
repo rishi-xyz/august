@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { PanelSkeleton } from "@/components/app/page-skeleton";
+import { PlanBadge } from "@/components/settings/plan-badge";
 import { RenameOrgForm } from "@/components/settings/rename-org-form";
 import { Badge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/page-header";
@@ -27,7 +28,7 @@ async function GeneralSettings({ params }: Pick<PageProps<"/[org]/settings">, "p
           <div className="grid gap-1">
             <dt className="text-muted-foreground">Plan</dt>
             <dd>
-              <Badge tone="primary">{org.plan.charAt(0).toUpperCase() + org.plan.slice(1)}</Badge>
+              <PlanBadge plan={org.plan} />
             </dd>
           </div>
           <div className="grid gap-1">

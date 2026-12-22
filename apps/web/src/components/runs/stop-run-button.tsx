@@ -1,7 +1,7 @@
 "use client";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { useAction, useApi, useOrg } from "@/components/app/session";
-import { Alert } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 /** Stops a run after asking (`POST …/runs/{run}/cancel`). */
@@ -26,11 +26,7 @@ export function StopRunButton({ runId }: { runId: string }) {
           );
         }}
       />
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
     </div>
   );
 }

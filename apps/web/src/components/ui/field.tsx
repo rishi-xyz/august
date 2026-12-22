@@ -1,9 +1,4 @@
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from "react";
+import type { ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 import { focusRing } from "./styles";
 
@@ -74,9 +69,6 @@ export function Select({ className = "", ...props }: SelectHTMLAttributes<HTMLSe
 }
 
 /** A text area styled like {@link Input}. */
-export function Textarea({
-  className = "",
-  ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className = "", ...props }: ComponentProps<"textarea">) {
   return <textarea className={`${inputClassName} h-auto py-2 ${className}`} {...props} />;
 }

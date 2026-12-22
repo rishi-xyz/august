@@ -45,6 +45,12 @@ export type Repo = Schema<"Repo">;
 export type GitHubInstallation = Schema<"GitHubInstallation">;
 /** A proposed august.yml for a repository. */
 export type RepoSetup = Schema<"RepoSetup">;
+/** A repository secret, without its value. */
+export type Secret = Schema<"Secret">;
+/** A runner token, without its secret. */
+export type APIToken = Schema<"APIToken">;
+/** A new runner token with its secret, which is shown once. */
+export type CreatedAPIToken = Schema<"CreatedAPIToken">;
 /** A run as lists show it. */
 export type Run = Schema<"Run">;
 /** One run with its phases and flow runs. */

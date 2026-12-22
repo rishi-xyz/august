@@ -3,6 +3,7 @@
 import type { Me } from "@august/shared";
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { SessionProvider } from "@/components/app/session";
 import { SignOutButton } from "@/components/app/sign-out-button";
 import { Alert } from "@/components/ui/alert";
@@ -139,11 +140,7 @@ export function AcceptInvite() {
           You&apos;re signed in as{" "}
           <strong className="font-medium text-foreground">{me.user.email}</strong>.
         </p>
-        {error ? (
-          <Alert tone="error" requestId={error.requestId}>
-            {error.message}
-          </Alert>
-        ) : null}
+        <ActionAlert error={error} />
         <Button pending={pending} onClick={accept}>
           Accept invite
         </Button>

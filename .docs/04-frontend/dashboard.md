@@ -19,6 +19,7 @@
   - **Not there yet:** the resolved config, which the API does not store.
 - **Built in 5.6:** `/[org]/findings`, the inbox: one row per problem from the newest run of each branch and pull request, grouped by kind, with status, repository and kind filters in the URL. Someone with `triage` selects findings and acknowledges them, calls them not a bug (this run, every run of the repository, or the whole flow; the last two need a reason) or reopens them. `/[org]/findings/[finding]` adds evidence, a link to the flow's recordings, and the runs that had it.
   - **Not there yet:** a list of suppressions. One can be lifted only from a finding it hid, so it stays once no run reports that finding.
+- **Built in 5.7:** `/[org]/repos/[repo]/secrets` (set, replace, delete; a value is never shown again; names the proposed `august.yml` uses without a value are offered to fill in), `/[org]/settings/runners` (runner tokens; a new one is shown once) and `/[org]/settings/billing` (the plan only, until billing is built). Secrets sit with their repository, not in the settings, because they belong to one.
 - **Built in 5.6:** `/[org]/trends`: figures for the range, one chart per measure (`TrendChart`, our own HTML and SVG, no chart library) and every number in a table. Rates and the median are of runs that passed or failed; a day without any is a gap, not a zero. Free keeps runs for 7 days, so the page says when a range reaches further back.
 - **Built in 5.5:** `/[org]/runs/[run]/flows/[flowRun]`, the flow viewer. It opens on the step that failed, with its screenshot and error; the video moves to the selected step (roughly: a step's place is the sum of the steps before it).
   - Screenshots and video load from `GET …/artifacts/{id}/download` (`artifactHref`), a redirect to storage. Console and network logs are read on the server (`readArtifact`, first 256 KB, HAR up to 5 MB) only when `?show=` asks for them, so storage needs no CORS rule.
@@ -37,7 +38,8 @@
 | `/[org]/flows` | Flow library per repo | Status (draft/approved/healed), last result, coverage files, export as Playwright | US-18 |
 | `/[org]/trends` | Metrics | Pass rate, flake rate, median duration, cost per run, findings per week; per repo; 7/30/90-day ranges | US-19 |
 | `/[org]/repos/[repo]/setup` | Repo setup wizard | Detection result → proposed `august.yml` diff → dry-run boot logs → secrets → "create file on GitHub" link | US-3, US-4 |
-| `/[org]/settings/*` | Settings | General, members & invites, secrets, runners (API tokens), sessions, billing (placeholder) | US-5, US-20 |
+| `/[org]/repos/[repo]/secrets` | Repo secrets | Names and dates; set, replace, delete | US-4 |
+| `/[org]/settings/*` | Settings | General, members & invites, GitHub, runners (API tokens), billing (placeholder), sessions | US-5, US-20 |
 
 ## Data and state
 - Server Components fetch the first render through the generated API client (with the session cookie forwarded).

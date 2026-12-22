@@ -3,8 +3,8 @@
 import type { FindingStatus, InboxFinding, TriageFindings, TriageScope } from "@august/shared";
 import { useId, useState } from "react";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { useAction, useApi, useOrg } from "@/components/app/session";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Textarea } from "@/components/ui/field";
@@ -156,11 +156,7 @@ export function TriageActions({ findings, status, onDone }: TriageActionsProps) 
           </ConfirmDialog>
         )}
       </div>
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
     </div>
   );
 }

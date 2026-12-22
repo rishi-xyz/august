@@ -1,7 +1,7 @@
 "use client";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { useAction, useApi, useOrg } from "@/components/app/session";
-import { Alert } from "@/components/ui/alert";
 import { Button, type ButtonVariant } from "@/components/ui/button";
 
 /** Props of {@link StartSetupButton}. */
@@ -32,11 +32,7 @@ export function StartSetupButton({ repoId, label, variant = "primary" }: StartSe
       >
         {label}
       </Button>
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
     </div>
   );
 }

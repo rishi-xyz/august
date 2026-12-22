@@ -3,7 +3,9 @@ import type { RepoSetup } from "@august/shared";
 import { AutoRefresh } from "@/components/app/auto-refresh";
 import { CodeDiff } from "@/components/code-diff";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { CopyButton } from "@/components/ui/copy-button";
 import { GitHubIcon } from "@/components/ui/icons";
 import { Panel } from "@/components/ui/page-header";
@@ -17,10 +19,14 @@ export interface SetupProposalProps {
   repoId: string;
   /** The latest proposal, or null before the first. */
   setup: RepoSetup | null;
+  /** Names of the repository's stored secrets. */
+  storedSecrets: string[];
+  /** The repository's secrets page. */
+  secretsHref: string;
 }
 
 /** The setup wizard's current step: propose, wait, review and add the file, or start over. */
-export function SetupProposal({ repoId, setup }: SetupProposalProps) {
+export function SetupProposal({ repoId, setup, storedSecrets, secretsHref }: SetupProposalProps) {
   if (!setup) {
     return (
       <Panel
@@ -52,11 +58,23 @@ export function SetupProposal({ repoId, setup }: SetupProposalProps) {
         </Panel>
       );
     case "ready":
-      return <Review repoId={repoId} setup={setup} />;
+      return (
+        <Review
+          repoId={repoId}
+          setup={setup}
+          storedSecrets={storedSecrets}
+          secretsHref={secretsHref}
+        />
+      );
   }
 }
 
-function Review({ repoId, setup }: { repoId: string; setup: RepoSetup }) {
+function Review({
+  repoId,
+  setup,
+  storedSecrets,
+  secretsHref,
+}: SetupProposalProps & { setup: RepoSetup }) {
   const config = setup.config ?? "";
   const path = setup.current_path ?? "august.yml";
   const unchanged = setup.current_content === config;
@@ -118,12 +136,25 @@ function Review({ repoId, setup }: { repoId: string; setup: RepoSetup }) {
       {setup.secrets.length > 0 ? (
         <Panel
           title="Secrets it needs"
-          description="The file names these secrets, and a run stops if one has no value. August can't store secrets yet, so take out the ones the app can start without."
+          description="The file names these secrets, and a run stops if one has no value. Take out the ones the app can start without."
+          actions={
+            <ButtonLink href={secretsHref} variant="secondary" size="sm">
+              Manage secrets
+            </ButtonLink>
+          }
         >
           <ul className="flex flex-wrap gap-2">
             {setup.secrets.map((name) => (
-              <li key={name} className="rounded-md bg-muted px-2 py-1 font-mono text-xs">
+              <li
+                key={name}
+                className="flex items-center gap-2 rounded-md bg-muted px-2 py-1 font-mono text-xs"
+              >
                 {name}
+                {storedSecrets.includes(name) ? (
+                  <Badge tone="passed">Set</Badge>
+                ) : (
+                  <Badge tone="blocked">No value</Badge>
+                )}
               </li>
             ))}
           </ul>

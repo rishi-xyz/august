@@ -43,7 +43,7 @@ export function Trends({ metrics }: { metrics: Metrics }) {
           </Panel>
         ))}
       </div>
-      <details className="min-w-0">
+      <details>
         <summary className={`w-fit cursor-pointer rounded-sm text-sm font-medium ${focusRing}`}>
           Show all numbers
         </summary>

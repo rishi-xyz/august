@@ -2,8 +2,8 @@
 
 import { useState, type SubmitEvent } from "react";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { useAction, useApi } from "@/components/app/session";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, fieldIds, Input } from "@/components/ui/field";
 import { onboardingSegment, orgPath } from "@/config/routes";
@@ -71,11 +71,7 @@ export function CreateOrgForm() {
           aria-describedby={fieldIds("org-slug").hint}
         />
       </Field>
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
       <div>
         <Button type="submit" pending={pending}>
           Create org

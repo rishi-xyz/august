@@ -3,6 +3,7 @@
 import type { Invite, MemberRole } from "@august/shared";
 import { useRef, useState, type SubmitEvent } from "react";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { useAction, useApi, useOrg } from "@/components/app/session";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -77,11 +78,7 @@ export function InviteForm({ defaultRole = "member" }: InviteFormProps) {
       <p id={fieldIds("invite-role").hint} className="text-sm text-muted-foreground">
         {roleLabels[role]}: {roleDescriptions[role]}
       </p>
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
       {sentTo ? (
         <Alert tone="success">
           Invite sent to {sentTo}. The link works for 7 days; inviting the same address again sends
@@ -119,11 +116,7 @@ export function InvitesTable({ invites, now }: InvitesTableProps) {
   }
   return (
     <div className="grid gap-3">
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
       <Table caption="Open invites">
         <thead>
           <tr>

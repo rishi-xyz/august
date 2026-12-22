@@ -59,7 +59,7 @@ export function AppShell({ me, org, children }: AppShellProps) {
             tabIndex={-1}
             className="min-w-0 flex-1 px-4 py-6 focus:outline-none md:px-8 md:py-8"
           >
-            <div className="mx-auto grid max-w-5xl gap-6">{children}</div>
+            <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6">{children}</div>
           </main>
         </div>
       </div>

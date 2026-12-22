@@ -2,9 +2,9 @@
 
 import type { Session } from "@august/shared";
 
+import { ActionAlert } from "@/components/app/action-alert";
 import { useAction, useApi } from "@/components/app/session";
 import { SignOutButton } from "@/components/app/sign-out-button";
-import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -46,11 +46,7 @@ export function SessionsTable({ sessions }: SessionsTableProps) {
   const { pending, error, run } = useAction();
   return (
     <div className="grid gap-3">
-      {error ? (
-        <Alert tone="error" requestId={error.requestId}>
-          {error.message}
-        </Alert>
-      ) : null}
+      <ActionAlert error={error} />
       <Table caption="Sessions">
         <thead>
           <tr>
