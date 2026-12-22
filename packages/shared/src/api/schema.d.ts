@@ -575,6 +575,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/metrics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /**
+     * How runs went over time
+     * @description Counts runs that ended with a result (passed, failed, blocked or timed out) by the UTC day they finished. The last period includes today.
+     */
+    get: operations["getMetrics"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/orgs/{org}/findings": {
     parameters: {
       query?: never;
@@ -1689,6 +1712,50 @@ export interface components {
       status: components["schemas"]["FindingStatus"];
       /** @description The default branch's latest run does not have it. */
       is_new: boolean;
+    };
+    /**
+     * @description The last 7 days, by day; the last 30 days, by day; or the last 13 weeks, by week.
+     * @enum {string}
+     */
+    MetricsRange: "week" | "month" | "quarter";
+    Metrics: {
+      /** @description How many days one point covers. */
+      bucket_days: number;
+      /** @description How long the org's plan keeps runs; older periods are empty. */
+      kept_days: number;
+      total: components["schemas"]["MetricsPoint"];
+      /** @description Oldest first, without gaps. */
+      points: components["schemas"]["MetricsPoint"][];
+    };
+    MetricsPoint: {
+      /** Format: date-time */
+      starts_at: string;
+      /**
+       * Format: int64
+       * @description Runs that ended with a result; those not passed or failed were blocked or timed out.
+       */
+      runs: number;
+      /** Format: int64 */
+      passed: number;
+      /** Format: int64 */
+      failed: number;
+      /**
+       * Format: int64
+       * @description Passed or failed runs with a flaky finding.
+       */
+      flaky: number;
+      /**
+       * Format: double
+       * @description Median time of passed and failed runs; absent without any.
+       */
+      median_seconds?: number;
+      /** @description What all the runs cost together, a decimal, e.g. "0.412300". */
+      cost_usd: string;
+      /**
+       * Format: int64
+       * @description New findings that are not dismissed
+       */
+      new_problems: number;
     };
     /** @description A finding with where it was found. */
     InboxFinding: {
@@ -2867,6 +2934,35 @@ export interface operations {
         };
       };
       404: components["responses"]["Problem"];
+    };
+  };
+  getMetrics: {
+    parameters: {
+      query?: {
+        /** @description Defaults to month. */
+        range?: components["schemas"]["MetricsRange"];
+        /** @description Only this repository's runs. */
+        repo_id?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The whole range and each period of it. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Metrics"];
+        };
+      };
+      400: components["responses"]["Problem"];
     };
   };
   listFindings: {

@@ -81,3 +81,9 @@ export type FindingSuppression = Schema<"FindingSuppression">;
 export type TriageScope = Schema<"TriageScope">;
 /** A decision about findings. */
 export type TriageFindings = Schema<"TriageFindings">;
+/** The range a trends page covers. */
+export type MetricsRange = Schema<"MetricsRange">;
+/** How runs went over a range, and in each period of it. */
+export type Metrics = Schema<"Metrics">;
+/** How the runs of one period went. */
+export type MetricsPoint = Schema<"MetricsPoint">;

@@ -47,7 +47,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET …/findings` · `GET …/findings/{id}` · `PATCH …/findings` | The inbox: each problem once, from the newest run that tested each branch or pull request (first 200, filters `status`, `repo_id`, `kind`); one finding with evidence and history; triage up to 100 at once: open, acknowledged, or not a bug with a scope. Built in 5.6, see [triage rules](test-phases.md#triage-rules) | viewer / viewer / member |
 | `GET …/flows` · `GET …/flows/{flow}/versions` · `POST …/versions/{v}/approve` · `GET …/versions/{v}/export` | Flows (by repo with `repo_id`); versions newest first; approve for replay (`triage` capability); download the Playwright script. Built in 4.4, see [flows](#flows-built-in-44) | viewer / member / viewer |
 | `GET …/runs/{run}/artifacts` · `GET …/artifacts/{id}/download` | A run's uploaded artifacts; download = 302 to a 5-minute presigned URL, `Cache-Control: no-store` (built in 2.7) | viewer |
-| `GET …/metrics` | Trends: pass rate, flake rate, duration, cost | viewer |
+| `GET …/metrics` | Trends: runs, pass rate, flake rate, median time, cost and new problems for `range` = week, month or quarter, in total and per day or week (UTC), optionally for one `repo_id`. Computed from the runs, so it goes back only as far as the plan keeps them (`kept_days`). Built in 5.6 | viewer |
 | `GET/POST /v1/orgs/{org}/tokens` · `DELETE …/tokens/{token_id}` | Runner API tokens: list (prefix only), create (secret shown once, `Cache-Control: no-store`), revoke (built in 6.3) | admin |
 
 ## Runner protocol

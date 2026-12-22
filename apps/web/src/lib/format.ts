@@ -5,6 +5,12 @@
  */
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const dayFormat = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const percentFormat = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 0 });
 const dateTimeFormat = new Intl.DateTimeFormat("en", {
   year: "numeric",
   month: "short",
@@ -18,6 +24,16 @@ const dateTimeFormat = new Intl.DateTimeFormat("en", {
 /** "Dec 17, 2026". */
 export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso));
+}
+
+/** "Dec 17", for places that make the year clear. */
+export function formatDay(iso: string): string {
+  return dayFormat.format(new Date(iso));
+}
+
+/** A share as "83%". */
+export function formatPercent(share: number): string {
+  return percentFormat.format(share);
 }
 
 /** "Dec 17, 2026, 3:04 PM UTC". */

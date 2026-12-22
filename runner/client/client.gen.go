@@ -336,6 +336,27 @@ func (e MemberRole) Valid() bool {
 	}
 }
 
+// Defines values for MetricsRange.
+const (
+	MetricsRangeMonth   MetricsRange = "month"
+	MetricsRangeQuarter MetricsRange = "quarter"
+	MetricsRangeWeek    MetricsRange = "week"
+)
+
+// Valid indicates whether the value is a known member of the MetricsRange enum.
+func (e MetricsRange) Valid() bool {
+	switch e {
+	case MetricsRangeMonth:
+		return true
+	case MetricsRangeQuarter:
+		return true
+	case MetricsRangeWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgPlan.
 const (
 	OrgPlanEnterprise OrgPlan = "enterprise"
@@ -1190,6 +1211,43 @@ type Member struct {
 // MemberRole defines model for MemberRole.
 type MemberRole string
 
+// Metrics defines model for Metrics.
+type Metrics struct {
+	// BucketDays How many days one point covers.
+	BucketDays int `json:"bucket_days"`
+
+	// KeptDays How long the org's plan keeps runs; older periods are empty.
+	KeptDays int `json:"kept_days"`
+
+	// Points Oldest first, without gaps.
+	Points []MetricsPoint `json:"points"`
+	Total  MetricsPoint   `json:"total"`
+}
+
+// MetricsPoint defines model for MetricsPoint.
+type MetricsPoint struct {
+	// CostUsd What all the runs cost together, a decimal, e.g. "0.412300".
+	CostUsd string `json:"cost_usd"`
+	Failed  int64  `json:"failed"`
+
+	// Flaky Passed or failed runs with a flaky finding.
+	Flaky int64 `json:"flaky"`
+
+	// MedianSeconds Median time of passed and failed runs; absent without any.
+	MedianSeconds *float64 `json:"median_seconds,omitempty"`
+
+	// NewProblems New findings that are not dismissed
+	NewProblems int64 `json:"new_problems"`
+	Passed      int64 `json:"passed"`
+
+	// Runs Runs that ended with a result; those not passed or failed were blocked or timed out.
+	Runs     int64     `json:"runs"`
+	StartsAt time.Time `json:"starts_at"`
+}
+
+// MetricsRange The last 7 days, by day; the last 30 days, by day; or the last 13 weeks, by week.
+type MetricsRange string
+
 // NewFinding A finding as the runner reports it; the API assigns id, status and is_new.
 type NewFinding struct {
 	Confidence  float32               `json:"confidence"`
@@ -1823,6 +1881,15 @@ type ListFindingsParams struct {
 // ListFlowsParams defines parameters for ListFlows.
 type ListFlowsParams struct {
 	// RepoId Only this repository's flows.
+	RepoId *openapi_types.UUID `form:"repo_id,omitempty" json:"repo_id,omitempty"`
+}
+
+// GetMetricsParams defines parameters for GetMetrics.
+type GetMetricsParams struct {
+	// Range Defaults to month.
+	Range *MetricsRange `form:"range,omitempty" json:"range,omitempty"`
+
+	// RepoId Only this repository's runs.
 	RepoId *openapi_types.UUID `form:"repo_id,omitempty" json:"repo_id,omitempty"`
 }
 
@@ -2637,6 +2704,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/orgs/{org}/members/{user_id} (the `UpdateMember` operationId).
 	UpdateMember(ctx context.Context, org OrgSlug, userId openapi_types.UUID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMetrics How runs went over time
+	//
+	// Counts runs that ended with a result (passed, failed, blocked or timed out) by the UTC day they finished. The last period includes today.
+	//
+	// Corresponds with GET /v1/orgs/{org}/metrics (the `GetMetrics` operationId).
+	GetMetrics(ctx context.Context, org OrgSlug, params *GetMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepos The org's connected repositories, by name
 	//
@@ -3620,6 +3694,23 @@ func (c *Client) UpdateMemberWithBody(ctx context.Context, org OrgSlug, userId o
 // Corresponds with PATCH /v1/orgs/{org}/members/{user_id} (the `UpdateMember` operationId).
 func (c *Client) UpdateMember(ctx context.Context, org OrgSlug, userId openapi_types.UUID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateMemberRequest(c.Server, org, userId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMetrics How runs went over time
+//
+// Counts runs that ended with a result (passed, failed, blocked or timed out) by the UTC day they finished. The last period includes today.
+//
+// Corresponds with GET /v1/orgs/{org}/metrics (the `GetMetrics` operationId).
+func (c *Client) GetMetrics(ctx context.Context, org OrgSlug, params *GetMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMetricsRequest(c.Server, org, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5830,6 +5921,79 @@ func NewUpdateMemberRequestWithBody(server string, org OrgSlug, userId openapi_t
 	return req, nil
 }
 
+// NewGetMetricsRequest constructs an http.Request for the GetMetrics method
+func NewGetMetricsRequest(server string, org OrgSlug, params *GetMetricsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/metrics"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.RepoId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo_id", *params.RepoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListReposRequest constructs an http.Request for the ListRepos method
 func NewListReposRequest(server string, org OrgSlug) (*http.Request, error) {
 	var err error
@@ -7527,6 +7691,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/orgs/{org}/members/{user_id} (the `UpdateMember` operationId).
 	UpdateMemberWithResponse(ctx context.Context, org OrgSlug, userId openapi_types.UUID, body UpdateMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMemberResponse, error)
+
+	// GetMetricsWithResponse How runs went over time
+	//
+	// Counts runs that ended with a result (passed, failed, blocked or timed out) by the UTC day they finished. The last period includes today.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/metrics (the `GetMetrics` operationId).
+	GetMetricsWithResponse(ctx context.Context, org OrgSlug, params *GetMetricsParams, reqEditors ...RequestEditorFn) (*GetMetricsResponse, error)
 
 	// ListReposWithResponse The org's connected repositories, by name
 	//
@@ -9521,6 +9694,54 @@ func (r UpdateMemberResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMetricsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Metrics
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMetricsResponse) GetJSON200() *Metrics {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetMetricsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMetricsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMetricsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMetricsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMetricsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11696,6 +11917,21 @@ func (c *ClientWithResponses) UpdateMemberWithResponse(ctx context.Context, org 
 	return ParseUpdateMemberResponse(rsp)
 }
 
+// GetMetricsWithResponse How runs went over time
+//
+// Counts runs that ended with a result (passed, failed, blocked or timed out) by the UTC day they finished. The last period includes today.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/metrics (the `GetMetrics` operationId).
+func (c *ClientWithResponses) GetMetricsWithResponse(ctx context.Context, org OrgSlug, params *GetMetricsParams, reqEditors ...RequestEditorFn) (*GetMetricsResponse, error) {
+	rsp, err := c.GetMetrics(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMetricsResponse(rsp)
+}
+
 // ListReposWithResponse The org's connected repositories, by name
 //
 // Returns a wrapper object for the known response body format(s).
@@ -13490,6 +13726,39 @@ func ParseUpdateMemberResponse(rsp *http.Response) (*UpdateMemberResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMetricsResponse parses an HTTP response from a GetMetricsWithResponse call
+func ParseGetMetricsResponse(rsp *http.Response) (*GetMetricsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMetricsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Metrics
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	}
 

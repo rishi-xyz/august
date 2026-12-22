@@ -555,6 +555,27 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Finding" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/metrics:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: getMetrics
+      summary: How runs went over time
+      description: >
+        Counts runs that ended with a result (passed, failed, blocked or timed
+        out) by the UTC day they finished. The last period includes today.
+      tags: [runs]
+      x-august-capability: view
+      parameters:
+        - { name: range, in: query, description: Defaults to month., schema: { $ref: "#/components/schemas/MetricsRange" } }
+        - { name: repo_id, in: query, description: Only this repository's runs., schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The whole range and each period of it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Metrics" }
+        "400": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/findings:
     parameters:
       - $ref: "#/components/parameters/OrgSlug"
@@ -1765,6 +1786,33 @@ components:
         reproduction: { $ref: "#/components/schemas/Reproduction" }
         status: { $ref: "#/components/schemas/FindingStatus" }
         is_new: { type: boolean, description: The default branch's latest run does not have it. }
+    MetricsRange:
+      description: The last 7 days, by day; the last 30 days, by day; or the last 13 weeks, by week.
+      type: string
+      enum: [week, month, quarter]
+    Metrics:
+      type: object
+      required: [bucket_days, kept_days, total, points]
+      properties:
+        bucket_days: { type: integer, description: How many days one point covers. }
+        kept_days: { type: integer, description: How long the org's plan keeps runs; older periods are empty. }
+        total: { $ref: "#/components/schemas/MetricsPoint" }
+        points:
+          type: array
+          description: Oldest first, without gaps.
+          items: { $ref: "#/components/schemas/MetricsPoint" }
+    MetricsPoint:
+      type: object
+      required: [starts_at, runs, passed, failed, flaky, cost_usd, new_problems]
+      properties:
+        starts_at: { type: string, format: date-time }
+        runs: { type: integer, format: int64, description: Runs that ended with a result; those not passed or failed were blocked or timed out. }
+        passed: { type: integer, format: int64 }
+        failed: { type: integer, format: int64 }
+        flaky: { type: integer, format: int64, description: Passed or failed runs with a flaky finding. }
+        median_seconds: { type: number, format: double, description: Median time of passed and failed runs; absent without any. }
+        cost_usd: { type: string, description: "What all the runs cost together, a decimal, e.g. \"0.412300\"." }
+        new_problems: { type: integer, format: int64, description: New findings that are not dismissed, each counted once. }
     InboxFinding:
       description: A finding with where it was found.
       type: object
