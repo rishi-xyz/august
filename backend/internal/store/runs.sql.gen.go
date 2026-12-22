@@ -101,8 +101,41 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (Run, error) {
 	return i, err
 }
 
+const getRunVersion = `-- name: GetRunVersion :one
+SELECT r.status, md5(concat_ws('|', r.status, r.cost_usd,
+  (SELECT string_agg(concat_ws(':', p.phase, p.status, p.summary), ',' ORDER BY p.phase)
+   FROM run_phases p WHERE p.org_id = r.org_id AND p.run_id = r.id),
+  (SELECT count(*) FROM flow_runs fr WHERE fr.org_id = r.org_id AND fr.run_id = r.id),
+  (SELECT string_agg(concat_ws(':', f.id, f.status, f.is_new, f.severity), ',' ORDER BY f.id)
+   FROM findings f WHERE f.org_id = r.org_id AND f.run_id = r.id)
+))::text AS version
+FROM runs r
+WHERE r.org_id = $1 AND r.id = $2
+`
+
+type GetRunVersionParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+type GetRunVersionRow struct {
+	Status  RunStatus
+	Version string
+}
+
+// The run's status and a hash of everything its page shows, so a stream can
+// tell cheaply whether anything changed.
+func (q *Queries) GetRunVersion(ctx context.Context, arg GetRunVersionParams) (GetRunVersionRow, error) {
+	row := q.db.QueryRow(ctx, getRunVersion, arg.OrgID, arg.ID)
+	var i GetRunVersionRow
+	err := row.Scan(&i.Status, &i.Version)
+	return i, err
+}
+
 const getRunView = `-- name: GetRunView :one
-SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name FROM runs r
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name,
+  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = $1 AND r.id = $2
 `
@@ -115,9 +148,11 @@ type GetRunViewParams struct {
 type GetRunViewRow struct {
 	Run          Run
 	RepoFullName string
+	Findings     int32
+	NewFindings  int32
 }
 
-// A run with its repository's name, for the API.
+// A run with its repository's name and open findings, for the API.
 func (q *Queries) GetRunView(ctx context.Context, arg GetRunViewParams) (GetRunViewRow, error) {
 	row := q.db.QueryRow(ctx, getRunView, arg.OrgID, arg.ID)
 	var i GetRunViewRow
@@ -141,23 +176,75 @@ func (q *Queries) GetRunView(ctx context.Context, arg GetRunViewParams) (GetRunV
 		&i.Run.FromFork,
 		&i.Run.FailOn,
 		&i.RepoFullName,
+		&i.Findings,
+		&i.NewFindings,
 	)
 	return i, err
 }
 
+const listRunPhases = `-- name: ListRunPhases :many
+SELECT phase, status, started_at, finished_at, summary FROM run_phases
+WHERE org_id = $1 AND run_id = $2
+ORDER BY started_at, phase
+`
+
+type ListRunPhasesParams struct {
+	OrgID uuid.UUID
+	RunID uuid.UUID
+}
+
+type ListRunPhasesRow struct {
+	Phase      Phase
+	Status     PhaseStatus
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+	Summary    []byte
+}
+
+// In the order they started; the enum's order breaks ties.
+func (q *Queries) ListRunPhases(ctx context.Context, arg ListRunPhasesParams) ([]ListRunPhasesRow, error) {
+	rows, err := q.db.Query(ctx, listRunPhases, arg.OrgID, arg.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunPhasesRow{}
+	for rows.Next() {
+		var i ListRunPhasesRow
+		if err := rows.Scan(
+			&i.Phase,
+			&i.Status,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.Summary,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRuns = `-- name: ListRuns :many
-SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name FROM runs r
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name,
+  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = $1
   AND ($2::uuid IS NULL OR r.repo_id = $2::uuid)
-  AND ($3::uuid IS NULL OR r.id < $3::uuid)
+  AND ($3::run_status IS NULL OR r.status = $3::run_status)
+  AND ($4::uuid IS NULL OR r.id < $4::uuid)
 ORDER BY r.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListRunsParams struct {
 	OrgID    uuid.UUID
 	RepoID   *uuid.UUID
+	Status   *RunStatus
 	BeforeID *uuid.UUID
 	PageSize int32
 }
@@ -165,14 +252,17 @@ type ListRunsParams struct {
 type ListRunsRow struct {
 	Run          Run
 	RepoFullName string
+	Findings     int32
+	NewFindings  int32
 }
 
-// Newest first, optionally for one repository. Keyset pagination: pass the
+// Newest first, optionally for one repository or status. Keyset pagination: pass the
 // last id of the previous page as before_id, or NULL for the first page.
 func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error) {
 	rows, err := q.db.Query(ctx, listRuns,
 		arg.OrgID,
 		arg.RepoID,
+		arg.Status,
 		arg.BeforeID,
 		arg.PageSize,
 	)
@@ -203,6 +293,8 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 			&i.Run.FromFork,
 			&i.Run.FailOn,
 			&i.RepoFullName,
+			&i.Findings,
+			&i.NewFindings,
 		); err != nil {
 			return nil, err
 		}

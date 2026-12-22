@@ -90,3 +90,15 @@ INSERT INTO steps (
   @org_id, @run_id, @flow_run_id, @index, @action, @code, @status, @duration_ms,
   sqlc.narg(error), sqlc.narg(screenshot_artifact_id), sqlc.narg(healed_from)
 );
+
+-- name: ListRunFlowRuns :many
+-- The flows a run played, in order, with how many steps each took.
+SELECT fr.id, f.id AS flow_id, f.name AS flow_name, v.version AS flow_version, fr.mode, fr.status,
+  fr.duration_ms, fr.created_at,
+  (SELECT count(*) FROM steps s WHERE s.org_id = fr.org_id AND s.flow_run_id = fr.id)::integer AS steps,
+  (SELECT count(*) FROM steps s WHERE s.org_id = fr.org_id AND s.flow_run_id = fr.id AND s.healed_from IS NOT NULL)::integer AS healed_steps
+FROM flow_runs fr
+JOIN flow_versions v ON v.org_id = fr.org_id AND v.id = fr.flow_version_id
+JOIN flows f ON f.org_id = v.org_id AND f.id = v.flow_id
+WHERE fr.org_id = @org_id AND fr.run_id = @run_id
+ORDER BY fr.id;

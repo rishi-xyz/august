@@ -2,8 +2,12 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+
+	"github.com/google/uuid"
 
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/orchestrator"
@@ -26,15 +30,18 @@ func (s *Server) ListRuns(ctx context.Context, req ListRunsRequestObject) (ListR
 	if req.Params.Limit != nil {
 		limit = min(max(*req.Params.Limit, 1), maxRunPage)
 	}
+	if req.Params.Status != nil && !req.Params.Status.Valid() {
+		return nil, problem(http.StatusBadRequest, "unknown status")
+	}
 	rows, err := s.Store.ListRuns(ctx, store.ListRunsParams{
-		OrgID: a.Org.ID, RepoID: req.Params.RepoId, BeforeID: req.Params.Before, PageSize: int32(limit), //nolint:gosec // limit ≤ maxRunPage
+		OrgID: a.Org.ID, RepoID: req.Params.RepoId, Status: (*store.RunStatus)(req.Params.Status), BeforeID: req.Params.Before, PageSize: int32(limit), //nolint:gosec // limit ≤ maxRunPage
 	})
 	if err != nil {
 		return nil, err
 	}
 	page := RunPage{Runs: make([]Run, len(rows))}
 	for i, r := range rows {
-		page.Runs[i] = toRun(r.Run, r.RepoFullName)
+		page.Runs[i] = toRun(store.GetRunViewRow(r))
 	}
 	if len(rows) == limit {
 		page.NextBefore = &rows[len(rows)-1].Run.ID
@@ -42,7 +49,7 @@ func (s *Server) ListRuns(ctx context.Context, req ListRunsRequestObject) (ListR
 	return ListRuns200JSONResponse(page), nil
 }
 
-// GetRun returns one run.
+// GetRun returns one run with its phases and flow runs.
 func (s *Server) GetRun(ctx context.Context, req GetRunRequestObject) (GetRunResponseObject, error) {
 	a, err := access(ctx)
 	if err != nil {
@@ -55,7 +62,41 @@ func (s *Server) GetRun(ctx context.Context, req GetRunRequestObject) (GetRunRes
 	if err != nil {
 		return nil, err
 	}
-	return GetRun200JSONResponse(toRun(r.Run, r.RepoFullName)), nil
+	phases, err := s.Store.ListRunPhases(ctx, store.ListRunPhasesParams{OrgID: a.Org.ID, RunID: r.Run.ID})
+	if err != nil {
+		return nil, err
+	}
+	flows, err := s.Store.ListRunFlowRuns(ctx, store.ListRunFlowRunsParams{OrgID: a.Org.ID, RunID: r.Run.ID})
+	if err != nil {
+		return nil, err
+	}
+	out := RunDetail{Run: toRun(r), Phases: make([]RunPhase, len(phases)), FlowRuns: make([]RunFlow, len(flows))}
+	for i, p := range phases {
+		out.Phases[i] = RunPhase{Phase: Phase(p.Phase), Status: PhaseStatus(p.Status), StartedAt: p.StartedAt, FinishedAt: p.FinishedAt}
+		if err := json.Unmarshal(p.Summary, &out.Phases[i].Summary); err != nil {
+			return nil, fmt.Errorf("decode the summary of phase %s: %w", p.Phase, err)
+		}
+	}
+	for i, f := range flows {
+		out.FlowRuns[i] = RunFlow{
+			Id: f.ID, FlowId: f.FlowID, FlowName: f.FlowName, FlowVersion: f.FlowVersion, Mode: FlowRunMode(f.Mode),
+			Status: FlowRunStatus(f.Status), DurationMs: f.DurationMs, Steps: f.Steps, HealedSteps: f.HealedSteps, CreatedAt: f.CreatedAt,
+		}
+	}
+	return GetRun200JSONResponse(out), nil
+}
+
+// orgRun returns a run of the caller's org, or a 404 problem.
+func (s *Server) orgRun(ctx context.Context, id uuid.UUID) (store.Run, error) {
+	a, err := access(ctx)
+	if err != nil {
+		return store.Run{}, err
+	}
+	run, err := s.Store.GetRun(ctx, store.GetRunParams{OrgID: a.Org.ID, ID: id})
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Run{}, problem(http.StatusNotFound, "no such run")
+	}
+	return run, err
 }
 
 // CancelRun cancels a run that is queued, booting or testing.
@@ -80,7 +121,7 @@ func (s *Server) CancelRun(ctx context.Context, req CancelRunRequestObject) (Can
 	case err != nil:
 		return nil, err
 	}
-	return CancelRun200JSONResponse(toRun(view.Run, view.RepoFullName)), nil
+	return CancelRun200JSONResponse(toRun(view)), nil
 }
 
 // StartRun queues a manual run on a branch's latest commit.
@@ -106,13 +147,14 @@ func (s *Server) StartRun(ctx context.Context, req StartRunRequestObject) (Start
 	if err != nil {
 		return nil, err
 	}
-	return StartRun201JSONResponse(toRun(run, repo.FullName)), nil
+	return StartRun201JSONResponse(toRun(store.GetRunViewRow{Run: run, RepoFullName: repo.FullName})), nil
 }
 
 // toRun maps a run to the API shape.
-func toRun(r store.Run, repoFullName string) Run {
+func toRun(v store.GetRunViewRow) Run {
+	r := v.Run
 	return Run{
-		Id: r.ID, RepoId: r.RepoID, RepoFullName: repoFullName, Trigger: RunTrigger(r.Trigger), PrNumber: r.PrNumber,
+		Id: r.ID, RepoId: r.RepoID, RepoFullName: v.RepoFullName, Findings: v.Findings, NewFindings: v.NewFindings, Trigger: RunTrigger(r.Trigger), PrNumber: r.PrNumber,
 		HeadSha: r.HeadSha, BaseSha: r.BaseSha, Branch: r.Branch, Mode: RunMode(r.Mode), Status: RunStatus(r.Status),
 		FromFork: r.FromFork, CostUsd: r.CostUsd.StringFixed(6), CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 	}

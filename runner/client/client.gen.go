@@ -129,6 +129,30 @@ func (e FindingKind) Valid() bool {
 	}
 }
 
+// Defines values for FindingStatus.
+const (
+	FindingStatusAcknowledged FindingStatus = "acknowledged"
+	FindingStatusFixed        FindingStatus = "fixed"
+	FindingStatusNotABug      FindingStatus = "not_a_bug"
+	FindingStatusOpen         FindingStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the FindingStatus enum.
+func (e FindingStatus) Valid() bool {
+	switch e {
+	case FindingStatusAcknowledged:
+		return true
+	case FindingStatusFixed:
+		return true
+	case FindingStatusNotABug:
+		return true
+	case FindingStatusOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FlowOrigin.
 const (
 	FlowOriginExplored FlowOrigin = "explored"
@@ -811,6 +835,41 @@ type Features struct {
 	GithubSignIn bool `json:"github_sign_in"`
 }
 
+// Finding Normalized result shared by every phase (.docs/03-architecture/test-phases.md).
+type Finding struct {
+	Confidence float32 `json:"confidence"`
+
+	// Detail Markdown.
+	Detail   *string               `json:"detail,omitempty"`
+	Evidence *[]openapi_types.UUID `json:"evidence,omitempty"`
+
+	// Fingerprint Stable hash used to dedupe across runs.
+	Fingerprint string `json:"fingerprint"`
+
+	// FixConfidence How likely triage's model judged its suggested fix to work; absent for the runner's own.
+	FixConfidence *float32           `json:"fix_confidence,omitempty"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// IsNew The default branch's latest run does not have it.
+	IsNew      bool             `json:"is_new"`
+	Kind       FindingKind      `json:"kind"`
+	Location   *FindingLocation `json:"location,omitempty"`
+	Phase      Phase            `json:"phase"`
+	ReproSteps *[]string        `json:"repro_steps,omitempty"`
+
+	// Reproduction How often the runner replayed a failure after it first failed, and how many of those replays failed the same way (reproduce before report). A bug that failed on none of its replays is triaged as flaky. Absent when the runner did not replay it.
+	Reproduction *Reproduction      `json:"reproduction,omitempty"`
+	RunId        openapi_types.UUID `json:"run_id"`
+	Severity     Severity           `json:"severity"`
+	Status       FindingStatus      `json:"status"`
+
+	// SuggestedFix Text only, from the runner or from triage's model call; never applied automatically (ADR-0007). Untrusted: render it as text.
+	SuggestedFix *string `json:"suggested_fix,omitempty"`
+
+	// Title One line.
+	Title string `json:"title"`
+}
+
 // FindingKind defines model for FindingKind.
 type FindingKind string
 
@@ -822,6 +881,9 @@ type FindingLocation struct {
 	StepIndex *int                `json:"step_index,omitempty"`
 	Url       *string             `json:"url,omitempty"`
 }
+
+// FindingStatus defines model for FindingStatus.
+type FindingStatus string
 
 // Flow defines model for Flow.
 type Flow struct {
@@ -1185,8 +1247,11 @@ type Run struct {
 	Branch  string  `json:"branch"`
 
 	// CostUsd Decimal, e.g. "0.412300".
-	CostUsd    string     `json:"cost_usd"`
-	CreatedAt  time.Time  `json:"created_at"`
+	CostUsd   string    `json:"cost_usd"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Findings Open findings the run reported; suppressed ones are not counted.
+	Findings   int32      `json:"findings"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 
 	// FromFork A pull request from a fork; it runs without the repository's secrets.
@@ -1194,6 +1259,9 @@ type Run struct {
 	HeadSha  string             `json:"head_sha"`
 	Id       openapi_types.UUID `json:"id"`
 	Mode     RunMode            `json:"mode"`
+
+	// NewFindings Those of findings that the default branch's latest run does not have.
+	NewFindings int32 `json:"new_findings"`
 
 	// PrNumber Set exactly when trigger is pull_request.
 	PrNumber     *int32             `json:"pr_number,omitempty"`
@@ -1206,6 +1274,33 @@ type Run struct {
 	Trigger RunTrigger `json:"trigger"`
 }
 
+// RunDetail defines model for RunDetail.
+type RunDetail struct {
+	FlowRuns []RunFlow `json:"flow_runs"`
+
+	// Phases The phases reported so far, in the order they started.
+	Phases []RunPhase `json:"phases"`
+	Run    Run        `json:"run"`
+}
+
+// RunFlow One flow played in a run.
+type RunFlow struct {
+	CreatedAt   time.Time          `json:"created_at"`
+	DurationMs  *int32             `json:"duration_ms,omitempty"`
+	FlowId      openapi_types.UUID `json:"flow_id"`
+	FlowName    string             `json:"flow_name"`
+	FlowVersion int32              `json:"flow_version"`
+
+	// HealedSteps Steps whose target was replaced by healing.
+	HealedSteps int32              `json:"healed_steps"`
+	Id          openapi_types.UUID `json:"id"`
+	Mode        FlowRunMode        `json:"mode"`
+	Status      FlowRunStatus      `json:"status"`
+
+	// Steps Steps recorded.
+	Steps int32 `json:"steps"`
+}
+
 // RunMode defines model for RunMode.
 type RunMode string
 
@@ -1214,6 +1309,17 @@ type RunPage struct {
 	// NextBefore Pass as before for the next page; absent on the last page.
 	NextBefore *openapi_types.UUID `json:"next_before,omitempty"`
 	Runs       []Run               `json:"runs"`
+}
+
+// RunPhase defines model for RunPhase.
+type RunPhase struct {
+	FinishedAt *time.Time  `json:"finished_at,omitempty"`
+	Phase      Phase       `json:"phase"`
+	StartedAt  *time.Time  `json:"started_at,omitempty"`
+	Status     PhaseStatus `json:"status"`
+
+	// Summary Counts the runner reported.
+	Summary map[string]any `json:"summary"`
 }
 
 // RunStatus Run lifecycle state (.docs/03-architecture/control-plane.md).
@@ -1558,9 +1664,18 @@ type ListRunsParams struct {
 	// RepoId Only this repository's runs.
 	RepoId *openapi_types.UUID `form:"repo_id,omitempty" json:"repo_id,omitempty"`
 
+	// Status Only runs in this status.
+	Status *RunStatus `form:"status,omitempty" json:"status,omitempty"`
+
 	// Before The next_before of the previous page.
 	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
 	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// StreamRunEventsParams defines parameters for StreamRunEvents.
+type StreamRunEventsParams struct {
+	// LastEventID The last event's id; sent by the browser when it reconnects.
+	LastEventID *string `json:"Last-Event-ID,omitempty"`
 }
 
 // PrepareRunnerArtifactsParams defines parameters for PrepareRunnerArtifacts.
@@ -2375,7 +2490,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/orgs/{org}/runs (the `ListRuns` operationId).
 	ListRuns(ctx context.Context, org OrgSlug, params *ListRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetRun One run
+	// GetRun One run with its phases and flow runs
 	//
 	// Corresponds with GET /v1/orgs/{org}/runs/{run_id} (the `GetRun` operationId).
 	GetRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2389,6 +2504,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/orgs/{org}/runs/{run_id}/cancel (the `CancelRun` operationId).
 	CancelRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StreamRunEvents Server-Sent Events that say when the run changed
+	//
+	// Sends a `run` event (data: RunEvent) on connecting and whenever the run, its phases, flow runs or findings change; read the run again to see what changed. The event's id marks the state, so a reconnect with Last-Event-ID repeats nothing. The stream ends when the run finishes and after a few minutes at most; a browser's EventSource reconnects.
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/events (the `StreamRunEvents` operationId).
+	StreamRunEvents(ctx context.Context, org OrgSlug, runId openapi_types.UUID, params *StreamRunEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRunFindings A run's findings, most severe first
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/findings (the `ListRunFindings` operationId).
+	ListRunFindings(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAPITokens The org's API tokens that are not revoked, newest first
 	//
@@ -3360,7 +3487,7 @@ func (c *Client) ListRuns(ctx context.Context, org OrgSlug, params *ListRunsPara
 	return c.Client.Do(req)
 }
 
-// GetRun One run
+// GetRun One run with its phases and flow runs
 //
 // Corresponds with GET /v1/orgs/{org}/runs/{run_id} (the `GetRun` operationId).
 func (c *Client) GetRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3395,6 +3522,38 @@ func (c *Client) ListRunArtifacts(ctx context.Context, org OrgSlug, runId openap
 // Corresponds with POST /v1/orgs/{org}/runs/{run_id}/cancel (the `CancelRun` operationId).
 func (c *Client) CancelRun(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCancelRunRequest(c.Server, org, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamRunEvents Server-Sent Events that say when the run changed
+//
+// Sends a `run` event (data: RunEvent) on connecting and whenever the run, its phases, flow runs or findings change; read the run again to see what changed. The event's id marks the state, so a reconnect with Last-Event-ID repeats nothing. The stream ends when the run finishes and after a few minutes at most; a browser's EventSource reconnects.
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/events (the `StreamRunEvents` operationId).
+func (c *Client) StreamRunEvents(ctx context.Context, org OrgSlug, runId openapi_types.UUID, params *StreamRunEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamRunEventsRequest(c.Server, org, runId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRunFindings A run's findings, most severe first
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/findings (the `ListRunFindings` operationId).
+func (c *Client) ListRunFindings(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunFindingsRequest(c.Server, org, runId)
 	if err != nil {
 		return nil, err
 	}
@@ -5479,6 +5638,18 @@ func NewListRunsRequest(server string, org OrgSlug, params *ListRunsParams) (*ht
 
 		}
 
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Before != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
@@ -5633,6 +5804,103 @@ func NewCancelRunRequest(server string, org OrgSlug, runId openapi_types.UUID) (
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStreamRunEventsRequest constructs an http.Request for the StreamRunEvents method
+func NewStreamRunEventsRequest(server string, org OrgSlug, runId openapi_types.UUID, params *StreamRunEventsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/runs/" + pathParam1 + "/events"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListRunFindingsRequest constructs an http.Request for the ListRunFindings method
+func NewListRunFindingsRequest(server string, org OrgSlug, runId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/runs/" + pathParam1 + "/findings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -6775,7 +7043,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/orgs/{org}/runs (the `ListRuns` operationId).
 	ListRunsWithResponse(ctx context.Context, org OrgSlug, params *ListRunsParams, reqEditors ...RequestEditorFn) (*ListRunsResponse, error)
 
-	// GetRunWithResponse One run
+	// GetRunWithResponse One run with its phases and flow runs
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -6795,6 +7063,22 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/orgs/{org}/runs/{run_id}/cancel (the `CancelRun` operationId).
 	CancelRunWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelRunResponse, error)
+
+	// StreamRunEventsWithResponse Server-Sent Events that say when the run changed
+	//
+	// Sends a `run` event (data: RunEvent) on connecting and whenever the run, its phases, flow runs or findings change; read the run again to see what changed. The event's id marks the state, so a reconnect with Last-Event-ID repeats nothing. The stream ends when the run finishes and after a few minutes at most; a browser's EventSource reconnects.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/events (the `StreamRunEvents` operationId).
+	StreamRunEventsWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, params *StreamRunEventsParams, reqEditors ...RequestEditorFn) (*StreamRunEventsResponse, error)
+
+	// ListRunFindingsWithResponse A run's findings, most severe first
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/findings (the `ListRunFindings` operationId).
+	ListRunFindingsWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListRunFindingsResponse, error)
 
 	// ListAPITokensWithResponse The org's API tokens that are not revoked, newest first
 	//
@@ -8839,13 +9123,13 @@ type GetRunResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Run
+	JSON200 *RunDetail
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetRunResponse) GetJSON200() *Run {
+func (r GetRunResponse) GetJSON200() *RunDetail {
 	return r.JSON200
 }
 
@@ -8980,6 +9264,102 @@ func (r CancelRunResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CancelRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StreamRunEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StreamRunEventsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StreamRunEventsResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamRunEventsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamRunEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamRunEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamRunEventsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRunFindingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Finding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunFindingsResponse) GetJSON200() *[]Finding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRunFindingsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunFindingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunFindingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunFindingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunFindingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10608,7 +10988,7 @@ func (c *ClientWithResponses) ListRunsWithResponse(ctx context.Context, org OrgS
 	return ParseListRunsResponse(rsp)
 }
 
-// GetRunWithResponse One run
+// GetRunWithResponse One run with its phases and flow runs
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -10645,6 +11025,34 @@ func (c *ClientWithResponses) CancelRunWithResponse(ctx context.Context, org Org
 		return nil, err
 	}
 	return ParseCancelRunResponse(rsp)
+}
+
+// StreamRunEventsWithResponse Server-Sent Events that say when the run changed
+//
+// Sends a `run` event (data: RunEvent) on connecting and whenever the run, its phases, flow runs or findings change; read the run again to see what changed. The event's id marks the state, so a reconnect with Last-Event-ID repeats nothing. The stream ends when the run finishes and after a few minutes at most; a browser's EventSource reconnects.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/events (the `StreamRunEvents` operationId).
+func (c *ClientWithResponses) StreamRunEventsWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, params *StreamRunEventsParams, reqEditors ...RequestEditorFn) (*StreamRunEventsResponse, error) {
+	rsp, err := c.StreamRunEvents(ctx, org, runId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamRunEventsResponse(rsp)
+}
+
+// ListRunFindingsWithResponse A run's findings, most severe first
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/findings (the `ListRunFindings` operationId).
+func (c *ClientWithResponses) ListRunFindingsWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListRunFindingsResponse, error) {
+	rsp, err := c.ListRunFindings(ctx, org, runId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunFindingsResponse(rsp)
 }
 
 // ListAPITokensWithResponse The org's API tokens that are not revoked, newest first
@@ -12370,7 +12778,7 @@ func ParseGetRunResponse(rsp *http.Response) (*GetRunResponse, error) {
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Run
+		var dest RunDetail
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -12455,6 +12863,72 @@ func ParseCancelRunResponse(rsp *http.Response) (*CancelRunResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamRunEventsResponse parses an HTTP response from a StreamRunEventsWithResponse call
+func ParseStreamRunEventsResponse(rsp *http.Response) (*StreamRunEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamRunEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunFindingsResponse parses an HTTP response from a ListRunFindingsWithResponse call
+func ParseListRunFindingsResponse(rsp *http.Response) (*ListRunFindingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunFindingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Finding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

@@ -498,8 +498,53 @@ export interface paths {
       };
       cookie?: never;
     };
-    /** One run */
+    /** One run with its phases and flow runs */
     get: operations["getRun"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/runs/{run_id}/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * Server-Sent Events that say when the run changed
+     * @description Sends a `run` event (data: RunEvent) on connecting and whenever the run, its phases, flow runs or findings change; read the run again to see what changed. The event's id marks the state, so a reconnect with Last-Event-ID repeats nothing. The stream ends when the run finishes and after a few minutes at most; a browser's EventSource reconnects.
+     */
+    get: operations["streamRunEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/runs/{run_id}/findings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    /** A run's findings, most severe first */
+    get: operations["listRunFindings"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1333,12 +1378,72 @@ export interface components {
       from_fork: boolean;
       /** @description Decimal, e.g. "0.412300". */
       cost_usd: string;
+      /**
+       * Format: int32
+       * @description Open findings the run reported; suppressed ones are not counted.
+       */
+      findings: number;
+      /**
+       * Format: int32
+       * @description Those of findings that the default branch's latest run does not have.
+       */
+      new_findings: number;
       /** Format: date-time */
       created_at: string;
       /** Format: date-time */
       started_at?: string;
       /** Format: date-time */
       finished_at?: string;
+    };
+    RunDetail: {
+      run: components["schemas"]["Run"];
+      /** @description The phases reported so far, in the order they started. */
+      phases: components["schemas"]["RunPhase"][];
+      flow_runs: components["schemas"]["RunFlow"][];
+    };
+    RunPhase: {
+      phase: components["schemas"]["Phase"];
+      status: components["schemas"]["PhaseStatus"];
+      /** Format: date-time */
+      started_at?: string;
+      /** Format: date-time */
+      finished_at?: string;
+      /** @description Counts the runner reported. */
+      summary: {
+        [key: string]: unknown;
+      };
+    };
+    /** @description One flow played in a run. */
+    RunFlow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      flow_id: string;
+      flow_name: string;
+      /** Format: int32 */
+      flow_version: number;
+      mode: components["schemas"]["FlowRunMode"];
+      status: components["schemas"]["FlowRunStatus"];
+      /** Format: int32 */
+      duration_ms?: number;
+      /**
+       * Format: int32
+       * @description Steps recorded.
+       */
+      steps: number;
+      /**
+       * Format: int32
+       * @description Steps whose target was replaced by healing.
+       */
+      healed_steps: number;
+      /** Format: date-time */
+      created_at: string;
+    };
+    /** @description Data of a `run` event on a run's event stream. */
+    RunEvent: {
+      status: components["schemas"]["RunStatus"];
+      /** @description The run is over: this is the stream's last event, so close it instead of reconnecting. */
+      finished: boolean;
     };
     RunPage: {
       runs: components["schemas"]["Run"][];
@@ -1504,6 +1609,8 @@ export interface components {
       confidence: number;
       reproduction?: components["schemas"]["Reproduction"];
       status: components["schemas"]["FindingStatus"];
+      /** @description The default branch's latest run does not have it. */
+      is_new: boolean;
     };
     /**
      * @description How a target names its element, most stable first (agent/src/locator/strategy.ts).
@@ -2483,6 +2590,8 @@ export interface operations {
       query?: {
         /** @description Only this repository's runs. */
         repo_id?: string;
+        /** @description Only runs in this status. */
+        status?: components["schemas"]["RunStatus"];
         /** @description The next_before of the previous page. */
         before?: string;
         limit?: number;
@@ -2526,7 +2635,61 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Run"];
+          "application/json": components["schemas"]["RunDetail"];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  streamRunEvents: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The last event's id; sent by the browser when it reconnects. */
+        "Last-Event-ID"?: string;
+      };
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The event stream. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/event-stream": string;
+        };
+      };
+      404: components["responses"]["Problem"];
+      503: components["responses"]["Problem"];
+    };
+  };
+  listRunFindings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Findings. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Finding"][];
         };
       };
       404: components["responses"]["Problem"];

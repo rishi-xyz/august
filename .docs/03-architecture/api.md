@@ -40,9 +40,9 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo_id}` | List connected repos; turn runs on or off | viewer / admin |
 | `POST …/repos/{repo}/setup` · `GET …/repos/{repo}/setup` | Propose an `august.yml` (202, a job does it) and read the latest proposal ([below](#setup-proposals-built-in-53)) | admin |
 | `GET/PUT/DELETE …/repos/{repo}/secrets/{name}` | Secrets (values write-only) | admin |
-| `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs (built in 2.6): keyset-paged list (`before`, `limit` ≤ 100, `next_before`); a manual run starts at a branch's head, read through the App | viewer / member |
-| `GET …/runs/{run}/events` | Server-Sent Events: live phase updates (with phase events, 3.x / 5.4) | viewer |
-| `GET …/runs/{run}/findings` · `PATCH …/findings/{id}` | Findings; triage status | viewer / member |
+| `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs (built in 2.6): keyset-paged list (`repo_id`, `status`, `before`, `limit` ≤ 100, `next_before`) with open and new finding counts; one run comes with its phases and flow runs (5.4); a manual run starts at a branch's head, read through the App | viewer / member |
+| `GET …/runs/{run}/events` | Server-Sent Events that say when the run changed (built in 5.4, [below](#run-events-built-in-54)) | viewer |
+| `GET …/runs/{run}/findings` · `PATCH …/findings/{id}` | A run's findings, most severe first (built in 5.4); triage status (5.6) | viewer / member |
 | `GET …/flows` · `GET …/flows/{flow}/versions` · `POST …/versions/{v}/approve` · `GET …/versions/{v}/export` | Flows (by repo with `repo_id`); versions newest first; approve for replay (`triage` capability); download the Playwright script. Built in 4.4, see [flows](#flows-built-in-44) | viewer / member / viewer |
 | `GET …/runs/{run}/artifacts` · `GET …/artifacts/{id}/download` | A run's uploaded artifacts; download = 302 to a 5-minute presigned URL, `Cache-Control: no-store` (built in 2.7) | viewer |
 | `GET …/metrics` | Trends: pass rate, flake rate, duration, cost | viewer |
@@ -87,6 +87,12 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Errors:** the provider's own errors pass through with their status, except a refused key (401/403), which becomes 502: the gateway's key is wrong, not the run's token. No key configured: 503.
 - **In-process (built in 4.8):** the triage job calls `gateway.Service.Call` directly with purpose `triage`, under the same policy, budget and accounting as the route.
 - **Self-hosted (phase 6):** the gateway refuses a self-hosted run (403, built in 6.3): August's key is never spent on it. The runner will serve the same route from `runner/llm` with the customer's key and an in-memory budget, so the agent has one code path.
+
+### Run events (built in 5.4)
+- **What it sends:** a `run` event (`{status, finished}`) on connecting and whenever the run, its phases, flow runs or findings change. It says *that* something changed; the page reads the run again through the normal endpoints, so there is one shape for each resource and nothing to merge in the browser.
+- **How it notices:** each open stream asks Postgres once a second for `GetRunVersion`, a hash of what the page shows, and sends it as the event `id`. A reconnect sends it back as `Last-Event-ID` and hears nothing twice. Polling works with any number of API processes and needs no listener connection; if open streams ever load the database, `LISTEN/NOTIFY` can replace the ticker without changing the contract.
+- **How it ends:** when the run finishes (`finished: true`), after 5 minutes (the browser reconnects, which checks session and membership again), or when the server shuts down (`httpx.Draining`), so an open tab never holds up a deploy. At most 1000 streams per process, then 503.
+- **Timeouts:** the handler lifts the server's read deadline, which would cancel the request, and gives each write 10 s instead of the server's 60 s for the whole response. A comment every 15 s keeps proxies from closing a quiet stream.
 
 ### Setup proposals (built in 5.3)
 - **Flow** (`internal/setup`): `POST …/setup` stores a pending row and enqueues `repo.setup`; the dashboard polls `GET …/setup` until it is `ready` or `failed`. A job because reading GitHub and asking the model takes longer than a request may. One proposal per repository; starting over replaces it, and the older job's result is dropped.

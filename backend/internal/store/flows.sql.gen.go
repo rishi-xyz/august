@@ -469,6 +469,68 @@ func (q *Queries) ListReplayFlows(ctx context.Context, arg ListReplayFlowsParams
 	return items, nil
 }
 
+const listRunFlowRuns = `-- name: ListRunFlowRuns :many
+SELECT fr.id, f.id AS flow_id, f.name AS flow_name, v.version AS flow_version, fr.mode, fr.status,
+  fr.duration_ms, fr.created_at,
+  (SELECT count(*) FROM steps s WHERE s.org_id = fr.org_id AND s.flow_run_id = fr.id)::integer AS steps,
+  (SELECT count(*) FROM steps s WHERE s.org_id = fr.org_id AND s.flow_run_id = fr.id AND s.healed_from IS NOT NULL)::integer AS healed_steps
+FROM flow_runs fr
+JOIN flow_versions v ON v.org_id = fr.org_id AND v.id = fr.flow_version_id
+JOIN flows f ON f.org_id = v.org_id AND f.id = v.flow_id
+WHERE fr.org_id = $1 AND fr.run_id = $2
+ORDER BY fr.id
+`
+
+type ListRunFlowRunsParams struct {
+	OrgID uuid.UUID
+	RunID uuid.UUID
+}
+
+type ListRunFlowRunsRow struct {
+	ID          uuid.UUID
+	FlowID      uuid.UUID
+	FlowName    string
+	FlowVersion int32
+	Mode        FlowRunMode
+	Status      FlowRunStatus
+	DurationMs  *int32
+	CreatedAt   time.Time
+	Steps       int32
+	HealedSteps int32
+}
+
+// The flows a run played, in order, with how many steps each took.
+func (q *Queries) ListRunFlowRuns(ctx context.Context, arg ListRunFlowRunsParams) ([]ListRunFlowRunsRow, error) {
+	rows, err := q.db.Query(ctx, listRunFlowRuns, arg.OrgID, arg.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunFlowRunsRow{}
+	for rows.Next() {
+		var i ListRunFlowRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FlowID,
+			&i.FlowName,
+			&i.FlowVersion,
+			&i.Mode,
+			&i.Status,
+			&i.DurationMs,
+			&i.CreatedAt,
+			&i.Steps,
+			&i.HealedSteps,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockFlow = `-- name: LockFlow :one
 SELECT id, org_id, repo_id, name, slug, origin, smoke, created_at FROM flows WHERE org_id = $1 AND id = $2 FOR UPDATE
 `

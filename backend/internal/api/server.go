@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/august-dev/august/backend/internal/artifact"
@@ -100,6 +101,8 @@ type Server struct {
 	Jobs  jobs.Enqueuer
 	Store *store.Store
 	Log   *slog.Logger
+	// streams counts the open run event streams (runEvents).
+	streams atomic.Int32
 }
 
 var _ StrictServerInterface = (*Server)(nil)

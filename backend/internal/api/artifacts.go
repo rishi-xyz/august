@@ -11,16 +11,11 @@ import (
 
 // ListRunArtifacts lists a run's uploaded artifacts.
 func (s *Server) ListRunArtifacts(ctx context.Context, req ListRunArtifactsRequestObject) (ListRunArtifactsResponseObject, error) {
-	a, err := access(ctx)
+	run, err := s.orgRun(ctx, req.RunId)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.Store.GetRun(ctx, store.GetRunParams{OrgID: a.Org.ID, ID: req.RunId}); errors.Is(err, store.ErrNotFound) {
-		return nil, problem(http.StatusNotFound, "no such run")
-	} else if err != nil {
-		return nil, err
-	}
-	rows, err := s.Store.ListRunArtifacts(ctx, store.ListRunArtifactsParams{OrgID: a.Org.ID, RunID: req.RunId})
+	rows, err := s.Store.ListRunArtifacts(ctx, store.ListRunArtifactsParams{OrgID: run.OrgID, RunID: run.ID})
 	if err != nil {
 		return nil, err
 	}

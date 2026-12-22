@@ -15,6 +15,13 @@ SELECT * FROM findings
 WHERE org_id = @org_id AND run_id = @run_id
 ORDER BY severity, id;
 
+-- name: ListRunEvidence :many
+-- Which artifacts back each of a run's findings.
+SELECT e.finding_id, e.artifact_id FROM finding_evidence e
+JOIN findings f ON f.org_id = e.org_id AND f.id = e.finding_id
+WHERE f.org_id = @org_id AND f.run_id = @run_id
+ORDER BY e.finding_id, e.artifact_id;
+
 -- name: FingerprintInBaseline :one
 -- Whether the repo's newest baseline (a push to the default branch whose run
 -- passed or failed), other than run_id, has this finding: then the finding

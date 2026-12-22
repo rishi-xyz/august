@@ -33,7 +33,7 @@ func (s *Server) GetRunnerConfig(ctx context.Context, _ GetRunnerConfigRequestOb
 	// run from a fork never gets them (threat T5).
 	m := llm.PurposeModels
 	cfg := RunnerConfig{
-		Run: toRun(run, clone.Repo), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: map[string]string{},
+		Run: toRun(store.GetRunViewRow{Run: run, RepoFullName: clone.Repo}), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: map[string]string{},
 		LlmModels: LLMModels{
 			Explore: m[string(LLMPurposeExplore)], Heal: m[string(LLMPurposeHeal)],
 			Judge: m[string(LLMPurposeJudge)], Triage: m[string(LLMPurposeTriage)],

@@ -67,7 +67,7 @@ func (s *Server) RegisterRunnerRun(ctx context.Context, req RegisterRunnerRunReq
 		return nil, selfHostedProblem(err)
 	}
 	return RegisterRunnerRun201JSONResponse{
-		Body:    RegisteredRun{Run: toRun(reg.Run, b.Repo), RunToken: reg.RunToken, ExpiresAt: reg.ExpiresAt},
+		Body:    RegisteredRun{Run: toRun(store.GetRunViewRow{Run: reg.Run, RepoFullName: b.Repo}), RunToken: reg.RunToken, ExpiresAt: reg.ExpiresAt},
 		Headers: RegisterRunnerRun201ResponseHeaders{CacheControl: noStoreHeader()},
 	}, nil
 }

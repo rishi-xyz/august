@@ -11,18 +11,23 @@ SELECT * FROM runs WHERE org_id = @org_id AND id = @id;
 SELECT * FROM runs WHERE org_id = @org_id AND id = @id FOR UPDATE;
 
 -- name: GetRunView :one
--- A run with its repository's name, for the API.
-SELECT sqlc.embed(r), p.full_name AS repo_full_name FROM runs r
+-- A run with its repository's name and open findings, for the API.
+SELECT sqlc.embed(r), p.full_name AS repo_full_name,
+  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = @org_id AND r.id = @id;
 
 -- name: ListRuns :many
--- Newest first, optionally for one repository. Keyset pagination: pass the
+-- Newest first, optionally for one repository or status. Keyset pagination: pass the
 -- last id of the previous page as before_id, or NULL for the first page.
-SELECT sqlc.embed(r), p.full_name AS repo_full_name FROM runs r
+SELECT sqlc.embed(r), p.full_name AS repo_full_name,
+  open_findings(r.org_id, r.id, false) AS findings, open_findings(r.org_id, r.id, true) AS new_findings
+FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
 WHERE r.org_id = @org_id
   AND (sqlc.narg(repo_id)::uuid IS NULL OR r.repo_id = sqlc.narg(repo_id)::uuid)
+  AND (sqlc.narg(status)::run_status IS NULL OR r.status = sqlc.narg(status)::run_status)
   AND (sqlc.narg(before_id)::uuid IS NULL OR r.id < sqlc.narg(before_id)::uuid)
 ORDER BY r.id DESC
 LIMIT @page_size;
@@ -56,3 +61,22 @@ RETURNING *;
 -- name: SetRunFailOn :exec
 -- Keeps the least severe new finding that fails the run, for triage.
 UPDATE runs SET fail_on = @fail_on::severity WHERE org_id = @org_id AND id = @id;
+
+-- name: ListRunPhases :many
+-- In the order they started; the enum's order breaks ties.
+SELECT phase, status, started_at, finished_at, summary FROM run_phases
+WHERE org_id = @org_id AND run_id = @run_id
+ORDER BY started_at, phase;
+
+-- name: GetRunVersion :one
+-- The run's status and a hash of everything its page shows, so a stream can
+-- tell cheaply whether anything changed.
+SELECT r.status, md5(concat_ws('|', r.status, r.cost_usd,
+  (SELECT string_agg(concat_ws(':', p.phase, p.status, p.summary), ',' ORDER BY p.phase)
+   FROM run_phases p WHERE p.org_id = r.org_id AND p.run_id = r.id),
+  (SELECT count(*) FROM flow_runs fr WHERE fr.org_id = r.org_id AND fr.run_id = r.id),
+  (SELECT string_agg(concat_ws(':', f.id, f.status, f.is_new, f.severity), ',' ORDER BY f.id)
+   FROM findings f WHERE f.org_id = r.org_id AND f.run_id = r.id)
+))::text AS version
+FROM runs r
+WHERE r.org_id = @org_id AND r.id = @id;

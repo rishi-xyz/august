@@ -241,6 +241,44 @@ func (q *Queries) ListFindingsByRun(ctx context.Context, arg ListFindingsByRunPa
 	return items, nil
 }
 
+const listRunEvidence = `-- name: ListRunEvidence :many
+SELECT e.finding_id, e.artifact_id FROM finding_evidence e
+JOIN findings f ON f.org_id = e.org_id AND f.id = e.finding_id
+WHERE f.org_id = $1 AND f.run_id = $2
+ORDER BY e.finding_id, e.artifact_id
+`
+
+type ListRunEvidenceParams struct {
+	OrgID uuid.UUID
+	RunID uuid.UUID
+}
+
+type ListRunEvidenceRow struct {
+	FindingID  uuid.UUID
+	ArtifactID uuid.UUID
+}
+
+// Which artifacts back each of a run's findings.
+func (q *Queries) ListRunEvidence(ctx context.Context, arg ListRunEvidenceParams) ([]ListRunEvidenceRow, error) {
+	rows, err := q.db.Query(ctx, listRunEvidence, arg.OrgID, arg.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunEvidenceRow{}
+	for rows.Next() {
+		var i ListRunEvidenceRow
+		if err := rows.Scan(&i.FindingID, &i.ArtifactID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSuppressions = `-- name: ListSuppressions :many
 SELECT id, org_id, repo_id, scope, fingerprint, flow_id, path_glob, reason, created_by, created_at FROM suppressions
 WHERE org_id = $1 AND (repo_id IS NULL OR repo_id = $2::uuid)

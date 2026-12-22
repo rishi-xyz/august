@@ -470,6 +470,7 @@ paths:
       x-august-capability: view
       parameters:
         - { name: repo_id, in: query, description: Only this repository's runs., schema: { type: string, format: uuid } }
+        - { name: status, in: query, description: Only runs in this status., schema: { $ref: "#/components/schemas/RunStatus" } }
         - { name: before, in: query, description: The next_before of the previous page., schema: { type: string, format: uuid } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
@@ -484,7 +485,7 @@ paths:
       - { name: run_id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: getRun
-      summary: One run
+      summary: One run with its phases and flow runs
       tags: [runs]
       x-august-capability: view
       responses:
@@ -492,7 +493,50 @@ paths:
           description: The run.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Run" }
+              schema: { $ref: "#/components/schemas/RunDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/runs/{run_id}/events:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: run_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: streamRunEvents
+      summary: Server-Sent Events that say when the run changed
+      description: >
+        Sends a `run` event (data: RunEvent) on connecting and whenever the
+        run, its phases, flow runs or findings change; read the run again to
+        see what changed. The event's id marks the state, so a reconnect with
+        Last-Event-ID repeats nothing. The stream ends when the run finishes
+        and after a few minutes at most; a browser's EventSource reconnects.
+      tags: [runs]
+      x-august-capability: view
+      parameters:
+        - { name: Last-Event-ID, in: header, description: The last event's id; sent by the browser when it reconnects., schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/runs/{run_id}/findings:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: run_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listRunFindings
+      summary: A run's findings, most severe first
+      tags: [runs]
+      x-august-capability: view
+      responses:
+        "200":
+          description: Findings.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Finding" }
         "404": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/runs/{run_id}/cancel:
     parameters:
@@ -1363,7 +1407,7 @@ components:
       enum: [cloud, selfhosted]
     Run:
       type: object
-      required: [id, repo_id, repo_full_name, trigger, head_sha, branch, mode, status, from_fork, cost_usd, created_at]
+      required: [id, repo_id, repo_full_name, trigger, head_sha, branch, mode, status, from_fork, cost_usd, findings, new_findings, created_at]
       properties:
         id: { type: string, format: uuid }
         repo_id: { type: string, format: uuid }
@@ -1377,9 +1421,54 @@ components:
         status: { $ref: "#/components/schemas/RunStatus" }
         from_fork: { type: boolean, description: A pull request from a fork; it runs without the repository's secrets. }
         cost_usd: { type: string, description: "Decimal, e.g. \"0.412300\"." }
+        findings: { type: integer, format: int32, description: Open findings the run reported; suppressed ones are not counted. }
+        new_findings: { type: integer, format: int32, description: Those of findings that the default branch's latest run does not have. }
         created_at: { type: string, format: date-time }
         started_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
+    RunDetail:
+      type: object
+      required: [run, phases, flow_runs]
+      properties:
+        run: { $ref: "#/components/schemas/Run" }
+        phases:
+          type: array
+          description: The phases reported so far, in the order they started.
+          items: { $ref: "#/components/schemas/RunPhase" }
+        flow_runs:
+          type: array
+          items: { $ref: "#/components/schemas/RunFlow" }
+    RunPhase:
+      type: object
+      required: [phase, status, summary]
+      properties:
+        phase: { $ref: "#/components/schemas/Phase" }
+        status: { $ref: "#/components/schemas/PhaseStatus" }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        summary: { type: object, additionalProperties: true, description: Counts the runner reported. }
+    RunFlow:
+      description: One flow played in a run.
+      type: object
+      required: [id, flow_id, flow_name, flow_version, mode, status, steps, healed_steps, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        flow_id: { type: string, format: uuid }
+        flow_name: { type: string }
+        flow_version: { type: integer, format: int32 }
+        mode: { $ref: "#/components/schemas/FlowRunMode" }
+        status: { $ref: "#/components/schemas/FlowRunStatus" }
+        duration_ms: { type: integer, format: int32 }
+        steps: { type: integer, format: int32, description: Steps recorded. }
+        healed_steps: { type: integer, format: int32, description: Steps whose target was replaced by healing. }
+        created_at: { type: string, format: date-time }
+    RunEvent:
+      description: Data of a `run` event on a run's event stream.
+      type: object
+      required: [status, finished]
+      properties:
+        status: { $ref: "#/components/schemas/RunStatus" }
+        finished: { type: boolean, description: "The run is over: this is the stream's last event, so close it instead of reconnecting." }
     RunPage:
       type: object
       required: [runs]
@@ -1557,7 +1646,7 @@ components:
     Finding:
       description: Normalized result shared by every phase (.docs/03-architecture/test-phases.md).
       type: object
-      required: [id, run_id, phase, kind, severity, title, fingerprint, confidence, status]
+      required: [id, run_id, phase, kind, severity, title, fingerprint, confidence, status, is_new]
       properties:
         id: { type: string, format: uuid }
         run_id: { type: string, format: uuid }
@@ -1587,6 +1676,7 @@ components:
         confidence: { type: number, minimum: 0, maximum: 1 }
         reproduction: { $ref: "#/components/schemas/Reproduction" }
         status: { $ref: "#/components/schemas/FindingStatus" }
+        is_new: { type: boolean, description: The default branch's latest run does not have it. }
     LocatorKind:
       description: How a target names its element, most stable first (agent/src/locator/strategy.ts).
       type: string

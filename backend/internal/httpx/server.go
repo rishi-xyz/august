@@ -15,6 +15,18 @@ import (
 // shutdownTimeout bounds how long in-flight requests may finish after a stop signal.
 const shutdownTimeout = 15 * time.Second
 
+// drainKey holds the channel Draining returns.
+type drainKey struct{}
+
+// Draining is closed when the server serving ctx's request starts to shut
+// down. A handler that would outlive shutdownTimeout, such as an event
+// stream, returns then; ordinary requests are left to finish. It is nil,
+// which never fires, outside Serve.
+func Draining(ctx context.Context) <-chan struct{} {
+	ch, _ := ctx.Value(drainKey{}).(chan struct{})
+	return ch
+}
+
 // NewServer returns an http.Server with conservative timeouts so slow or
 // malicious clients cannot hold connections open indefinitely.
 func NewServer(addr string, h http.Handler) *http.Server {
@@ -31,6 +43,11 @@ func NewServer(addr string, h http.Handler) *http.Server {
 // Serve runs srv on ln until ctx is canceled, then shuts it down gracefully.
 // It returns nil after a clean shutdown.
 func Serve(ctx context.Context, srv *http.Server, ln net.Listener, log *slog.Logger) error {
+	drain := make(chan struct{})
+	srv.BaseContext = func(net.Listener) context.Context {
+		return context.WithValue(context.Background(), drainKey{}, drain)
+	}
+	srv.RegisterOnShutdown(func() { close(drain) })
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("http server listening", slog.String("addr", ln.Addr().String()))
