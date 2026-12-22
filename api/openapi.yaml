@@ -437,6 +437,37 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/repos/{repo_id}/setup/dry-run:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: repo_id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: startDryRun
+      summary: Boot the proposed august.yml in a sandbox, before the repository has it
+      description: >
+        Queues a cloud run at the proposal's commit that only boots the app: no
+        tests, flows or scans. It is not shown on GitHub or in the findings
+        inbox. 409 when setup_id is not the current, ready proposal, or while
+        its last dry run is still going. Works with runs off for the repository.
+      tags: [github]
+      x-august-capability: manage_repos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [setup_id]
+              properties:
+                setup_id: { type: string, format: uuid, description: "The proposal the person has read (RepoSetup.id)." }
+      responses:
+        "201":
+          description: The queued run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/repos/{repo_id}/secrets:
     parameters:
       - $ref: "#/components/parameters/OrgSlug"
@@ -1381,6 +1412,9 @@ components:
           type: array
           items: { type: string }
         error: { type: string, description: "Why it failed, when status is failed." }
+        dry_run:
+          description: The latest dry run of this proposal; absent before the first.
+          allOf: [{ $ref: "#/components/schemas/Run" }]
         created_at: { type: string, format: date-time }
     Capability:
       description: Something a role may do in an org (backend/internal/rbac).
@@ -1570,7 +1604,7 @@ components:
       enum: [cloud, selfhosted]
     Run:
       type: object
-      required: [id, repo_id, repo_full_name, trigger, head_sha, branch, mode, status, from_fork, cost_usd, findings, new_findings, created_at]
+      required: [id, repo_id, repo_full_name, trigger, head_sha, branch, mode, status, from_fork, dry_run, cost_usd, findings, new_findings, created_at]
       properties:
         id: { type: string, format: uuid }
         repo_id: { type: string, format: uuid }
@@ -1583,6 +1617,7 @@ components:
         mode: { $ref: "#/components/schemas/RunMode" }
         status: { $ref: "#/components/schemas/RunStatus" }
         from_fork: { type: boolean, description: A pull request from a fork; it runs without the repository's secrets. }
+        dry_run: { type: boolean, description: It only booted a proposed august.yml that the repository may not have. }
         cost_usd: { type: string, description: "Decimal, e.g. \"0.412300\"." }
         findings: { type: integer, format: int32, description: Open findings the run reported; suppressed ones are not counted. }
         new_findings: { type: integer, format: int32, description: Those of findings that the default branch's latest run does not have. }
@@ -1696,6 +1731,9 @@ components:
           type: object
           additionalProperties: { type: string }
           description: The repository's secrets by name. Empty for a run from a fork.
+        dry_run_config:
+          type: string
+          description: Set for a dry run, which boots the app with this august.yml instead of the repository's and tests nothing.
     PhaseStatus:
       type: string
       enum: [pending, running, passed, failed, skipped]

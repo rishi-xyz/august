@@ -157,6 +157,6 @@ func toRun(v store.GetRunViewRow) Run {
 	return Run{
 		Id: r.ID, RepoId: r.RepoID, RepoFullName: v.RepoFullName, Findings: v.Findings, NewFindings: v.NewFindings, Trigger: RunTrigger(r.Trigger), PrNumber: r.PrNumber,
 		HeadSha: r.HeadSha, BaseSha: r.BaseSha, Branch: r.Branch, Mode: RunMode(r.Mode), Status: RunStatus(r.Status),
-		FromFork: r.FromFork, CostUsd: r.CostUsd.StringFixed(6), CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		FromFork: r.FromFork, DryRun: r.DryRunConfig != nil, CostUsd: r.CostUsd.StringFixed(6), CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 	}
 }

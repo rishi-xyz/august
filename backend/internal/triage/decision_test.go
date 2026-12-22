@@ -162,8 +162,20 @@ func TestDecideRefuses(t *testing.T) {
 	}
 }
 
+// block runs p and ends it with a boot blocker.
+func (e env) block(t *testing.T, p store.CreateRunParams, fingerprint string) {
+	t.Helper()
+	run := testutil.BootRun(t, e.db, e.q, p)
+	f := bug(fingerprint, store.SeverityCritical)
+	f.Phase, f.Kind = store.PhaseBoot, store.FindingKindBlocker
+	if _, err := e.results.Record(t.Context(), run, []results.Finding{f}, store.SeverityHigh); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestInboxIsCurrent: the inbox has each problem once, from the newest tested
-// run of each branch and pull request; a blocked run does not empty it.
+// run of each branch and pull request; a blocked run does not empty it, and
+// a dry run neither adds to it nor hides anything.
 func TestInboxIsCurrent(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, "")
@@ -179,18 +191,11 @@ func TestInboxIsCurrent(t *testing.T) {
 	e.run(t, e.prRun(), store.SeverityHigh)
 	want("the pull request fixed", "fp-1", "fp-2")
 
-	blocked, err := e.db.CreateRun(t.Context(), e.fx.PushRun())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if blocked, err = testutil.Move(t, e.db, e.q, blocked, store.RunStatusBooting); err != nil {
-		t.Fatal(err)
-	}
-	blocker := bug("fp-boot", store.SeverityCritical)
-	blocker.Phase, blocker.Kind = store.PhaseBoot, store.FindingKindBlocker
-	if _, err := e.results.Record(t.Context(), blocked, []results.Finding{blocker}, store.SeverityHigh); err != nil {
-		t.Fatal(err)
-	}
+	dry := testutil.DryRun(e.fx.Org.ID, e.fx.Repo.ID, "version: 1\n")
+	e.block(t, dry, "fp-dry")
+	e.run(t, dry, store.SeverityHigh)
+	want("dry runs of a proposal", "fp-1", "fp-2")
+	e.block(t, e.fx.PushRun(), "fp-boot")
 	want("main blocked", "fp-boot", "fp-1", "fp-2")
 	e.run(t, e.fx.PushRun(), store.SeverityHigh, bug("fp-2", store.SeverityLow))
 	want("main boots again", "fp-2")

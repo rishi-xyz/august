@@ -13,21 +13,22 @@ import (
 )
 
 const createRun = `-- name: CreateRun :one
-INSERT INTO runs (org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, from_fork)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on
+INSERT INTO runs (org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, from_fork, dry_run_config)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on, dry_run_config
 `
 
 type CreateRunParams struct {
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Trigger  RunTrigger
-	PrNumber *int32
-	HeadSha  string
-	BaseSha  *string
-	Branch   string
-	Mode     RunMode
-	FromFork bool
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Trigger      RunTrigger
+	PrNumber     *int32
+	HeadSha      string
+	BaseSha      *string
+	Branch       string
+	Mode         RunMode
+	FromFork     bool
+	DryRunConfig *string
 }
 
 func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, error) {
@@ -41,6 +42,7 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, erro
 		arg.Branch,
 		arg.Mode,
 		arg.FromFork,
+		arg.DryRunConfig,
 	)
 	var i Run
 	err := row.Scan(
@@ -62,12 +64,13 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, erro
 		&i.FinishedAt,
 		&i.FromFork,
 		&i.FailOn,
+		&i.DryRunConfig,
 	)
 	return i, err
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on FROM runs WHERE org_id = $1 AND id = $2
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on, dry_run_config FROM runs WHERE org_id = $1 AND id = $2
 `
 
 type GetRunParams struct {
@@ -97,6 +100,7 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (Run, error) {
 		&i.FinishedAt,
 		&i.FromFork,
 		&i.FailOn,
+		&i.DryRunConfig,
 	)
 	return i, err
 }
@@ -133,7 +137,7 @@ func (q *Queries) GetRunVersion(ctx context.Context, arg GetRunVersionParams) (G
 }
 
 const getRunView = `-- name: GetRunView :one
-SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name,
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, r.dry_run_config, p.full_name AS repo_full_name,
   unresolved_findings(r.org_id, r.id, false) AS findings, unresolved_findings(r.org_id, r.id, true) AS new_findings
 FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
@@ -175,6 +179,7 @@ func (q *Queries) GetRunView(ctx context.Context, arg GetRunViewParams) (GetRunV
 		&i.Run.FinishedAt,
 		&i.Run.FromFork,
 		&i.Run.FailOn,
+		&i.Run.DryRunConfig,
 		&i.RepoFullName,
 		&i.Findings,
 		&i.NewFindings,
@@ -229,7 +234,7 @@ func (q *Queries) ListRunPhases(ctx context.Context, arg ListRunPhasesParams) ([
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, p.full_name AS repo_full_name,
+SELECT r.id, r.org_id, r.repo_id, r.trigger, r.pr_number, r.head_sha, r.base_sha, r.branch, r.mode, r.status, r.check_run_id, r.comment_id, r.cost_usd, r.created_at, r.started_at, r.finished_at, r.from_fork, r.fail_on, r.dry_run_config, p.full_name AS repo_full_name,
   unresolved_findings(r.org_id, r.id, false) AS findings, unresolved_findings(r.org_id, r.id, true) AS new_findings
 FROM runs r
 JOIN repos p ON p.org_id = r.org_id AND p.id = r.repo_id
@@ -292,6 +297,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 			&i.Run.FinishedAt,
 			&i.Run.FromFork,
 			&i.Run.FailOn,
+			&i.Run.DryRunConfig,
 			&i.RepoFullName,
 			&i.Findings,
 			&i.NewFindings,
@@ -345,7 +351,7 @@ func (q *Queries) ListStuckRuns(ctx context.Context, arg ListStuckRunsParams) ([
 }
 
 const lockActivePRRuns = `-- name: LockActivePRRuns :many
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on FROM runs
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on, dry_run_config FROM runs
 WHERE repo_id = $1 AND pr_number = $2 AND status IN ('queued', 'booting', 'testing')
 ORDER BY id
 FOR UPDATE
@@ -385,6 +391,7 @@ func (q *Queries) LockActivePRRuns(ctx context.Context, arg LockActivePRRunsPara
 			&i.FinishedAt,
 			&i.FromFork,
 			&i.FailOn,
+			&i.DryRunConfig,
 		); err != nil {
 			return nil, err
 		}
@@ -397,7 +404,7 @@ func (q *Queries) LockActivePRRuns(ctx context.Context, arg LockActivePRRunsPara
 }
 
 const lockRun = `-- name: LockRun :one
-SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on FROM runs WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on, dry_run_config FROM runs WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockRunParams struct {
@@ -428,6 +435,7 @@ func (q *Queries) LockRun(ctx context.Context, arg LockRunParams) (Run, error) {
 		&i.FinishedAt,
 		&i.FromFork,
 		&i.FailOn,
+		&i.DryRunConfig,
 	)
 	return i, err
 }
@@ -455,7 +463,7 @@ UPDATE runs SET
   finished_at = CASE WHEN $1::run_status IN ('passed', 'failed', 'blocked', 'canceled', 'timed_out')
                      THEN now() ELSE finished_at END
 WHERE org_id = $2 AND id = $3 AND status = $4::run_status
-RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on
+RETURNING id, org_id, repo_id, trigger, pr_number, head_sha, base_sha, branch, mode, status, check_run_id, comment_id, cost_usd, created_at, started_at, finished_at, from_fork, fail_on, dry_run_config
 `
 
 type TransitionRunStatusParams struct {
@@ -495,6 +503,7 @@ func (q *Queries) TransitionRunStatus(ctx context.Context, arg TransitionRunStat
 		&i.FinishedAt,
 		&i.FromFork,
 		&i.FailOn,
+		&i.DryRunConfig,
 	)
 	return i, err
 }

@@ -38,8 +38,8 @@ LIMIT 1;
 UPDATE runs SET comment_id = @comment_id WHERE org_id = @org_id AND id = @id;
 
 -- name: LatestRunForSHA :one
--- The newest run of a commit, for "Re-run" on GitHub.
+-- The newest run of a commit, for "Re-run" on GitHub, which knows no dry runs.
 SELECT * FROM runs
-WHERE org_id = @org_id AND repo_id = @repo_id AND head_sha = @head_sha
+WHERE org_id = @org_id AND repo_id = @repo_id AND head_sha = @head_sha AND dry_run_config IS NULL
 ORDER BY id DESC
 LIMIT 1;

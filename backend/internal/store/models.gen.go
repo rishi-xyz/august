@@ -1577,27 +1577,29 @@ type RepoSetup struct {
 	Error          string
 	CreatedAt      time.Time
 	FinishedAt     *time.Time
+	DryRunID       *uuid.UUID
 }
 
 type Run struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Trigger    RunTrigger
-	PrNumber   *int32
-	HeadSha    string
-	BaseSha    *string
-	Branch     string
-	Mode       RunMode
-	Status     RunStatus
-	CheckRunID *int64
-	CommentID  *int64
-	CostUsd    decimal.Decimal
-	CreatedAt  time.Time
-	StartedAt  *time.Time
-	FinishedAt *time.Time
-	FromFork   bool
-	FailOn     *Severity
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Trigger      RunTrigger
+	PrNumber     *int32
+	HeadSha      string
+	BaseSha      *string
+	Branch       string
+	Mode         RunMode
+	Status       RunStatus
+	CheckRunID   *int64
+	CommentID    *int64
+	CostUsd      decimal.Decimal
+	CreatedAt    time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
+	FromFork     bool
+	FailOn       *Severity
+	DryRunConfig *string
 }
 
 type RunPhase struct {

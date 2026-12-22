@@ -1391,6 +1391,9 @@ type RepoSetup struct {
 	// CurrentPath Where the repository already has an august.yml
 	CurrentPath *string `json:"current_path,omitempty"`
 
+	// DryRun The latest dry run of this proposal; absent before the first.
+	DryRun *Run `json:"dry_run,omitempty"`
+
 	// Error Why it failed, when status is failed.
 	Error *string `json:"error,omitempty"`
 
@@ -1432,6 +1435,9 @@ type Run struct {
 	// CostUsd Decimal, e.g. "0.412300".
 	CostUsd   string    `json:"cost_usd"`
 	CreatedAt time.Time `json:"created_at"`
+
+	// DryRun It only booted a proposed august.yml that the repository may not have.
+	DryRun bool `json:"dry_run"`
 
 	// Findings Open findings the run reported; suppressed ones are not counted.
 	Findings   int32      `json:"findings"`
@@ -1531,6 +1537,9 @@ type RunnerConfig struct {
 
 	// CloneUrl HTTPS URL to fetch head_sha from.
 	CloneUrl string `json:"clone_url"`
+
+	// DryRunConfig Set for a dry run, which boots the app with this august.yml instead of the repository's and tests nothing.
+	DryRunConfig *string `json:"dry_run_config,omitempty"`
 
 	// LlmModels The model the agent calls for each LLMPurpose, all offered by the LLM gateway.
 	LlmModels LLMModels `json:"llm_models"`
@@ -1908,6 +1917,12 @@ type GetMetricsParams struct {
 	RepoId *openapi_types.UUID `form:"repo_id,omitempty" json:"repo_id,omitempty"`
 }
 
+// StartDryRunJSONBody defines body for StartDryRun for application/json ContentType.
+type StartDryRunJSONBody struct {
+	// SetupId The proposal the person has read (RepoSetup.id).
+	SetupId openapi_types.UUID `json:"setup_id"`
+}
+
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	// RepoId Only this repository's runs.
@@ -2012,6 +2027,9 @@ type StartRunJSONRequestBody = StartRun
 
 // PutSecretJSONRequestBody defines body for PutSecret for application/json ContentType.
 type PutSecretJSONRequestBody = PutSecret
+
+// StartDryRunJSONRequestBody defines body for StartDryRun for application/json ContentType.
+type StartDryRunJSONRequestBody StartDryRunJSONBody
 
 // CreateAPITokenJSONRequestBody defines body for CreateAPIToken for application/json ContentType.
 type CreateAPITokenJSONRequestBody = CreateAPIToken
@@ -2804,6 +2822,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup (the `StartRepoSetup` operationId).
 	StartRepoSetup(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartDryRunWithBody Boot the proposed august.yml in a sandbox, before the repository has it
+	//
+	// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+	StartDryRunWithBody(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartDryRun Boot the proposed august.yml in a sandbox, before the repository has it
+	//
+	// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+	StartDryRun(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body StartDryRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRuns The org's runs, newest first
 	//
@@ -3942,6 +3978,44 @@ func (c *Client) GetRepoSetup(ctx context.Context, org OrgSlug, repoId openapi_t
 // Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup (the `StartRepoSetup` operationId).
 func (c *Client) StartRepoSetup(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStartRepoSetupRequest(c.Server, org, repoId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartDryRunWithBody Boot the proposed august.yml in a sandbox, before the repository has it
+//
+// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+func (c *Client) StartDryRunWithBody(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDryRunRequestWithBody(c.Server, org, repoId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartDryRun Boot the proposed august.yml in a sandbox, before the repository has it
+//
+// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+func (c *Client) StartDryRun(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body StartDryRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDryRunRequest(c.Server, org, repoId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6482,6 +6556,60 @@ func NewStartRepoSetupRequest(server string, org OrgSlug, repoId openapi_types.U
 	return req, nil
 }
 
+// NewStartDryRunRequest calls the generic StartDryRun builder with application/json body
+func NewStartDryRunRequest(server string, org OrgSlug, repoId openapi_types.UUID, body StartDryRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartDryRunRequestWithBody(server, org, repoId, "application/json", bodyReader)
+}
+
+// NewStartDryRunRequestWithBody constructs an http.Request for the StartDryRun method, with any body, and a specified content type
+func NewStartDryRunRequestWithBody(server string, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo_id", repoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/repos/" + pathParam1 + "/setup/dry-run"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListRunsRequest constructs an http.Request for the ListRuns method
 func NewListRunsRequest(server string, org OrgSlug, params *ListRunsParams) (*http.Request, error) {
 	var err error
@@ -8049,6 +8177,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup (the `StartRepoSetup` operationId).
 	StartRepoSetupWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*StartRepoSetupResponse, error)
+
+	// StartDryRunWithBodyWithResponse Boot the proposed august.yml in a sandbox, before the repository has it
+	//
+	// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+	StartDryRunWithBodyWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDryRunResponse, error)
+
+	// StartDryRunWithResponse Boot the proposed august.yml in a sandbox, before the repository has it
+	//
+	// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+	StartDryRunWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body StartDryRunJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDryRunResponse, error)
 
 	// ListRunsWithResponse The org's runs, newest first
 	//
@@ -10449,6 +10595,61 @@ func (r StartRepoSetupResponse) ContentType() string {
 	return ""
 }
 
+type StartDryRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Run
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartDryRunResponse) GetJSON201() *Run {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartDryRunResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartDryRunResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r StartDryRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartDryRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartDryRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartDryRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRunsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12523,6 +12724,36 @@ func (c *ClientWithResponses) StartRepoSetupWithResponse(ctx context.Context, or
 	return ParseStartRepoSetupResponse(rsp)
 }
 
+// StartDryRunWithBodyWithResponse Boot the proposed august.yml in a sandbox, before the repository has it
+//
+// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+func (c *ClientWithResponses) StartDryRunWithBodyWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDryRunResponse, error) {
+	rsp, err := c.StartDryRunWithBody(ctx, org, repoId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDryRunResponse(rsp)
+}
+
+// StartDryRunWithResponse Boot the proposed august.yml in a sandbox, before the repository has it
+//
+// Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup/dry-run (the `StartDryRun` operationId).
+func (c *ClientWithResponses) StartDryRunWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body StartDryRunJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDryRunResponse, error) {
+	rsp, err := c.StartDryRun(ctx, org, repoId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDryRunResponse(rsp)
+}
+
 // ListRunsWithResponse The org's runs, newest first
 //
 // Returns a wrapper object for the known response body format(s).
@@ -14546,6 +14777,46 @@ func ParseStartRepoSetupResponse(rsp *http.Response) (*StartRepoSetupResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartDryRunResponse parses an HTTP response from a StartDryRunWithResponse call
+func ParseStartDryRunResponse(rsp *http.Response) (*StartDryRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartDryRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Run
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

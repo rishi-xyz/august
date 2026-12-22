@@ -2,11 +2,13 @@ package setup
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
@@ -223,5 +225,35 @@ func TestReplaced(t *testing.T) {
 	}
 	if got := e.load(t); got.ID != next.ID || got.Status != store.SetupStatusPending {
 		t.Errorf("setup = %s %s, want the newer one, pending", got.ID, got.Status)
+	}
+}
+
+// TestDryRun: a proposal can be tried again once its dry run is over, and a
+// new proposal starts without one.
+func TestDryRun(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false, nextApp)
+	row := e.propose(t)
+	try := func(id uuid.UUID) (store.Run, error) { return e.svc.DryRun(t.Context(), row.OrgID, row.RepoID, id) }
+	run, err := try(row.ID)
+	if err != nil || run.DryRunConfig == nil || *run.DryRunConfig != row.Config || run.HeadSha != *row.HeadSha {
+		t.Fatalf("DryRun = %+v, %v", run, err)
+	}
+	if _, err := try(row.ID); !errors.Is(err, ErrDryRunStarted) {
+		t.Errorf("while it is going: %v, want ErrDryRunStarted", err)
+	}
+	if _, err := testutil.Move(t, e.db, testutil.NewInserter(t, e.db), run, store.RunStatusCanceled); err != nil {
+		t.Fatal(err)
+	}
+	again, err := try(row.ID)
+	if got := e.load(t).DryRunID; err != nil || got == nil || *got != again.ID {
+		t.Errorf("the setup's dry run = %v, want %s (%v)", got, again.ID, err)
+	}
+	e.start(t)
+	if got := e.load(t); got.DryRunID != nil {
+		t.Errorf("a new proposal has the dry run %s", got.DryRunID)
+	}
+	if _, err := try(row.ID); !errors.Is(err, ErrReplaced) {
+		t.Errorf("the replaced proposal: %v, want ErrReplaced", err)
 	}
 }

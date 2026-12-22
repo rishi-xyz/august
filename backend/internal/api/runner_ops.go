@@ -35,7 +35,7 @@ func (s *Server) GetRunnerConfig(ctx context.Context, _ GetRunnerConfigRequestOb
 	}
 	m := llm.PurposeModels
 	cfg := RunnerConfig{
-		Run: toRun(store.GetRunViewRow{Run: run, RepoFullName: clone.Repo}), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: values,
+		Run: toRun(store.GetRunViewRow{Run: run, RepoFullName: clone.Repo}), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: values, DryRunConfig: run.DryRunConfig,
 		LlmModels: LLMModels{
 			Explore: m[string(LLMPurposeExplore)], Heal: m[string(LLMPurposeHeal)],
 			Judge: m[string(LLMPurposeJudge)], Triage: m[string(LLMPurposeTriage)],

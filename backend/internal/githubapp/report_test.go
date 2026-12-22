@@ -155,9 +155,19 @@ func TestReportSkips(t *testing.T) {
 		t.Errorf("push run check = %+v", c)
 	}
 
+	// A dry run of a proposed august.yml reports nothing.
+	dry, err := e.store.CreateRun(t.Context(), testutil.DryRun(pushRun.OrgID, pushRun.RepoID, "version: 1\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.report(t, dry)
+	if n := len(e.gh.CheckRuns(webRepo)); n != 1 {
+		t.Errorf("%d check runs after a dry run, want 1", n)
+	}
+
 	// A canceled PR run gets a cancelled check and no comment.
 	pr := e.prRun(t, "opened")
-	err := e.store.WithTx(t.Context(), func(tx *store.Tx) error {
+	err = e.store.WithTx(t.Context(), func(tx *store.Tx) error {
 		_, err := orchestrator.Cancel(t.Context(), tx, e.jobs, pr)
 		return err
 	})
@@ -233,6 +243,12 @@ func TestRerunWebhooks(t *testing.T) {
 	t.Parallel()
 	e, pr := rerunEnv(t)
 	event := checkEvent
+	// The suite reruns the commit's newest run that GitHub knows, not a dry run.
+	dry := testutil.DryRun(pr.OrgID, pr.RepoID, "version: 1\n")
+	dry.HeadSha = sha1
+	if _, err := e.store.CreateRun(t.Context(), dry); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.send(t, "check_run", event("check_run", "rerequested", "external_id", pr.ID.String())); err != nil {
 		t.Fatal(err)
 	}
@@ -240,8 +256,8 @@ func TestRerunWebhooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	runs := e.runs(t)
-	if len(runs) != 4 {
-		t.Fatalf("%d runs, want 4", len(runs))
+	if len(runs) != 5 {
+		t.Fatalf("%d runs, want 5", len(runs))
 	}
 	pushAgain, prAgain := runs[0], runs[1]
 	if prAgain.Trigger != store.RunTriggerPullRequest || *prAgain.PrNumber != 7 || prAgain.HeadSha != sha2 || *prAgain.BaseSha != sha1 {

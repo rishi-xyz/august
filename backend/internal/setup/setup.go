@@ -5,8 +5,9 @@
 // proposal for the dashboard.
 //
 // A proposal is text for a person to read and add to the repository
-// themselves. Nothing here writes to GitHub, runs the repository's code or
-// starts a run with the proposal (.docs/rules/coding/ai-safety.md).
+// themselves. Nothing here writes to GitHub or runs the repository's code,
+// and proposing never starts a run: only a person who read the proposal can
+// have it booted, in a sandbox (Service.DryRun, .docs/rules/coding/ai-safety.md).
 package setup
 
 import (

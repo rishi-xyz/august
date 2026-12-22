@@ -74,6 +74,9 @@ type Options struct {
 	// Select picks the approved flows to replay; nil replays them all.
 	// A cloud run diffs its commits (impact mode, Job).
 	Select func(context.Context, []client.ReplayFlow) impact.Selection
+	// BootOnly ends the run once the app is healthy: nothing is tested (a
+	// dry run of a proposed august.yml).
+	BootOnly bool
 	// Blocker, when set, is why the app cannot even be booted (the clone
 	// failed, august.yml is invalid): the run reports it and nothing else.
 	Blocker *result.Blocker
@@ -234,6 +237,9 @@ func (r *run) test(ctx context.Context) error {
 	sb = r.redact.Sandbox(sb)
 	booted, err := boot.Boot(ctx, sb, boot.Request{
 		Root: r.o.Root, Config: r.o.Config, Secrets: secrets, ToolImage: r.o.RunnerImage,
+		OnStep: func(s result.Step) {
+			r.progress(ctx, client.RunnerEvent{Phase: client.PhaseBoot, Status: client.PhaseStatusRunning, Summary: &map[string]any{"step": s}})
+		},
 	})
 	if be, ok := errors.AsType[*boot.Error](err); ok {
 		r.block(ctx, be.Blocker)
@@ -243,6 +249,9 @@ func (r *run) test(ctx context.Context) error {
 		return fmt.Errorf("boot: %w", err)
 	}
 	r.phase(ctx, client.RunnerEvent{Phase: client.PhaseBoot, Status: client.PhaseStatusPassed})
+	if r.o.BootOnly {
+		return nil
+	}
 	for _, phase := range []func(context.Context, sandbox.Sandbox, *boot.Result) error{r.tests, r.flows, r.security} {
 		if err := phase(ctx, sb, booted); err != nil {
 			return err

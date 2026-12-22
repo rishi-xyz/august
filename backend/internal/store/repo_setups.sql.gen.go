@@ -71,7 +71,7 @@ func (q *Queries) FinishRepoSetup(ctx context.Context, arg FinishRepoSetupParams
 }
 
 const getRepoSetup = `-- name: GetRepoSetup :one
-SELECT repo_id, org_id, id, requested_by, status, branch, head_sha, current_path, current_content, config, source, notes, warnings, secrets, error, created_at, finished_at FROM repo_setups WHERE org_id = $1 AND repo_id = $2
+SELECT repo_id, org_id, id, requested_by, status, branch, head_sha, current_path, current_content, config, source, notes, warnings, secrets, error, created_at, finished_at, dry_run_id FROM repo_setups WHERE org_id = $1 AND repo_id = $2
 `
 
 type GetRepoSetupParams struct {
@@ -100,8 +100,60 @@ func (q *Queries) GetRepoSetup(ctx context.Context, arg GetRepoSetupParams) (Rep
 		&i.Error,
 		&i.CreatedAt,
 		&i.FinishedAt,
+		&i.DryRunID,
 	)
 	return i, err
+}
+
+const lockRepoSetup = `-- name: LockRepoSetup :one
+SELECT repo_id, org_id, id, requested_by, status, branch, head_sha, current_path, current_content, config, source, notes, warnings, secrets, error, created_at, finished_at, dry_run_id FROM repo_setups WHERE org_id = $1 AND repo_id = $2 FOR UPDATE
+`
+
+type LockRepoSetupParams struct {
+	OrgID  uuid.UUID
+	RepoID uuid.UUID
+}
+
+// As GetRepoSetup, locked until the transaction ends.
+func (q *Queries) LockRepoSetup(ctx context.Context, arg LockRepoSetupParams) (RepoSetup, error) {
+	row := q.db.QueryRow(ctx, lockRepoSetup, arg.OrgID, arg.RepoID)
+	var i RepoSetup
+	err := row.Scan(
+		&i.RepoID,
+		&i.OrgID,
+		&i.ID,
+		&i.RequestedBy,
+		&i.Status,
+		&i.Branch,
+		&i.HeadSha,
+		&i.CurrentPath,
+		&i.CurrentContent,
+		&i.Config,
+		&i.Source,
+		&i.Notes,
+		&i.Warnings,
+		&i.Secrets,
+		&i.Error,
+		&i.CreatedAt,
+		&i.FinishedAt,
+		&i.DryRunID,
+	)
+	return i, err
+}
+
+const setSetupDryRun = `-- name: SetSetupDryRun :exec
+UPDATE repo_setups SET dry_run_id = $1 WHERE org_id = $2 AND id = $3
+`
+
+type SetSetupDryRunParams struct {
+	DryRunID *uuid.UUID
+	OrgID    uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetSetupDryRun(ctx context.Context, arg SetSetupDryRunParams) error {
+	_, err := q.db.Exec(ctx, setSetupDryRun, arg.DryRunID, arg.OrgID, arg.ID)
+	return err
 }
 
 const startRepoSetup = `-- name: StartRepoSetup :one
@@ -110,9 +162,9 @@ VALUES ($1, $2, $3, $4)
 ON CONFLICT (repo_id) DO UPDATE
   SET id = uuidv7(), requested_by = EXCLUDED.requested_by, status = 'pending', branch = EXCLUDED.branch,
       head_sha = NULL, current_path = '', current_content = '', config = '', source = 'detection', notes = '[]',
-      warnings = '{}', secrets = '{}', error = '', created_at = now(), finished_at = NULL
+      warnings = '{}', secrets = '{}', error = '', created_at = now(), finished_at = NULL, dry_run_id = NULL
   WHERE repo_setups.org_id = EXCLUDED.org_id
-RETURNING repo_id, org_id, id, requested_by, status, branch, head_sha, current_path, current_content, config, source, notes, warnings, secrets, error, created_at, finished_at
+RETURNING repo_id, org_id, id, requested_by, status, branch, head_sha, current_path, current_content, config, source, notes, warnings, secrets, error, created_at, finished_at, dry_run_id
 `
 
 type StartRepoSetupParams struct {
@@ -149,6 +201,7 @@ func (q *Queries) StartRepoSetup(ctx context.Context, arg StartRepoSetupParams) 
 		&i.Error,
 		&i.CreatedAt,
 		&i.FinishedAt,
+		&i.DryRunID,
 	)
 	return i, err
 }

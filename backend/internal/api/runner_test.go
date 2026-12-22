@@ -47,6 +47,13 @@ func newRunnerEnv(t *testing.T, opts ...func(*Options)) runnerEnv {
 	return e
 }
 
+// bootRun creates the run p describes, moves it to booting and mints its token.
+func (e runnerEnv) bootRun(t *testing.T, p store.CreateRunParams) (store.Run, string) {
+	t.Helper()
+	run := testutil.BootRun(t, e.db, testutil.NewInserter(t, e.db), p)
+	return run, e.mint(t, run, time.Hour)
+}
+
 // mint gives run a new token, as the orchestrator does before launching.
 func (e runnerEnv) mint(t *testing.T, run store.Run, ttl time.Duration) string {
 	t.Helper()
@@ -148,6 +155,20 @@ func TestRunnerConfig(t *testing.T) {
 	want := testutil.FakeTokenScope{RepositoryIDs: []int64{src.GithubRepoID}, Permissions: map[string]string{"contents": "read"}}
 	if got := e.gh.TokenScope(*cfg.CloneToken); !reflect.DeepEqual(got, want) {
 		t.Errorf("clone token scope = %+v, want %+v", got, want)
+	}
+}
+
+// TestRunnerConfigDryRun: a dry run's config carries the august.yml to boot.
+func TestRunnerConfigDryRun(t *testing.T) {
+	t.Parallel()
+	e := newRunnerEnv(t)
+	const yml = "version: 1\n"
+	run, tok := e.bootRun(t, testutil.DryRun(e.a.OrgID, e.a.RepoID, yml))
+	if _, cfg := e.config(t, tok, run); !cfg.Run.DryRun || cfg.DryRunConfig == nil || *cfg.DryRunConfig != yml {
+		t.Errorf("dry run config = %+v", cfg)
+	}
+	if _, cfg := e.config(t, e.tokA, e.a); cfg.Run.DryRun || cfg.DryRunConfig != nil {
+		t.Errorf("another run's config = %+v", cfg)
 	}
 }
 

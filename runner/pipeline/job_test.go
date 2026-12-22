@@ -60,6 +60,20 @@ func startJob(t *testing.T, cloneURL, head string) (*fakeAPI, JobOptions) {
 	}
 }
 
+// runJob runs o in a real sandbox and checks that it ends as want, with its
+// results sent.
+func runJob(t *testing.T, o JobOptions, want Status) {
+	t.Helper()
+	o.Provider, o.RunnerImage = sandboxtest.Waiting(testbox.Provider(t)), dockertest.RunnerImage(t)
+	res, err := Job(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != want || res.Blocker != nil || res.Uploaded == nil {
+		t.Fatalf("result = %+v (blocker %+v); want %s and uploaded", res, res.Blocker, want)
+	}
+}
+
 // TestJob runs a cloud run end to end: config with the run token, the
 // clone, august.yml from the commit, the pipeline, and results back with
 // the same token, without registering.
@@ -73,14 +87,7 @@ func TestJob(t *testing.T) {
 	f, o := startJob(t, url, shas[0])
 	const secret = "sk_test_made_up"
 	f.config.Secrets["STRIPE_KEY"] = secret
-	o.Provider, o.RunnerImage = sandboxtest.Waiting(testbox.Provider(t)), dockertest.RunnerImage(t)
-	res, err := Job(t.Context(), o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Status != StatusFailed || res.Blocker != nil || res.Uploaded == nil {
-		t.Fatalf("result = %+v (blocker %+v); want failed by the test, uploaded", res, res.Blocker)
-	}
+	runJob(t, o, StatusFailed)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, want := range []string{"GET /v1/runner/runs/{run}/config", "GET /v1/runner/runs/{run}/flows", "POST /v1/runner/runs/{run}/results"} {
@@ -96,11 +103,11 @@ func TestJob(t *testing.T) {
 	}
 	// Each phase was reported when it started and when it ended, not only
 	// at the end, before the results.
-	var live []string
-	for _, e := range f.events[:4] {
-		live = append(live, string(e.Phase)+" "+string(e.Status))
+	want := []string{
+		"boot running", "boot running build", "boot running services", "boot running setup", "boot running start",
+		"boot running health", "boot passed", "tests running", "tests failed",
 	}
-	if want := []string{"boot running", "boot passed", "tests running", "tests failed"}; !slices.Equal(live, want) {
+	if live := progress(f.events); !slices.Equal(live[:min(len(want), len(live))], want) {
 		t.Errorf("the first events = %v, want %v", live, want)
 	}
 	sent, err := json.Marshal(f.results)
@@ -109,6 +116,43 @@ func TestJob(t *testing.T) {
 	}
 	if strings.Contains(string(sent), secret) || !strings.Contains(string(sent), "got "+redact.Mark) {
 		t.Errorf("the results are not redacted: %s", sent)
+	}
+}
+
+// progress lists events as "phase status", with the boot step if there is one.
+func progress(events []client.RunnerEvent) []string {
+	var out []string
+	for _, e := range events {
+		s := string(e.Phase) + " " + string(e.Status)
+		if e.Summary != nil {
+			if step, ok := (*e.Summary)["step"].(string); ok {
+				s += " " + step
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// TestJobDryRun: a dry run boots the august.yml it is given, not the
+// commit's, and tests nothing.
+func TestJobDryRun(t *testing.T) {
+	t.Parallel()
+	url, shas := testbox.Origin(t, map[string]string{
+		"Dockerfile": "FROM busybox:1.37.0\nCMD [\"sh\", \"-c\", \"mkdir /tmp/www; echo ok > /tmp/www/health; httpd -f -p $PORT -h /tmp/www\"]\n",
+		"august.yml": "version: 99\n",
+	})
+	f, o := startJob(t, url, shas[0])
+	yml := strings.Replace(appYAML, "  secrets: [STRIPE_KEY]\n", "", 1)
+	f.config.DryRunConfig = &yml
+	runJob(t, o, StatusPassed)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if got := statuses(f.events); len(got) != 1 || got[client.PhaseBoot] != client.PhaseStatusPassed {
+		t.Errorf("phases = %v, want only boot, passed", got)
+	}
+	if slices.Contains(f.paths, "GET /v1/runner/runs/{run}/flows") || len(f.results.Findings) != 0 {
+		t.Errorf("a dry run tested something: %v, %+v", f.paths, f.results.Findings)
 	}
 }
 

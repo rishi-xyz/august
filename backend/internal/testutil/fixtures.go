@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/august-dev/august/backend/internal/jobs"
 	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/store"
@@ -49,6 +51,13 @@ func (f Fixture) PushRun() store.CreateRunParams {
 	}
 }
 
+// DryRun returns the parameters of a run that boots a proposed august.yml.
+func DryRun(orgID, repoID uuid.UUID, augustYML string) store.CreateRunParams {
+	return store.CreateRunParams{
+		OrgID: orgID, RepoID: repoID, Trigger: store.RunTriggerManual, HeadSha: TestSHA, Branch: "main", Mode: store.RunModeCloud, DryRunConfig: &augustYML,
+	}
+}
+
 // Move applies one orchestrator.Transition in its own transaction.
 func Move(t testing.TB, s *store.Store, q jobs.Enqueuer, run store.Run, to store.RunStatus) (store.Run, error) {
 	t.Helper()
@@ -58,6 +67,19 @@ func Move(t testing.TB, s *store.Store, q jobs.Enqueuer, run store.Run, to store
 		return err
 	})
 	return run, err
+}
+
+// BootRun creates the run p describes and moves it to booting.
+func BootRun(t testing.TB, s *store.Store, q jobs.Enqueuer, p store.CreateRunParams) store.Run {
+	t.Helper()
+	run, err := s.CreateRun(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run, err = Move(t, s, q, run, store.RunStatusBooting); err != nil {
+		t.Fatal(err)
+	}
+	return run
 }
 
 // Reload reads run as the database has it now.

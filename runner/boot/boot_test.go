@@ -3,6 +3,7 @@ package boot
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,10 +67,15 @@ func TestBoot(t *testing.T) {
 		`wget -q -O- "$OIDC_ISSUER/.well-known/openid-configuration" | grep -q '"issuer":"http://oidc:9400"'`,
 		`wget -q -O- "$OIDC_ISSUER/authorize?client_id=$OIDC_CLIENT_ID&response_type=code&redirect_uri=http://app:8080/cb" | grep -q 'admin@example.test (admin)'`,
 	}
+	var steps []result.Step
 	res := bootOK(t, testbox.New(t, sandbox.Spec{}), Request{
 		Root: app(t, ""), Config: c, ToolImage: dockertest.RunnerImage(t),
 		Secrets: map[string]string{"API_KEY": "s3cret", "ADMIN_PW": "pw"},
+		OnStep:  func(s result.Step) { steps = append(steps, s) },
 	})
+	if want := []result.Step{result.StepBuild, result.StepServices, result.StepSetup, result.StepStart, result.StepHealth}; !slices.Equal(steps, want) {
+		t.Errorf("steps = %v, want %v", steps, want)
+	}
 	if res.URL != "http://app:8080" || len(res.Users) != 1 || res.Users[0].Password != "pw" {
 		t.Errorf("result = %+v", res)
 	}

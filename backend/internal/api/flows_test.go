@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -41,22 +40,9 @@ func newFlowsEnv(t *testing.T) flowsEnv {
 	e := flowsEnv{runnerEnv: newRunnerEnv(t)}
 	e.member = e.newUser(t, "member@example.com")
 	e.join(t, e.a.OrgID.String(), e.member, store.MemberRoleMember)
-	e.sibling, e.tokS = e.bootRun(t, testutil.Fixture{Org: store.Org{ID: e.a.OrgID}, Repo: store.Repo{ID: e.api.Id}})
-	e.foreign, e.tokF = e.bootRun(t, testutil.NewFixture(t, e.db, "globex", 9001))
+	e.sibling, e.tokS = e.bootRun(t, testutil.Fixture{Org: store.Org{ID: e.a.OrgID}, Repo: store.Repo{ID: e.api.Id}}.PushRun())
+	e.foreign, e.tokF = e.bootRun(t, testutil.NewFixture(t, e.db, "globex", 9001).PushRun())
 	return e
-}
-
-// bootRun creates a push run of f's repository, moves it to booting and mints its token.
-func (e flowsEnv) bootRun(t *testing.T, f testutil.Fixture) (store.Run, string) {
-	t.Helper()
-	run, err := e.db.CreateRun(t.Context(), f.PushRun())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if run, err = testutil.Move(t, e.db, testutil.NewInserter(t, e.db), run, store.RunStatusBooting); err != nil {
-		t.Fatal(err)
-	}
-	return run, e.mint(t, run, time.Hour)
 }
 
 // decode fails the test unless rec has status want, and decodes its body into out.

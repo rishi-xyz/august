@@ -22,6 +22,7 @@ export function aRun(over: Partial<Run> = {}): Run {
     mode: "cloud",
     status: "testing",
     from_fork: false,
+    dry_run: false,
     cost_usd: "0.412300",
     findings: 0,
     new_findings: 0,

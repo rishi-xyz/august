@@ -51,6 +51,13 @@ func TestMetrics(t *testing.T) {
 	e.finished(t, e.web, store.RunStatusTimedOut, 2, 9000, "0.05")
 	e.finished(t, e.api, store.RunStatusPassed, 20, 50, "1", bugs)
 	e.finished(t, e.web, store.RunStatusCanceled, 0, 10, "5")
+	e.finished(t, e.web, store.RunStatusPassed, 1, 77, "3")
+	if err := e.db.WithTx(t.Context(), func(tx *store.Tx) error { // dry runs do not count
+		_, err := tx.Pgx().Exec(t.Context(), `UPDATE runs SET trigger = 'manual', dry_run_config = 'version: 1' WHERE cost_usd = 3`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	get := func(query string) *Metrics {
 		return viewerGet(t, e, "/v1/orgs/acme/metrics"+query, &Metrics{})
 	}

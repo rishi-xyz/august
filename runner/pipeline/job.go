@@ -110,7 +110,7 @@ func Job(ctx context.Context, o JobOptions) (*Result, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	file, name, err := config.Load(root.FS())
+	file, name, err := jobConfig(root, rc)
 	if ce, ok := errors.AsType[*config.Error](err); ok {
 		b := ce.Blocker()
 		opts.Blocker = &b
@@ -120,9 +120,20 @@ func Job(ctx context.Context, o JobOptions) (*Result, error) {
 		return nil, fmt.Errorf("read august.yml: %w", err)
 	}
 	opts.Config, opts.Reasons = detect.Resolve(detect.Detect(root.FS()), file)
-	opts.Root, opts.ConfigFile = root, name
+	opts.Root, opts.ConfigFile, opts.BootOnly = root, name, rc.DryRunConfig != nil
 	opts.Select = selector(src, dir, rc.Run.BaseSha, opts.Config.Flows, o.Log)
 	return Run(ctx, opts)
+}
+
+// jobConfig is the run's august.yml and where it is: the repository's, or
+// the proposed one a dry run tries instead.
+func jobConfig(root *os.Root, rc client.RunnerConfig) (*config.Config, string, error) {
+	if rc.DryRunConfig == nil {
+		return config.Load(root.FS())
+	}
+	name := config.Paths[0]
+	c, err := config.Parse(name, []byte(*rc.DryRunConfig))
+	return c, name, err
 }
 
 // lookup reads the run's secrets.

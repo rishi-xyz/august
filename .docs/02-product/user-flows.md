@@ -17,7 +17,7 @@ flowchart LR
 1. The user picks a repo, and we read it through the GitHub App (read-only).
 2. **Detection:** language and framework, package manager, `Dockerfile`, `docker-compose.yml`, `.devcontainer`, DB clients (Prisma, ActiveRecord, Django ORM…), test commands, ports.
 3. **AI proposal:** a draft `august.yml` ([spec](../03-architecture/config-spec.md)), shown as a diff with an explanation for each field.
-4. **Dry-run boot** in a sandbox. We show live logs, and either "booted ✓ on port 3000" or a Blocker ("missing env `STRIPE_KEY`" → link to secrets).
+4. **Dry-run boot** in a sandbox, when the user asks for it. We show each boot step live, and either that the app boots or a Blocker with the log of the step that failed ("missing env `STRIPE_KEY`" → link to secrets).
 5. The user adds **test secrets** and **test users per role**.
 6. The user approves, and the dashboard gives a pre-filled GitHub "create new file" link for `august.yml` (or a copyable file). The **user** creates the PR. The App has no write access to repo contents.
 

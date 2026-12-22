@@ -29,7 +29,8 @@ func (w *ReportWorker) Work(ctx context.Context, job *river.Job[jobs.ReportRun])
 // Report makes GitHub show the run's current state: its Check Run, and for
 // the newest finished run of a pull request, the PR's summary comment.
 // Reports of one run are serialized, and each sends the whole current
-// state, so retries and reordered jobs converge.
+// state, so retries and reordered jobs converge. A dry run is not reported:
+// it tried a proposed august.yml, and says nothing about the commit.
 func (s *Service) Report(ctx context.Context, orgID, runID uuid.UUID) error {
 	if s.app == nil {
 		return nil
@@ -47,6 +48,9 @@ func (s *Service) Report(ctx context.Context, orgID, runID uuid.UUID) error {
 		}
 		if r.InstallationSuspendedAt != nil || r.InstallationDeletedAt != nil {
 			return nil // GitHub would refuse the App
+		}
+		if r.Run.DryRunConfig != nil {
+			return nil
 		}
 		findings, err := tx.ListFindingsByRun(ctx, store.ListFindingsByRunParams{OrgID: orgID, RunID: runID})
 		if err != nil {

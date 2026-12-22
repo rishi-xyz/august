@@ -2,7 +2,7 @@
 -- Counts the runs that ended with a result in each of a number of periods of
 -- equal length, one row per period, also when it had none. Rates and the
 -- median are of tested runs (passed or failed). A problem several runs of a
--- period found counts once. (sqlc.arg, because @x + 1 parses as @(x + 1).)
+-- period found counts once. Dry runs are left out. (sqlc.arg, because @x + 1 parses as @(x + 1).)
 WITH periods AS (
   SELECT (sqlc.arg(since)::timestamptz + n * sqlc.arg(period_days)::integer * interval '24 hours')::timestamptz AS starts_at,
          sqlc.arg(period_days)::integer * interval '24 hours' AS length
@@ -26,7 +26,7 @@ SELECT
   ) AS new_problems
 FROM periods p
 LEFT JOIN runs r ON r.org_id = @org_id AND r.status IN ('passed', 'failed', 'blocked', 'timed_out')
-  AND (sqlc.narg(repo_id)::uuid IS NULL OR r.repo_id = sqlc.narg(repo_id)::uuid)
+  AND r.dry_run_config IS NULL AND (sqlc.narg(repo_id)::uuid IS NULL OR r.repo_id = sqlc.narg(repo_id)::uuid)
   AND r.finished_at >= p.starts_at AND r.finished_at < p.starts_at + p.length
 GROUP BY p.starts_at
 ORDER BY p.starts_at;

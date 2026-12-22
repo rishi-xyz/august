@@ -446,6 +446,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/repos/{repo_id}/setup/dry-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Boot the proposed august.yml in a sandbox, before the repository has it
+     * @description Queues a cloud run at the proposal's commit that only boots the app: no tests, flows or scans. It is not shown on GitHub or in the findings inbox. 409 when setup_id is not the current, ready proposal, or while its last dry run is still going. Works with runs off for the repository.
+     */
+    post: operations["startDryRun"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/orgs/{org}/repos/{repo_id}/secrets": {
     parameters: {
       query?: never;
@@ -1316,6 +1340,8 @@ export interface components {
       secrets: string[];
       /** @description Why it failed, when status is failed. */
       error?: string;
+      /** @description The latest dry run of this proposal; absent before the first. */
+      dry_run?: components["schemas"]["Run"];
       /** Format: date-time */
       created_at: string;
     };
@@ -1532,6 +1558,8 @@ export interface components {
       status: components["schemas"]["RunStatus"];
       /** @description A pull request from a fork; it runs without the repository's secrets. */
       from_fork: boolean;
+      /** @description It only booted a proposed august.yml that the repository may not have. */
+      dry_run: boolean;
       /** @description Decimal, e.g. "0.412300". */
       cost_usd: string;
       /**
@@ -1665,6 +1693,8 @@ export interface components {
       secrets: {
         [key: string]: string;
       };
+      /** @description Set for a dry run, which boots the app with this august.yml instead of the repository's and tests nothing. */
+      dry_run_config?: string;
     };
     /** @enum {string} */
     PhaseStatus: "pending" | "running" | "passed" | "failed" | "skipped";
@@ -2830,6 +2860,42 @@ export interface operations {
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
       429: components["responses"]["Problem"];
+    };
+  };
+  startDryRun: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /**
+           * Format: uuid
+           * @description The proposal the person has read (RepoSetup.id).
+           */
+          setup_id: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The queued run. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Run"];
+        };
+      };
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
     };
   };
   listSecrets: {

@@ -39,6 +39,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET/POST /v1/orgs/{org}/invites` · `DELETE …/invites/{id}` · `POST /v1/invites/accept` (token in the body, built in 2.10) | Invites ([rules](../04-frontend/auth-and-rbac.md#invites)) | admin / signed in as the invited address |
 | `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo_id}` | List connected repos; turn runs on or off | viewer / admin |
 | `POST …/repos/{repo}/setup` · `GET …/repos/{repo}/setup` | Propose an `august.yml` (202, a job does it) and read the latest proposal ([below](#setup-proposals-built-in-53)) | admin |
+| `POST …/repos/{repo}/setup/dry-run` | Boot the proposal the person has read (`setup_id`) in a sandbox ([below](#dry-runs-built-in-58)). 409 when it was replaced or a dry run is going | admin |
 | `GET …/repos/{repo}/secrets` · `PUT/DELETE …/repos/{repo}/secrets/{name}` | A repository's secrets: names and dates only, a value is never returned. A value is text of at most 32 KB; at most 100 per repository ([storage](control-plane.md#secrets-at-rest)). Built in 5.7 | admin |
 | `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs (built in 2.6): keyset-paged list (`repo_id`, `status`, `before`, `limit` ≤ 100, `next_before`) with open and new finding counts; one run comes with its phases and flow runs (5.4); a manual run starts at a branch's head, read through the App | viewer / member |
 | `GET …/runs/{run}/events` | Server-Sent Events that say when the run changed (built in 5.4, [below](#run-events-built-in-54)) | viewer |
@@ -102,6 +103,12 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Refining:** Claude (purpose `setup`, mid tier) sees the root's file names, a fixed list of manifests, up to three workflows and what detection found. A real `.env` is never sent, and sample ones only as variable names. Its answer must pass the runner's own `august.yml` parser and is written out again from the parsed values. Without a key, or when the call or answer is no good, the proposal is detection's (`source: detection`).
 - **Limits:** 10 proposals per hour per org. The cost is logged in `llm_calls` against the repository, since there is no run.
 - **Nothing is written to GitHub** ([ADR-0007](../decisions/0007-ai-suggests-never-commits.md)); a person adds the file.
+
+### Dry runs (built in 5.8)
+- **What it is:** a cloud run at the proposal's commit that carries its own `august.yml` (`runs.dry_run_config`, `RunnerConfig.dry_run_config`) and stops once the app is healthy. No tests, flows or scans, so no model calls. It works before runs are switched on for the repository, and gets the repository's secrets like any run.
+- **Only a person starts one,** naming the proposal they have read: `setup.DryRun` refuses any other. No job and no model reply reaches it, because the file may hold commands the model wrote ([rule](../rules/coding/ai-safety.md)). One at a time per proposal.
+- **Where it doesn't show:** GitHub (no Check Run, and "Re-run" ignores it), the findings inbox and the trends. It is in the runs list, marked as a dry run.
+- **Progress:** the runner reports each boot step (build, services, setup, start, health) as the boot phase's `step`; every run does. Logs are not streamed: a failed step's log comes with its blocker.
 
 ### Flows (built in 4.4)
 Storage rules are in [data-model](data-model.md#flows-built-in-44); the agent side is in [test-agent](test-agent.md).

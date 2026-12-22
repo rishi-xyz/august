@@ -35,6 +35,14 @@ type Request struct {
 	Secrets map[string]string
 	// ToolImage is the runner image, which holds `august probe`.
 	ToolImage string
+	// OnStep, when set, is told about each step as it begins.
+	OnStep func(result.Step)
+}
+
+func (r Request) step(s result.Step) {
+	if r.OnStep != nil {
+		r.OnStep(s)
+	}
 }
 
 // Result is a booted app.
@@ -79,10 +87,12 @@ func Boot(ctx context.Context, sb sandbox.Sandbox, req Request) (*Result, error)
 	if c.App.Port == 0 {
 		return nil, noPort()
 	}
+	req.step(result.StepBuild)
 	plan, err := planApp(ctx, sb, req, env)
 	if err != nil {
 		return nil, err
 	}
+	req.step(result.StepServices)
 	if err := startServices(ctx, sb, c.Services, req.ToolImage, c.Users); err != nil {
 		return nil, err
 	}
@@ -92,13 +102,16 @@ func Boot(ctx context.Context, sb sandbox.Sandbox, req Request) (*Result, error)
 	// The setup step creates the test users, so it gets their passwords.
 	usersJSON, _ := json.Marshal(users) //nolint:gosec // G117: the passwords are meant for the setup commands
 	cmdEnv := withEnv(plan.env, "AUGUST_TEST_USERS", string(usersJSON))
+	req.step(result.StepSetup)
 	if err := runSetup(ctx, sb, plan.image, c.Setup, cmdEnv); err != nil {
 		return nil, err
 	}
+	req.step(result.StepStart)
 	app, err := startApp(ctx, sb, plan)
 	if err != nil {
 		return nil, err
 	}
+	req.step(result.StepHealth)
 	base := "http://" + plan.name + ":" + strconv.Itoa(c.App.Port)
 	if err := waitHealthy(ctx, sb, app, req.ToolImage, base+c.App.Health.Path, time.Duration(c.App.Health.Timeout)); err != nil {
 		return nil, err

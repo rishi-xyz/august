@@ -37,7 +37,7 @@ SELECT
   ) AS new_problems
 FROM periods p
 LEFT JOIN runs r ON r.org_id = $1 AND r.status IN ('passed', 'failed', 'blocked', 'timed_out')
-  AND ($2::uuid IS NULL OR r.repo_id = $2::uuid)
+  AND r.dry_run_config IS NULL AND ($2::uuid IS NULL OR r.repo_id = $2::uuid)
   AND r.finished_at >= p.starts_at AND r.finished_at < p.starts_at + p.length
 GROUP BY p.starts_at
 ORDER BY p.starts_at
@@ -65,7 +65,7 @@ type RunMetricsRow struct {
 // Counts the runs that ended with a result in each of a number of periods of
 // equal length, one row per period, also when it had none. Rates and the
 // median are of tested runs (passed or failed). A problem several runs of a
-// period found counts once. (sqlc.arg, because @x + 1 parses as @(x + 1).)
+// period found counts once. Dry runs are left out. (sqlc.arg, because @x + 1 parses as @(x + 1).)
 func (q *Queries) RunMetrics(ctx context.Context, arg RunMetricsParams) ([]RunMetricsRow, error) {
 	rows, err := q.db.Query(ctx, runMetrics,
 		arg.OrgID,
