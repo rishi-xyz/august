@@ -82,10 +82,7 @@ func (s *Server) GetRun(ctx context.Context, req GetRunRequestObject) (GetRunRes
 		}
 	}
 	for i, f := range flows {
-		out.FlowRuns[i] = RunFlow{
-			Id: f.ID, FlowId: f.FlowID, FlowName: f.FlowName, FlowVersion: f.FlowVersion, Mode: FlowRunMode(f.Mode),
-			Status: FlowRunStatus(f.Status), DurationMs: f.DurationMs, Steps: f.Steps, HealedSteps: f.HealedSteps, CreatedAt: f.CreatedAt,
-		}
+		out.FlowRuns[i] = toRunFlow(f)
 	}
 	return GetRun200JSONResponse(out), nil
 }

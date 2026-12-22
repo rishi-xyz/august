@@ -1442,6 +1442,13 @@ type FlowRun struct {
 	CreatedAt     time.Time
 }
 
+type FlowRunArtifact struct {
+	OrgID      uuid.UUID
+	RunID      uuid.UUID
+	FlowRunID  uuid.UUID
+	ArtifactID uuid.UUID
+}
+
 type FlowVersion struct {
 	ID               uuid.UUID
 	OrgID            uuid.UUID

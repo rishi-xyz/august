@@ -520,6 +520,23 @@ paths:
               schema: { type: string }
         "404": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/runs/{run_id}/flow-runs/{flow_run_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: run_id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: flow_run_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getRunFlow
+      summary: One flow played in a run, step by step, with its recordings
+      tags: [runs]
+      x-august-capability: view
+      responses:
+        "200":
+          description: The flow run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunFlowDetail" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/runs/{run_id}/findings:
     parameters:
       - $ref: "#/components/parameters/OrgSlug"
@@ -1463,6 +1480,18 @@ components:
         steps: { type: integer, format: int32, description: Steps recorded. }
         healed_steps: { type: integer, format: int32, description: Steps whose target was replaced by healing. }
         created_at: { type: string, format: date-time }
+    RunFlowDetail:
+      type: object
+      required: [flow, steps, artifacts]
+      properties:
+        flow: { $ref: "#/components/schemas/RunFlow" }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/StepResult" }
+        artifacts:
+          type: array
+          description: "What recorded the whole flow: video, trace, network log, console log."
+          items: { $ref: "#/components/schemas/Artifact" }
     RunEvent:
       description: Data of a `run` event on a run's event stream.
       type: object
@@ -1922,6 +1951,11 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/StepResult" }
+        artifacts:
+          type: array
+          maxItems: 10
+          description: "Uploaded artifacts of this run that recorded the whole flow: video, trace, network log, console log."
+          items: { type: string, format: uuid }
         coverage_files: { $ref: "#/components/schemas/CoverageFiles" }
     FlowRun:
       type: object

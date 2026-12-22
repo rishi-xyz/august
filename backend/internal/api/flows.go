@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -153,6 +154,9 @@ func (s *Server) PostRunnerFlowRun(ctx context.Context, req PostRunnerFlowRunReq
 		return nil, err
 	}
 	r := flow.Run{VersionID: b.FlowVersionId, Mode: store.FlowRunMode(b.Mode), Status: store.FlowRunStatus(b.Status), DurationMs: b.DurationMs, Steps: make([]flow.Step, len(b.Steps))}
+	if b.Artifacts != nil {
+		r.Artifacts = *b.Artifacts
+	}
 	if b.CoverageFiles != nil {
 		r.Coverage = coverage(*b.CoverageFiles)
 	}
@@ -279,4 +283,60 @@ func coverage(files []string) CoverageFiles {
 		return CoverageFiles{}
 	}
 	return files
+}
+
+// GetRunFlow returns one flow played in a run with its steps and recordings.
+func (s *Server) GetRunFlow(ctx context.Context, req GetRunFlowRequestObject) (GetRunFlowResponseObject, error) {
+	run, err := s.orgRun(ctx, req.RunId)
+	if err != nil {
+		return nil, err
+	}
+	played, err := s.Store.ListRunFlowRuns(ctx, store.ListRunFlowRunsParams{OrgID: run.OrgID, RunID: run.ID})
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(played, func(f store.ListRunFlowRunsRow) bool { return f.ID == req.FlowRunId })
+	if i < 0 {
+		return nil, problem(http.StatusNotFound, "no such flow run")
+	}
+	steps, err := s.Store.ListFlowRunSteps(ctx, store.ListFlowRunStepsParams{OrgID: run.OrgID, FlowRunID: req.FlowRunId})
+	if err != nil {
+		return nil, err
+	}
+	files, err := s.Store.ListFlowRunArtifacts(ctx, store.ListFlowRunArtifactsParams{OrgID: run.OrgID, FlowRunID: req.FlowRunId})
+	if err != nil {
+		return nil, err
+	}
+	out := RunFlowDetail{Flow: toRunFlow(played[i]), Steps: make([]StepResult, len(steps)), Artifacts: make([]Artifact, len(files))}
+	for i, st := range steps {
+		if out.Steps[i], err = toStepResult(st); err != nil {
+			return nil, err
+		}
+	}
+	for i, f := range files {
+		out.Artifacts[i] = toArtifact(f)
+	}
+	return GetRunFlow200JSONResponse(out), nil
+}
+
+// toRunFlow maps a flow played in a run to the API shape.
+func toRunFlow(f store.ListRunFlowRunsRow) RunFlow {
+	return RunFlow{
+		Id: f.ID, FlowId: f.FlowID, FlowName: f.FlowName, FlowVersion: f.FlowVersion, Mode: FlowRunMode(f.Mode),
+		Status: FlowRunStatus(f.Status), DurationMs: f.DurationMs, Steps: f.Steps, HealedSteps: f.HealedSteps, CreatedAt: f.CreatedAt,
+	}
+}
+
+// toStepResult maps a stored step to the API shape.
+func toStepResult(st store.Step) (StepResult, error) {
+	out := StepResult{Action: StepAction(st.Action), Code: st.Code, Status: StepStatus(st.Status), Error: st.Error, Screenshot: st.ScreenshotArtifactID}
+	if st.DurationMs != nil {
+		out.DurationMs = *st.DurationMs
+	}
+	if st.HealedFrom != nil {
+		if err := json.Unmarshal(st.HealedFrom, &out.HealedFrom); err != nil {
+			return StepResult{}, fmt.Errorf("decode the healed target of step %d: %w", st.Index, err)
+		}
+	}
+	return out, nil
 }

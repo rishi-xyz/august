@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -146,7 +147,8 @@ func runReplays(t *testing.T) replayed {
 			"flow_id": works.FlowId, "version_id": works.VersionId, "name": works.Name,
 			"report": map[string]any{
 				"flow_version_id": works.VersionId, "mode": "replay", "status": "passed", "duration_ms": 10,
-				"steps": []any{agentStepJSON("await page.goto('/')", "passed", "replay-001/step-001.png", "")},
+				"artifacts": []any{uuid.New()}, // not the agent's to say
+				"steps":     []any{agentStepJSON("await page.goto('/')", "passed", "replay-001/step-001.png", "")},
 			},
 			"coverage":  []string{"webpack://app/./src/login.tsx"},
 			"artifacts": []any{map[string]any{"kind": "video", "path": "replay-001/video.webm", "content_type": "text/html"}},
@@ -256,15 +258,19 @@ func TestReplayReport(t *testing.T) {
 	t.Parallel()
 	r := runReplays(t)
 	shot := filepath.Join(r.dir, "replay-001", "step-001.png")
-	id := uuid.New()
-	rep := r.o.Replays[0].Report(map[string]uuid.UUID{shot: id}, []string{"src/login.tsx"})
+	video := filepath.Join(r.dir, "replay-001", "video.webm")
+	id, videoID := uuid.New(), uuid.New()
+	rep := r.o.Replays[0].Report(map[string]uuid.UUID{shot: id, video: videoID}, []string{"src/login.tsx"})
+	if rep.Artifacts == nil || !slices.Equal(*rep.Artifacts, []uuid.UUID{videoID}) {
+		t.Errorf("recordings = %v, want the video's ID", rep.Artifacts)
+	}
 	if rep.FlowVersionId != r.works.VersionId || *rep.Steps[0].Screenshot != id || (*rep.CoverageFiles)[0] != "src/login.tsx" {
 		t.Errorf("report = %+v", rep)
 	}
 	if c := r.o.Replays[0].Coverage; len(c) != 1 || c[0] != "webpack://app/./src/login.tsx" {
 		t.Errorf("coverage = %v", c)
 	}
-	if rep := r.o.Replays[1].Report(nil, nil); rep.Steps[1].Screenshot != nil || rep.CoverageFiles != nil {
+	if rep := r.o.Replays[1].Report(nil, nil); rep.Steps[1].Screenshot != nil || rep.CoverageFiles != nil || rep.Artifacts != nil {
 		t.Errorf("a report without uploads = %+v", rep)
 	}
 }

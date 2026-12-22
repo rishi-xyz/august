@@ -98,14 +98,14 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 	return nil
 }
 
-// recordFlows sends the flow runs with their screenshots, the healed
-// versions and the drafts, which wait for a person's review.
+// recordFlows sends the flow runs with their screenshots and recordings,
+// the healed versions and the drafts, which wait for a person's review.
 func (r *run) recordFlows(ctx context.Context, out *flows.Outcome) error {
-	shots, err := upload.Files(result.Run{Flows: out.Flows})
+	flowFiles, err := upload.Files(result.Run{Files: out.Files, Flows: out.Flows})
 	if err != nil {
 		return err
 	}
-	ids, err := r.sess.Upload(ctx, shots)
+	ids, err := r.sess.Upload(ctx, flowFiles)
 	if err != nil {
 		return err
 	}

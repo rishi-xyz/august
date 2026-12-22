@@ -39,6 +39,8 @@ const (
 	maxTextRunes  = 2000
 	maxCodeRunes  = 300
 	maxLogRunes   = 2000
+	// maxRecordings is the contract's limit on a flow run's artifacts.
+	maxRecordings = 10
 )
 
 // Outcome is the flows phase's results.
@@ -69,10 +71,14 @@ type Replay struct {
 	report client.FlowRunReport
 	// shots are each step's screenshot as a local path, "" for none.
 	shots []string
+	// recordings are the local paths of what recorded the whole flow:
+	// video, trace, HAR and console log.
+	recordings []string
 }
 
 // Report is the flow run as the control plane takes it: each screenshot
-// as its artifact's ID from ids (one not uploaded is left out), and the
+// and recording as its artifact's ID from ids (one not uploaded is left
+// out), and the
 // repository files the replay covered, when known.
 func (r Replay) Report(ids map[string]uuid.UUID, coverageFiles []string) client.FlowRunReport {
 	out := r.report
@@ -81,6 +87,15 @@ func (r Replay) Report(ids map[string]uuid.UUID, coverageFiles []string) client.
 		if id, ok := ids[p]; ok && p != "" {
 			out.Steps[i].Screenshot = &id
 		}
+	}
+	var recordings []uuid.UUID
+	for _, p := range r.recordings {
+		if id, ok := ids[p]; ok {
+			recordings = append(recordings, id)
+		}
+	}
+	if len(recordings) > 0 {
+		out.Artifacts = &recordings
 	}
 	if coverageFiles != nil {
 		files := client.CoverageFiles(slices.Clone(coverageFiles))
@@ -195,6 +210,7 @@ func addReplay(o *Outcome, ar agentReplay, dir string, known map[uuid.UUID]clien
 	rep := Replay{FlowID: flow.FlowId, VersionID: vid, Coverage: ar.Coverage, Healed: ar.Healed, shots: make([]string, len(ar.Report.Steps))}
 	rep.report = ar.Report.FlowRunReport
 	rep.report.FlowVersionId = vid
+	rep.report.Artifacts = nil // IDs are ours to give, from recordings
 	rep.report.Steps = make([]client.StepResult, len(ar.Report.Steps))
 	fl := result.Flow{Name: flow.Name, Status: string(ar.Report.Status), DurationMs: int64(ar.Report.DurationMs)}
 	for i, st := range ar.Report.Steps {
@@ -213,17 +229,9 @@ func addReplay(o *Outcome, ar agentReplay, dir string, known map[uuid.UUID]clien
 		}
 		fl.Steps = append(fl.Steps, fs)
 	}
-	o.Replays = append(o.Replays, rep)
 	o.Flows = append(o.Flows, fl)
-	var video string
-	for _, a := range ar.Artifacts {
-		if f, ok := artifact(dir, a); ok {
-			o.Files = append(o.Files, f)
-			if f.Kind == client.ArtifactKindVideo {
-				video = f.Path
-			}
-		}
-	}
+	video := rep.addFiles(o, ar.Artifacts, dir)
+	o.Replays = append(o.Replays, rep)
 	counts["replayed"]++
 	if ar.Healed != nil {
 		counts["healed"]++
@@ -234,6 +242,25 @@ func addReplay(o *Outcome, ar agentReplay, dir string, known map[uuid.UUID]clien
 	}
 	counts["failed"]++
 	o.Findings = append(o.Findings, failedFlow(flow, fl, ar.Reproduction, video))
+}
+
+// addFiles adds the replay's artifacts to o, notes which of them recorded
+// the whole flow, and returns the video's path, "" for none.
+func (r *Replay) addFiles(o *Outcome, artifacts []agentArtifact, dir string) (video string) {
+	for _, a := range artifacts {
+		f, ok := artifact(dir, a)
+		if !ok {
+			continue
+		}
+		o.Files = append(o.Files, f)
+		if f.Kind != client.ArtifactKindScreenshot && len(r.recordings) < maxRecordings {
+			r.recordings = append(r.recordings, f.Path)
+		}
+		if f.Kind == client.ArtifactKindVideo {
+			video = f.Path
+		}
+	}
+	return video
 }
 
 // failedFlow is the bug finding for an approved flow that failed.

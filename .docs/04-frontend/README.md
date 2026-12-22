@@ -2,7 +2,7 @@
 
 > **TL;DR:**
 > - One Next.js app (`apps/web`) with two route groups: `(marketing)` (landing, pricing, docs links) and `(app)` (the authenticated dashboard).
-> - Stack: TypeScript strict, Tailwind, shadcn/ui (Radix), TanStack Query, and a typed API client generated from OpenAPI.
+> - Stack: TypeScript strict, Tailwind, shadcn/ui (Radix), and a typed API client generated from OpenAPI.
 > - The Go API is reached through a same-origin `/api` rewrite.
 
 | Doc | What it answers |

@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -65,6 +66,8 @@ type Run struct {
 	// Coverage is the repository's files the run executed; nil when not
 	// measured. A passed replay's becomes the version's coverage.
 	Coverage []string
+	// Artifacts recorded the whole run: video, trace, network and console logs.
+	Artifacts []uuid.UUID
 }
 
 // Service stores flows.
@@ -175,7 +178,7 @@ func repoVersion(ctx context.Context, q *store.Queries, run store.Run, id uuid.U
 }
 
 // Record stores how running a version of the run's repository went. Every
-// screenshot must be an artifact of the run. A passed replay that measured
+// screenshot and recording must be an artifact of the run. A passed replay that measured
 // coverage replaces the version's, which impact mode selects flows by:
 // only a replay runs exactly the version's steps, and only a passed one
 // ran all of them.
@@ -183,10 +186,10 @@ func (s *Service) Record(ctx context.Context, run store.Run, r Run) (store.FlowR
 	if !r.Mode.Valid() || !finished(r.Status) {
 		return store.FlowRun{}, fmt.Errorf("%w: mode %q, status %q: a flow run is reported once it has passed, failed or been skipped", ErrInvalid, r.Mode, r.Status)
 	}
-	var shots []uuid.UUID
+	files := slices.Clone(r.Artifacts)
 	for _, st := range r.Steps {
 		if st.Screenshot != nil {
-			shots = append(shots, *st.Screenshot)
+			files = append(files, *st.Screenshot)
 		}
 	}
 	var out store.FlowRun
@@ -194,8 +197,8 @@ func (s *Service) Record(ctx context.Context, run store.Run, r Run) (store.FlowR
 		if _, err := repoVersion(ctx, tx.Queries, run, r.VersionID); err != nil {
 			return err
 		}
-		if err := artifact.CheckOwned(ctx, tx.Queries, run, shots); errors.Is(err, artifact.ErrNotOwned) {
-			return fmt.Errorf("%w: screenshot: %w", ErrInvalid, err)
+		if err := artifact.CheckOwned(ctx, tx.Queries, run, files); errors.Is(err, artifact.ErrNotOwned) {
+			return fmt.Errorf("%w: a screenshot or recording: %w", ErrInvalid, err)
 		} else if err != nil {
 			return err
 		}
@@ -206,13 +209,8 @@ func (s *Service) Record(ctx context.Context, run store.Run, r Run) (store.FlowR
 		if err != nil {
 			return fmt.Errorf("store flow run: %w", err)
 		}
-		for i, st := range r.Steps {
-			if err := tx.CreateStep(ctx, store.CreateStepParams{
-				OrgID: run.OrgID, RunID: run.ID, FlowRunID: out.ID, Index: int32(i), Action: st.Action, Code: st.Code, //nolint:gosec // at most 100 steps
-				Status: st.Status, DurationMs: &st.DurationMs, Error: st.Error, ScreenshotArtifactID: st.Screenshot, HealedFrom: st.HealedFrom,
-			}); err != nil {
-				return fmt.Errorf("store step %d: %w", i, err)
-			}
+		if err := recordParts(ctx, tx, out, r); err != nil {
+			return err
 		}
 		if r.Coverage == nil || r.Mode != store.FlowRunModeReplay || r.Status != store.FlowRunStatusPassed {
 			return nil
@@ -225,6 +223,26 @@ func (s *Service) Record(ctx context.Context, run store.Run, r Run) (store.FlowR
 		return nil
 	})
 	return out, err
+}
+
+// recordParts stores the steps and recordings of flow run fr.
+func recordParts(ctx context.Context, tx *store.Tx, fr store.FlowRun, r Run) error {
+	if len(r.Artifacts) > 0 {
+		if err := tx.AddFlowRunArtifacts(ctx, store.AddFlowRunArtifactsParams{
+			OrgID: fr.OrgID, RunID: fr.RunID, FlowRunID: fr.ID, ArtifactIds: r.Artifacts,
+		}); err != nil {
+			return fmt.Errorf("store recordings: %w", err)
+		}
+	}
+	for i, st := range r.Steps {
+		if err := tx.CreateStep(ctx, store.CreateStepParams{
+			OrgID: fr.OrgID, RunID: fr.RunID, FlowRunID: fr.ID, Index: int32(i), Action: st.Action, Code: st.Code, //nolint:gosec // at most 100 steps
+			Status: st.Status, DurationMs: &st.DurationMs, Error: st.Error, ScreenshotArtifactID: st.Screenshot, HealedFrom: st.HealedFrom,
+		}); err != nil {
+			return fmt.Errorf("store step %d: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // finished reports whether a flow run in status s is over.

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 )
@@ -248,6 +250,24 @@ func TestExportFlowVersion(t *testing.T) {
 	}
 }
 
+// wantRecorded checks what the dashboard reads of TestRunnerFlowRun's flow
+// run, whose screenshot shot doubles as its recording.
+func (e flowsEnv) wantRecorded(t *testing.T, id uuid.UUID, shot Artifact) {
+	t.Helper()
+	path := runPath(e.a) + "/flow-runs/"
+	got := viewerGet(t, e.runsEnv, path+id.String(), &RunFlowDetail{})
+	if got.Flow.Id != id || got.Flow.FlowName != "Sign up" || len(got.Steps) != 2 || len(got.Artifacts) != 1 || got.Artifacts[0].Id != shot.Id {
+		t.Fatalf("flow run = %+v", got)
+	}
+	first, last := got.Steps[0], got.Steps[1]
+	if first.Screenshot == nil || *first.Screenshot != shot.Id || first.HealedFrom != nil || first.DurationMs != 300 {
+		t.Errorf("first step = %+v", first)
+	}
+	if deref(last.Error) != "timeout" || last.HealedFrom == nil || last.HealedFrom.Value != "Sign up" || last.Status != StepStatusFailed {
+		t.Errorf("last step = %+v", last)
+	}
+}
+
 func TestRunnerFlowRun(t *testing.T) {
 	t.Parallel()
 	e := newFlowsEnv(t)
@@ -258,7 +278,7 @@ func TestRunnerFlowRun(t *testing.T) {
 		return `{"flow_version_id":"` + version + `","mode":"heal","status":"` + status + `","duration_ms":1200,"steps":[` +
 			`{"action":"goto","code":"await page.goto(\"/signup\");","status":"passed","duration_ms":300,"screenshot":"` + shot + `"},` +
 			`{"action":"` + action + `","code":"await page.getByRole(\"button\").click();","status":"failed","duration_ms":900,` +
-			`"error":"timeout","healed_from":{"kind":"text","value":"Sign up"}}]}`
+			`"error":"timeout","healed_from":{"kind":"text","value":"Sign up"}}],"artifacts":["` + shot + `"]}`
 	}
 	ok := report(v.Id.String(), own.Id.String(), "failed", "click")
 	rec := e.call(t, e.tokA, e.a, "POST", "/flow-runs", ok, "fr-1")
@@ -268,6 +288,10 @@ func TestRunnerFlowRun(t *testing.T) {
 	}
 	if again := e.call(t, e.tokA, e.a, "POST", "/flow-runs", ok, "fr-1"); again.Header().Get(replayedHeader) != "true" || again.Body.String() != rec.Body.String() {
 		t.Errorf("a retry must replay: %d %s", again.Code, again.Body)
+	}
+	e.wantRecorded(t, fr.Id, own)
+	if code := e.as(t, e.viewer, req{method: "GET", path: runPath(e.b) + "/flow-runs/" + fr.Id.String()}); code != http.StatusNotFound {
+		t.Errorf("the flow run under another run: %d, want 404", code)
 	}
 
 	for name, tc := range map[string]struct {

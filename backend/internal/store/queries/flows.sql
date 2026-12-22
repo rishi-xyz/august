@@ -102,3 +102,18 @@ JOIN flow_versions v ON v.org_id = fr.org_id AND v.id = fr.flow_version_id
 JOIN flows f ON f.org_id = v.org_id AND f.id = v.flow_id
 WHERE fr.org_id = @org_id AND fr.run_id = @run_id
 ORDER BY fr.id;
+
+-- name: ListFlowRunSteps :many
+SELECT * FROM steps WHERE org_id = @org_id AND flow_run_id = @flow_run_id ORDER BY index;
+
+-- name: AddFlowRunArtifacts :exec
+-- Links what recorded a flow run; the keys refuse another run's artifacts.
+INSERT INTO flow_run_artifacts (org_id, run_id, flow_run_id, artifact_id)
+SELECT @org_id, @run_id, @flow_run_id, unnest(@artifact_ids::uuid[])
+ON CONFLICT DO NOTHING;
+
+-- name: ListFlowRunArtifacts :many
+SELECT a.* FROM flow_run_artifacts l
+JOIN artifacts a ON a.org_id = l.org_id AND a.run_id = l.run_id AND a.id = l.artifact_id
+WHERE l.org_id = @org_id AND l.flow_run_id = @flow_run_id AND a.uploaded_at IS NOT NULL
+ORDER BY a.id;

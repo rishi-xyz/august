@@ -532,6 +532,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/runs/{run_id}/flow-runs/{flow_run_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+        flow_run_id: string;
+      };
+      cookie?: never;
+    };
+    /** One flow played in a run, step by step, with its recordings */
+    get: operations["getRunFlow"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/orgs/{org}/runs/{run_id}/findings": {
     parameters: {
       query?: never;
@@ -1441,6 +1463,12 @@ export interface components {
       /** Format: date-time */
       created_at: string;
     };
+    RunFlowDetail: {
+      flow: components["schemas"]["RunFlow"];
+      steps: components["schemas"]["StepResult"][];
+      /** @description What recorded the whole flow: video, trace, network log, console log. */
+      artifacts: components["schemas"]["Artifact"][];
+    };
     /** @description Data of a `run` event on a run's event stream. */
     RunEvent: {
       status: components["schemas"]["RunStatus"];
@@ -1853,6 +1881,8 @@ export interface components {
       /** Format: int32 */
       duration_ms: number;
       steps: components["schemas"]["StepResult"][];
+      /** @description Uploaded artifacts of this run that recorded the whole flow: video, trace, network log, console log. */
+      artifacts?: string[];
       coverage_files?: components["schemas"]["CoverageFiles"];
     };
     FlowRun: {
@@ -2670,6 +2700,32 @@ export interface operations {
       };
       404: components["responses"]["Problem"];
       503: components["responses"]["Problem"];
+    };
+  };
+  getRunFlow: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        run_id: string;
+        flow_run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The flow run. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunFlowDetail"];
+        };
+      };
+      404: components["responses"]["Problem"];
     };
   };
   listRunFindings: {

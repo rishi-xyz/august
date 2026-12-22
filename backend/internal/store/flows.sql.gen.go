@@ -12,6 +12,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const addFlowRunArtifacts = `-- name: AddFlowRunArtifacts :exec
+INSERT INTO flow_run_artifacts (org_id, run_id, flow_run_id, artifact_id)
+SELECT $1, $2, $3, unnest($4::uuid[])
+ON CONFLICT DO NOTHING
+`
+
+type AddFlowRunArtifactsParams struct {
+	OrgID       uuid.UUID
+	RunID       uuid.UUID
+	FlowRunID   uuid.UUID
+	ArtifactIds []uuid.UUID
+}
+
+// Links what recorded a flow run; the keys refuse another run's artifacts.
+func (q *Queries) AddFlowRunArtifacts(ctx context.Context, arg AddFlowRunArtifactsParams) error {
+	_, err := q.db.Exec(ctx, addFlowRunArtifacts,
+		arg.OrgID,
+		arg.RunID,
+		arg.FlowRunID,
+		arg.ArtifactIds,
+	)
+	return err
+}
+
 const approveFlowVersion = `-- name: ApproveFlowVersion :one
 UPDATE flow_versions SET status = 'approved', approved_by = $1, approved_at = now()
 WHERE org_id = $2 AND id = $3
@@ -305,6 +329,91 @@ func (q *Queries) GetRepoFlowVersion(ctx context.Context, arg GetRepoFlowVersion
 		&i.ApprovedAt,
 	)
 	return i, err
+}
+
+const listFlowRunArtifacts = `-- name: ListFlowRunArtifacts :many
+SELECT a.id, a.org_id, a.run_id, a.kind, a.s3_key, a.content_type, a.bytes, a.sha256, a.created_at, a.name, a.uploaded_at FROM flow_run_artifacts l
+JOIN artifacts a ON a.org_id = l.org_id AND a.run_id = l.run_id AND a.id = l.artifact_id
+WHERE l.org_id = $1 AND l.flow_run_id = $2 AND a.uploaded_at IS NOT NULL
+ORDER BY a.id
+`
+
+type ListFlowRunArtifactsParams struct {
+	OrgID     uuid.UUID
+	FlowRunID uuid.UUID
+}
+
+func (q *Queries) ListFlowRunArtifacts(ctx context.Context, arg ListFlowRunArtifactsParams) ([]Artifact, error) {
+	rows, err := q.db.Query(ctx, listFlowRunArtifacts, arg.OrgID, arg.FlowRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Artifact{}
+	for rows.Next() {
+		var i Artifact
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.RunID,
+			&i.Kind,
+			&i.S3Key,
+			&i.ContentType,
+			&i.Bytes,
+			&i.Sha256,
+			&i.CreatedAt,
+			&i.Name,
+			&i.UploadedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFlowRunSteps = `-- name: ListFlowRunSteps :many
+SELECT org_id, flow_run_id, index, action, status, screenshot_artifact_id, duration_ms, error, run_id, code, healed_from FROM steps WHERE org_id = $1 AND flow_run_id = $2 ORDER BY index
+`
+
+type ListFlowRunStepsParams struct {
+	OrgID     uuid.UUID
+	FlowRunID uuid.UUID
+}
+
+func (q *Queries) ListFlowRunSteps(ctx context.Context, arg ListFlowRunStepsParams) ([]Step, error) {
+	rows, err := q.db.Query(ctx, listFlowRunSteps, arg.OrgID, arg.FlowRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Step{}
+	for rows.Next() {
+		var i Step
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.FlowRunID,
+			&i.Index,
+			&i.Action,
+			&i.Status,
+			&i.ScreenshotArtifactID,
+			&i.DurationMs,
+			&i.Error,
+			&i.RunID,
+			&i.Code,
+			&i.HealedFrom,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listFlowVersions = `-- name: ListFlowVersions :many

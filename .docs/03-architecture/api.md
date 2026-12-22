@@ -42,6 +42,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET/PUT/DELETE …/repos/{repo}/secrets/{name}` | Secrets (values write-only) | admin |
 | `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs (built in 2.6): keyset-paged list (`repo_id`, `status`, `before`, `limit` ≤ 100, `next_before`) with open and new finding counts; one run comes with its phases and flow runs (5.4); a manual run starts at a branch's head, read through the App | viewer / member |
 | `GET …/runs/{run}/events` | Server-Sent Events that say when the run changed (built in 5.4, [below](#run-events-built-in-54)) | viewer |
+| `GET …/runs/{run}/flow-runs/{flow_run}` | One flow played in a run: its steps (code, time, error, screenshot, what was healed) and its recordings (video, trace, HAR, console log). Built in 5.5 | viewer |
 | `GET …/runs/{run}/findings` · `PATCH …/findings/{id}` | A run's findings, most severe first (built in 5.4); triage status (5.6) | viewer / member |
 | `GET …/flows` · `GET …/flows/{flow}/versions` · `POST …/versions/{v}/approve` · `GET …/versions/{v}/export` | Flows (by repo with `repo_id`); versions newest first; approve for replay (`triage` capability); download the Playwright script. Built in 4.4, see [flows](#flows-built-in-44) | viewer / member / viewer |
 | `GET …/runs/{run}/artifacts` · `GET …/artifacts/{id}/download` | A run's uploaded artifacts; download = 302 to a 5-minute presigned URL, `Cache-Control: no-store` (built in 2.7) | viewer |
@@ -107,6 +108,7 @@ Storage rules are in [data-model](data-model.md#flows-built-in-44); the agent si
 - **Runner scope.** A runner sees and heals only its own repository's flows (another repository's or org's version: 404), and a flow run's screenshots must be its own run's artifacts (422). Drafts and healed versions with the steps of a live version return that version, so a retry without a key stores nothing twice; flow runs need the `Idempotency-Key` for safe retries.
 - **Approval** needs the `triage` capability (member and up, [roles](../04-frontend/auth-and-rbac.md)). Approving retires the flow's approved version; approving the approved version again changes nothing; a retired version cannot be approved (409). Replay (`GET …/flows`) returns only approved versions, so a draft or healed version runs only after a person approves it.
 - **Export** serves the version's script as `<slug>.v<version>.spec.ts`, `text/plain` with `nosniff`, as an attachment: it is never rendered.
+- **Recordings (5.5).** A flow run report may carry `artifacts` (≤ 10 IDs): the video, trace, HAR and console log of the whole flow, which must be the run's own uploads. The runner fills them in from the files it uploaded; IDs in the agent's output are ignored.
 - **Coverage (4.5).** `ReplayFlow` and `FlowVersion` carry `coverage_files` (repository paths, `[]` until measured), which impact mode selects flows by. A flow run report may carry `coverage_files` (≤ 20,000 paths of ≤ 1,024 characters); a passed replay's become the version's coverage ([data-model](data-model.md#flows-built-in-44)).
 
 ### Artifact storage (built in 2.7)

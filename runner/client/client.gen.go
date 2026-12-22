@@ -940,6 +940,9 @@ type FlowRunMode string
 
 // FlowRunReport defines model for FlowRunReport.
 type FlowRunReport struct {
+	// Artifacts Uploaded artifacts of this run that recorded the whole flow: video, trace, network log, console log.
+	Artifacts *[]openapi_types.UUID `json:"artifacts,omitempty"`
+
 	// CoverageFiles The repository's files a passing replay of the version executed, by path from the repository root (impact mode). Empty until a replay records them.
 	CoverageFiles *CoverageFiles `json:"coverage_files,omitempty"`
 	DurationMs    int32          `json:"duration_ms"`
@@ -1302,6 +1305,16 @@ type RunFlow struct {
 
 	// Steps Steps recorded.
 	Steps int32 `json:"steps"`
+}
+
+// RunFlowDetail defines model for RunFlowDetail.
+type RunFlowDetail struct {
+	// Artifacts What recorded the whole flow: video, trace, network log, console log.
+	Artifacts []Artifact `json:"artifacts"`
+
+	// Flow One flow played in a run.
+	Flow  RunFlow      `json:"flow"`
+	Steps []StepResult `json:"steps"`
 }
 
 // RunMode defines model for RunMode.
@@ -2520,6 +2533,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/findings (the `ListRunFindings` operationId).
 	ListRunFindings(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRunFlow One flow played in a run, step by step, with its recordings
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/flow-runs/{flow_run_id} (the `GetRunFlow` operationId).
+	GetRunFlow(ctx context.Context, org OrgSlug, runId openapi_types.UUID, flowRunId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAPITokens The org's API tokens that are not revoked, newest first
 	//
 	// Each token shows its prefix only; the secret is never shown again after creation.
@@ -3557,6 +3575,21 @@ func (c *Client) StreamRunEvents(ctx context.Context, org OrgSlug, runId openapi
 // Corresponds with GET /v1/orgs/{org}/runs/{run_id}/findings (the `ListRunFindings` operationId).
 func (c *Client) ListRunFindings(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRunFindingsRequest(c.Server, org, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRunFlow One flow played in a run, step by step, with its recordings
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/flow-runs/{flow_run_id} (the `GetRunFlow` operationId).
+func (c *Client) GetRunFlow(ctx context.Context, org OrgSlug, runId openapi_types.UUID, flowRunId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRunFlowRequest(c.Server, org, runId, flowRunId)
 	if err != nil {
 		return nil, err
 	}
@@ -5911,6 +5944,54 @@ func NewListRunFindingsRequest(server string, org OrgSlug, runId openapi_types.U
 	return req, nil
 }
 
+// NewGetRunFlowRequest constructs an http.Request for the GetRunFlow method
+func NewGetRunFlowRequest(server string, org OrgSlug, runId openapi_types.UUID, flowRunId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "run_id", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "flow_run_id", flowRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/runs/" + pathParam1 + "/flow-runs/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListAPITokensRequest constructs an http.Request for the ListAPITokens method
 func NewListAPITokensRequest(server string, org OrgSlug) (*http.Request, error) {
 	var err error
@@ -7082,6 +7163,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/findings (the `ListRunFindings` operationId).
 	ListRunFindingsWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListRunFindingsResponse, error)
+
+	// GetRunFlowWithResponse One flow played in a run, step by step, with its recordings
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/flow-runs/{flow_run_id} (the `GetRunFlow` operationId).
+	GetRunFlowWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, flowRunId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRunFlowResponse, error)
 
 	// ListAPITokensWithResponse The org's API tokens that are not revoked, newest first
 	//
@@ -9369,6 +9457,54 @@ func (r ListRunFindingsResponse) ContentType() string {
 	return ""
 }
 
+type GetRunFlowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunFlowDetail
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRunFlowResponse) GetJSON200() *RunFlowDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRunFlowResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRunFlowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRunFlowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRunFlowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRunFlowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListAPITokensResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11056,6 +11192,19 @@ func (c *ClientWithResponses) ListRunFindingsWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseListRunFindingsResponse(rsp)
+}
+
+// GetRunFlowWithResponse One flow played in a run, step by step, with its recordings
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/runs/{run_id}/flow-runs/{flow_run_id} (the `GetRunFlow` operationId).
+func (c *ClientWithResponses) GetRunFlowWithResponse(ctx context.Context, org OrgSlug, runId openapi_types.UUID, flowRunId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRunFlowResponse, error) {
+	rsp, err := c.GetRunFlow(ctx, org, runId, flowRunId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRunFlowResponse(rsp)
 }
 
 // ListAPITokensWithResponse The org's API tokens that are not revoked, newest first
@@ -12921,6 +13070,39 @@ func ParseListRunFindingsResponse(rsp *http.Response) (*ListRunFindingsResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest []Finding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRunFlowResponse parses an HTTP response from a GetRunFlowWithResponse call
+func ParseGetRunFlowResponse(rsp *http.Response) (*GetRunFlowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRunFlowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunFlowDetail
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
