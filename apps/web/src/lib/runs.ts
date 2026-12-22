@@ -51,11 +51,32 @@ export function countsText(summary: RunPhase["summary"]): string {
     .join(" · ");
 }
 
+/** The steps of the boot phase in order, as the runner names them (api.md#dry-runs-built-in-58). */
+export const bootSteps: readonly { id: string; label: string }[] = [
+  { id: "build", label: "Build the image" },
+  { id: "services", label: "Start the services" },
+  { id: "setup", label: "Run the setup commands" },
+  { id: "start", label: "Start the app" },
+  { id: "health", label: "Wait until it's healthy" },
+];
+
+/** The place in {@link bootSteps} of the step a boot phase is at or stopped at; -1 when it has not said. */
+export function bootStepIndex(phase: RunPhase | undefined): number {
+  return phase?.phase === "boot" ? bootSteps.findIndex((s) => s.id === phase.summary.step) : -1;
+}
+
+/** What the waterfall says below a phase's name: its counts, or the step an unfinished boot is at. */
+function phaseNote(phase: RunPhase): string {
+  const step = phase.status === "passed" ? undefined : bootSteps[bootStepIndex(phase)];
+  return step?.label ?? countsText(phase.summary);
+}
+
 /** A phase as the waterfall draws it. "stopped" is a phase its run ended without finishing. */
 export interface WaterfallRow {
   phase: Phase;
   status: PhaseStatus | "stopped";
-  counts: string;
+  /** Its counts, or the step an unfinished boot is at; may be empty. */
+  note: string;
   /** The bar, in milliseconds from the start of the run; absent when the phase did not run. */
   bar?: { start: number; end: number };
 }
@@ -80,7 +101,7 @@ export function waterfall(run: Run, phases: RunPhase[], now: number): Waterfall 
     length: Math.max(1, end - start),
     rows: phases.map((p): WaterfallRow => {
       const from = ms(p.started_at);
-      const row = { phase: p.phase, counts: countsText(p.summary) };
+      const row = { phase: p.phase, note: phaseNote(p) };
       if (p.status === "pending" || p.status === "skipped" || from === undefined) {
         return { ...row, status: p.status };
       }

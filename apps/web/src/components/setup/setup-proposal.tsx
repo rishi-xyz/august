@@ -1,4 +1,5 @@
 import type { RepoSetup } from "@august/shared";
+import type { ReactNode } from "react";
 
 import { AutoRefresh } from "@/components/app/auto-refresh";
 import { CodeDiff } from "@/components/code-diff";
@@ -23,10 +24,18 @@ export interface SetupProposalProps {
   storedSecrets: string[];
   /** The repository's secrets page. */
   secretsHref: string;
+  /** The dry run step, shown with a proposal that is ready. */
+  dryRun: ReactNode;
 }
 
 /** The setup wizard's current step: propose, wait, review and add the file, or start over. */
-export function SetupProposal({ repoId, setup, storedSecrets, secretsHref }: SetupProposalProps) {
+export function SetupProposal({
+  repoId,
+  setup,
+  storedSecrets,
+  secretsHref,
+  dryRun,
+}: SetupProposalProps) {
   if (!setup) {
     return (
       <Panel
@@ -64,6 +73,7 @@ export function SetupProposal({ repoId, setup, storedSecrets, secretsHref }: Set
           setup={setup}
           storedSecrets={storedSecrets}
           secretsHref={secretsHref}
+          dryRun={dryRun}
         />
       );
   }
@@ -74,6 +84,7 @@ function Review({
   setup,
   storedSecrets,
   secretsHref,
+  dryRun,
 }: SetupProposalProps & { setup: RepoSetup }) {
   const config = setup.config ?? "";
   const path = setup.current_path ?? "august.yml";
@@ -104,7 +115,10 @@ function Review({
                 <span className="font-mono">{setup.branch}</span>
               </>
             ) : null}
-            . It hasn&apos;t been tried yet, so read it through.
+            .{" "}
+            {setup.dry_run?.status === "passed"
+              ? "The app booted with it in a dry run."
+              : "It hasn't booted the app yet, so read it through."}
           </>
         }
         actions={<StartSetupButton repoId={repoId} label="Propose again" variant="ghost" />}
@@ -160,6 +174,7 @@ function Review({
           </ul>
         </Panel>
       ) : null}
+      {dryRun}
       <Panel
         title="Add it to the repository"
         description={

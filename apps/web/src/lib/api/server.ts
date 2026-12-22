@@ -3,7 +3,7 @@
  * the visitor's session cookie. Reads only; mutations go through the browser
  * client so the API sees the browser's own Origin and CSRF token.
  */
-import type { Features, Me, Org } from "@august/shared";
+import type { Features, Finding, Me, Org, RunDetail } from "@august/shared";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
@@ -72,4 +72,18 @@ export async function getOrg(slug: string): Promise<{ me: Me; org: Org }> {
     notFound();
   }
   return { me, org };
+}
+
+/** A run and what it found; the API's 404 when the org has no such run. */
+export async function readRun(
+  api: ApiClient,
+  org: string,
+  runId: string,
+): Promise<{ detail: RunDetail; findings: Finding[] }> {
+  const path = { org, run_id: runId };
+  const [detail, findings] = await Promise.all([
+    api.get("/v1/orgs/{org}/runs/{run_id}", { path }),
+    api.get("/v1/orgs/{org}/runs/{run_id}/findings", { path }),
+  ]);
+  return { detail, findings };
 }

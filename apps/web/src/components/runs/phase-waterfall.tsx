@@ -51,15 +51,13 @@ export function PhaseWaterfall({ run, phases, now: serverTime }: PhaseWaterfallP
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ phase, status, counts, bar }) => {
+        {rows.map(({ phase, status, note, bar }) => {
           const { label, tone, bar: fill, Icon } = outcomeLook[status];
           return (
             <tr key={phase}>
               <Td>
                 <span className="font-medium whitespace-nowrap">{phaseLabels[phase]}</span>
-                {counts ? (
-                  <span className="block text-xs text-muted-foreground">{counts}</span>
-                ) : null}
+                {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
               </Td>
               <Td>
                 <span className="flex items-center gap-1.5 whitespace-nowrap">

@@ -59,7 +59,7 @@ export function RunsTable({ org, runs, now }: RunsTableProps) {
               </span>
             </Td>
             <Td className="whitespace-nowrap">
-              {triggers[run.trigger]}
+              {run.dry_run ? "Dry run" : triggers[run.trigger]}
               {run.mode === "selfhosted" ? (
                 <span className="block text-xs text-muted-foreground">Self-hosted</span>
               ) : null}

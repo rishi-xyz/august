@@ -33,6 +33,7 @@ const render = (setup: RepoSetup | null) =>
         setup={setup}
         storedSecrets={["STRIPE_KEY"]}
         secretsHref="/acme/repos/r1/secrets"
+        dryRun={<p>the dry run</p>}
       />,
     ),
   );

@@ -35,6 +35,21 @@ describe("waterfall", () => {
     ]);
   });
 
+  it("notes a phase's counts, or the step an unfinished boot is at", () => {
+    const phases = [
+      aPhase("boot", 0, 30, { summary: { step: "health" } }),
+      aPhase("tests", 30, 40, { summary: { passed: 3 } }),
+      aPhase("boot", 40, undefined, { summary: { step: "services" } }),
+      aPhase("boot", 40, undefined, { summary: { step: "new in a later runner" } }),
+    ];
+    expect(waterfall(aRun(), phases, after(50)).rows.map((r) => r.note)).toEqual([
+      "",
+      "3 passed",
+      "Start the services",
+      "",
+    ]);
+  });
+
   it("copes with clocks that disagree and a run without times", () => {
     expect(waterfall(aRun(), [aPhase("boot", 0, 30)], after(-5)).length).toBe(30_000);
     const queued = aRun({ status: "queued" });

@@ -58,6 +58,7 @@ export function RunFacts({
           <span className="font-mono text-xs">{run.head_sha.slice(0, 7)}</span>
         </GitHubLink>
       </Fact>
+      {run.dry_run ? <Fact label="Kind">Dry run (boots only)</Fact> : null}
       <Fact label="Runs on">{run.mode === "cloud" ? "August cloud" : "Your runner"}</Fact>
       <Fact label="Time">
         <RunElapsed run={run} now={now} />

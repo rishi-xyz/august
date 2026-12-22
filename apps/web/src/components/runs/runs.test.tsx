@@ -21,6 +21,13 @@ describe("RunsTable", () => {
       expect(html).toContain(text);
     }
   });
+
+  it("marks a dry run", () => {
+    const run = aRun({ trigger: "manual", dry_run: true });
+    const html = renderToStaticMarkup(<RunsTable org="acme" runs={[run]} now={now} />);
+    expect(html).toContain("Dry run");
+    expect(html).not.toContain("Manual");
+  });
 });
 
 describe("PhaseWaterfall", () => {

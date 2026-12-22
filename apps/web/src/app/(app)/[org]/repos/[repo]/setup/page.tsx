@@ -3,8 +3,10 @@ import { Suspense } from "react";
 
 import { PageSkeleton } from "@/components/app/page-skeleton";
 import { ManagedRepoPage, readRepoSetup } from "@/components/repos/managed-repo-page";
+import { DryRun } from "@/components/setup/dry-run";
 import { SetupProposal } from "@/components/setup/setup-proposal";
 import { orgPath, repoSecretsSegment } from "@/config/routes";
+import { readRun } from "@/lib/api/server";
 
 /** Page title. */
 export const metadata: Metadata = { title: "Set up a repository" };
@@ -26,12 +28,14 @@ export default function RepoSetupPage({ params }: PageProps<"/[org]/repos/[repo]
               path: { org: org.slug, repo_id: repo.id },
             }),
           ]);
+          const dry = setup?.dry_run ? await readRun(api, org.slug, setup.dry_run.id) : null;
           return (
             <SetupProposal
               repoId={repo.id}
               setup={setup}
               storedSecrets={secrets.map((s) => s.name)}
               secretsHref={orgPath(org.slug, "repos", repo.id, repoSecretsSegment)}
+              dryRun={setup ? <DryRun repoId={repo.id} setupId={setup.id} last={dry} /> : null}
             />
           );
         }}

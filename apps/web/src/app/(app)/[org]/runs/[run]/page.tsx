@@ -12,7 +12,7 @@ import { StopRunButton } from "@/components/runs/stop-run-button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { PageHeader, Panel } from "@/components/ui/page-header";
 import { orgPath } from "@/config/routes";
-import { getOrg, orNotFound, serverApi } from "@/lib/api/server";
+import { getOrg, orNotFound, readRun, serverApi } from "@/lib/api/server";
 import { isUnresolved } from "@/lib/findings";
 import { can } from "@/lib/rbac";
 import { canStop, isLive, runRef, serverNow } from "@/lib/runs";
@@ -30,13 +30,7 @@ async function RunPage({ params }: Props) {
     notFound();
   }
   const api = await serverApi(orgPath(org.slug, "runs", runId));
-  const path = { org: org.slug, run_id: runId };
-  const [detail, all] = await orNotFound(
-    Promise.all([
-      api.get("/v1/orgs/{org}/runs/{run_id}", { path }),
-      api.get("/v1/orgs/{org}/runs/{run_id}/findings", { path }),
-    ]),
-  );
+  const { detail, findings: all } = await orNotFound(readRun(api, org.slug, runId));
   const now = serverNow();
   const { run, phases, flow_runs: flows } = detail;
   const findings = all.filter(isUnresolved);

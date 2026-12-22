@@ -19,7 +19,7 @@ async function Onboarding({ params }: Pick<PageProps<"/[org]/onboarding">, "para
   const [installations, repos, runs, features] = await Promise.all([
     api.get("/v1/orgs/{org}/github/installations", { path }),
     api.get("/v1/orgs/{org}/repos", { path }),
-    api.get("/v1/orgs/{org}/runs", { path, query: { limit: 1 } }),
+    api.get("/v1/orgs/{org}/runs", { path, query: { limit: 20 } }),
     getFeatures(),
   ]);
   return (
@@ -50,7 +50,7 @@ async function Onboarding({ params }: Pick<PageProps<"/[org]/onboarding">, "para
           {
             title: "See the first run",
             description: "Open or update a pull request, and the run shows up here and on GitHub.",
-            done: runs.runs.length > 0,
+            done: runs.runs.some((run) => !run.dry_run),
             action: (
               <ButtonLink href={orgPath(org.slug, "runs")} size="sm">
                 Go to runs
