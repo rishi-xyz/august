@@ -6,6 +6,7 @@ package config
 import (
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -72,6 +73,9 @@ type Config struct {
 	// reaper times it out; it matches the sandbox TTL
 	// (.docs/03-architecture/sandbox.md). AUGUST_RUN_TIMEOUT, e.g. "30m".
 	RunTimeout time.Duration
+	// SecretsKey (required, 32 bytes) wraps the keys that encrypt customers'
+	// secrets (internal/secrets). AUGUST_SECRETS_KEY, base64.
+	SecretsKey []byte
 	// LLM is the gateway the cloud agent calls (.docs/03-architecture/test-agent.md#llm-gateway).
 	LLM LLM
 	// Launcher starts cloud runs; nil means none is configured.
@@ -149,6 +153,9 @@ func Load(getenv func(string) string) (Config, error) {
 	if cfg.S3, err = loadS3(getenv); err != nil {
 		return Config{}, err
 	}
+	if cfg.SecretsKey, err = loadSecretsKey(getenv); err != nil {
+		return Config{}, err
+	}
 	if cfg.LLM, err = loadLLM(getenv); err != nil {
 		return Config{}, err
 	}
@@ -159,6 +166,16 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// loadSecretsKey reads the key that wraps customers' keys. The error never
+// quotes the value: it may be a mistyped key.
+func loadSecretsKey(getenv func(string) string) ([]byte, error) {
+	k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(getenv("AUGUST_SECRETS_KEY")))
+	if err != nil || len(k) != 32 {
+		return nil, fmt.Errorf("%w: AUGUST_SECRETS_KEY is required as 32 bytes in base64 (openssl rand -base64 32; locally, copy it from .env.example)", ErrInvalid)
+	}
+	return k, nil
 }
 
 // loadWeb reads the settings for users and browsers: public URL, mail and GitHub.

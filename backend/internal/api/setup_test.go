@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/august-dev/august/backend/internal/store"
@@ -51,19 +52,28 @@ func TestRepoSetup(t *testing.T) {
 	}
 }
 
-func TestRepoSetupAccess(t *testing.T) {
+// TestRepoAdminAccess: only those who manage repositories reach a
+// repository's setup and secrets.
+func TestRepoAdminAccess(t *testing.T) {
 	t.Parallel()
 	a := newGitHubAPI(t)
 	owner, member, other := a.newUser(t, "owner@example.com"), a.newUser(t, "member@example.com"), a.newUser(t, "other@example.com")
 	o := a.createOrg(t, owner)
 	a.join(t, o.Id.String(), member, store.MemberRoleMember)
 	path := a.setupPath(t, owner)
-	for _, method := range []string{"GET", "POST"} {
-		if got := a.as(t, member, req{method: method, path: path}); got != http.StatusForbidden {
-			t.Errorf("member %s: %d, want 403", method, got)
+	secrets := strings.TrimSuffix(path, "/setup") + "/secrets"
+	for _, r := range []req{
+		{method: "GET", path: path},
+		{method: "POST", path: path},
+		{method: "GET", path: secrets},
+		{method: "PUT", path: secrets + "/KEY", body: `{"value":"v"}`},
+		{method: "DELETE", path: secrets + "/KEY"},
+	} {
+		if got := a.as(t, member, r); got != http.StatusForbidden {
+			t.Errorf("member %s %s: %d, want 403", r.method, r.path, got)
 		}
-		if got := a.as(t, other, req{method: method, path: path}); got != http.StatusNotFound {
-			t.Errorf("non-member %s: %d, want 404", method, got)
+		if got := a.as(t, other, r); got != http.StatusNotFound {
+			t.Errorf("non-member %s %s: %d, want 404", r.method, r.path, got)
 		}
 	}
 	unknown := req{method: "POST", path: "/v1/orgs/acme/repos/0190a6a0-0000-7000-8000-000000000000/setup"}

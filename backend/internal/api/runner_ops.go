@@ -29,11 +29,13 @@ func (s *Server) GetRunnerConfig(ctx context.Context, _ GetRunnerConfigRequestOb
 	if err != nil {
 		return nil, err
 	}
-	// Repository secrets arrive with the settings page (checklist 5.7); a
-	// run from a fork never gets them (threat T5).
+	values, err := s.Secrets.ForRun(ctx, run)
+	if err != nil {
+		return nil, err
+	}
 	m := llm.PurposeModels
 	cfg := RunnerConfig{
-		Run: toRun(store.GetRunViewRow{Run: run, RepoFullName: clone.Repo}), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: map[string]string{},
+		Run: toRun(store.GetRunViewRow{Run: run, RepoFullName: clone.Repo}), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: values,
 		LlmModels: LLMModels{
 			Explore: m[string(LLMPurposeExplore)], Heal: m[string(LLMPurposeHeal)],
 			Judge: m[string(LLMPurposeJudge)], Triage: m[string(LLMPurposeTriage)],

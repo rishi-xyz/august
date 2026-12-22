@@ -43,7 +43,8 @@ erDiagram
 | `webhook_deliveries` | delivery_id (PK), event, received_at | Dedupe of GitHub deliveries; kept 7 days (`maintenance.cleanup`) |
 | `repo_configs` | id, repo_id, sha, source (file / detected / dashboard), config jsonb, created_at | The resolved `august.yml` per run |
 | `repo_setups` | repo_id (PK), id, org_id, requested_by?, status (pending / ready / failed), branch, head_sha?, current_path, current_content, config, source (detection / ai), notes jsonb, warnings text[], secrets text[], error | The latest proposed `august.yml` per repository (5.3); `id` changes with every request ([how](api.md#setup-proposals-built-in-53)) |
-| `secrets` | id, org_id, repo_id?, name, ciphertext, key_id, created_by, updated_at | Envelope encrypted; value never returned |
+| `org_keys` | org_id (PK), key_id, wrapped_key | Each org's data key, wrapped by `AUGUST_SECRETS_KEY` (5.7) |
+| `secrets` | (repo_id, name) (PK), org_id, ciphertext, updated_by?, created_at, updated_at | Encrypted with the org's data key; the value is never returned (5.7, [how](control-plane.md#secrets-at-rest)) |
 | `runs` | id, org_id, repo_id, trigger (pull_request / push / manual), pr_number?, head_sha, base_sha?, branch, mode (cloud / selfhosted), from_fork, status, check_run_id?, comment_id?, started_at, finished_at, cost_usd, fail_on? | State machine in [control-plane](control-plane.md#run-state-machine). No `conclusion` column: the Check conclusion is derived from `status`. `pr_number` is set exactly when trigger is `pull_request`. |
 | `run_phases` | org_id, run_id, phase, status (pending / running / passed / failed / skipped), started_at, finished_at, summary jsonb | One row per phase |
 | `flows` | id, org_id, repo_id, name, slug, origin (explored / manual), smoke bool | Unique (repo_id, slug); see [flows](#flows-built-in-44) |

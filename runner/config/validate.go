@@ -38,6 +38,10 @@ var (
 	emailRe   = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 )
 
+// ValidSecretName reports whether august.yml may name a secret so: capital
+// letters, digits and underscores, starting with a letter.
+func ValidSecretName(name string) bool { return secretRe.MatchString(name) }
+
 // checker collects problems, each pointed at its line.
 type checker struct {
 	lines    map[string]int
@@ -223,7 +227,7 @@ func (k *checker) security(s Security) {
 }
 
 func (k *checker) secret(field, name string) {
-	if !secretRe.MatchString(name) {
+	if !ValidSecretName(name) {
 		k.add(field, "%q is not a secret name (uppercase letters, digits and _)", name)
 	}
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
@@ -20,6 +21,7 @@ func testOptions(t *testing.T, env map[string]string) (Options, *testutil.LogBuf
 	logs := &testutil.LogBuffer{}
 	base := map[string]string{
 		"AUGUST_OPS_ADDR": "127.0.0.1:0", "AUGUST_DATABASE_URL": testutil.NewDatabase(t), "AUGUST_SMTP_URL": "smtp://127.0.0.1:1025", "AUGUST_S3_BUCKET": "artifacts",
+		"AUGUST_SECRETS_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 	}
 	for k, v := range env {
 		base[k] = v

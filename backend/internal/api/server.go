@@ -30,6 +30,7 @@ import (
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/results"
+	"github.com/august-dev/august/backend/internal/secrets"
 	"github.com/august-dev/august/backend/internal/selfhosted"
 	"github.com/august-dev/august/backend/internal/setup"
 	"github.com/august-dev/august/backend/internal/store"
@@ -52,6 +53,8 @@ type Options struct {
 	GitHub *config.GitHub
 	// S3 is artifact storage.
 	S3 config.S3
+	// SecretsKey wraps the orgs' data keys (config.Config.SecretsKey).
+	SecretsKey []byte
 	// LLM is the gateway's provider key and budget.
 	LLM config.LLM
 	// RunTimeout bounds a self-hosted run's token (config.Config.RunTimeout).
@@ -64,6 +67,10 @@ type Options struct {
 // the one place they are wired together, for cmd/api and for tests.
 func New(o Options) (http.Handler, error) {
 	q, err := jobs.NewInserter(o.Store, o.Log)
+	if err != nil {
+		return nil, err
+	}
+	sec, err := secrets.New(o.Store, o.SecretsKey)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +87,8 @@ func New(o Options) (http.Handler, error) {
 		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)),
 		Results: results.New(o.Store, q), LLM: llmGateway, Flows: flow.New(o.Store),
 		SelfHosted: selfhosted.New(o.Store, q, o.RunTimeout), Jobs: q, Store: o.Store, Log: o.Log,
-		Setup: setup.New(setup.Options{Store: o.Store, Jobs: q, GitHub: gh, Gateway: llmGateway, Log: o.Log}),
+		Secrets: sec,
+		Setup:   setup.New(setup.Options{Store: o.Store, Jobs: q, GitHub: gh, Gateway: llmGateway, Log: o.Log}),
 	}, o.PublicURL)
 }
 
@@ -96,6 +104,8 @@ type Server struct {
 	Flows     *flow.Service
 	// SelfHosted holds org API tokens and registers self-hosted runs.
 	SelfHosted *selfhosted.Service
+	// Secrets stores repositories' secrets.
+	Secrets *secrets.Service
 	// Setup proposes a repository's august.yml.
 	Setup *setup.Service
 	Jobs  jobs.Enqueuer

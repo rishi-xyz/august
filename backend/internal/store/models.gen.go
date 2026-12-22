@@ -1534,6 +1534,13 @@ type Org struct {
 	CreatedAt time.Time
 }
 
+type OrgKey struct {
+	OrgID      uuid.UUID
+	KeyID      string
+	WrappedKey []byte
+	CreatedAt  time.Time
+}
+
 type RateLimit struct {
 	Key         string
 	WindowStart time.Time
@@ -1620,6 +1627,16 @@ type RunnerRequest struct {
 	ContentType string
 	Body        []byte
 	CreatedAt   time.Time
+}
+
+type Secret struct {
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Name       string
+	Ciphertext []byte
+	UpdatedBy  *uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type Session struct {

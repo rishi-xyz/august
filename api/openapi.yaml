@@ -437,6 +437,60 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/repos/{repo_id}/secrets:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: repo_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listSecrets
+      summary: The repository's secrets by name, without their values
+      tags: [github]
+      x-august-capability: manage_repos
+      responses:
+        "200":
+          description: Secrets, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Secret" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/repos/{repo_id}/secrets/{name}:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: repo_id, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: name
+        in: path
+        required: true
+        description: Capital letters, digits and underscores, starting with a letter; at most 128 characters.
+        schema: { type: string }
+    put:
+      operationId: putSecret
+      summary: Add a secret or replace its value
+      description: >
+        The value is stored encrypted and never returned. Cloud runs of the
+        repository get it, except runs from a fork; august.yml names the ones
+        the app and the test users need. A repository may have 100.
+      tags: [github]
+      x-august-capability: manage_repos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PutSecret" }
+      responses:
+        "204": { description: Stored. }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteSecret
+      summary: Delete a secret
+      tags: [github]
+      x-august-capability: manage_repos
+      responses:
+        "204": { description: Deleted. }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/repos/{repo_id}/runs:
     parameters:
       - $ref: "#/components/parameters/OrgSlug"
@@ -1441,6 +1495,19 @@ components:
       description: What an API token may do. runner registers self-hosted runs.
       type: string
       enum: [runner]
+    Secret:
+      type: object
+      description: A repository secret; its value is never returned.
+      required: [name, created_at, updated_at]
+      properties:
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time, description: When its value was last set. }
+    PutSecret:
+      type: object
+      required: [value]
+      properties:
+        value: { type: string, minLength: 1, maxLength: 32768, description: Text of at most 32 KB. }
     APIToken:
       type: object
       required: [id, name, prefix, scope, created_at]

@@ -21,7 +21,7 @@ func main() {
 func serve(ctx context.Context, d app.Deps) error {
 	h, err := api.New(api.Options{
 		Store: d.Store, Log: d.Log, PublicURL: d.Config.PublicURL, GitHub: d.Config.GitHub, S3: d.Config.S3, LLM: d.Config.LLM,
-		RunTimeout: d.Config.RunTimeout,
+		SecretsKey: d.Config.SecretsKey, RunTimeout: d.Config.RunTimeout,
 	})
 	if err != nil {
 		return err

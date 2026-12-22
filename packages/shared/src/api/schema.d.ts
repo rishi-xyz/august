@@ -446,6 +446,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/repos/{repo_id}/secrets": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    /** The repository's secrets by name, without their values */
+    get: operations["listSecrets"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/repos/{repo_id}/secrets/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+        /** @description Capital letters, digits and underscores, starting with a letter; at most 128 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Add a secret or replace its value
+     * @description The value is stored encrypted and never returned. Cloud runs of the repository get it, except runs from a fork; august.yml names the ones the app and the test users need. A repository may have 100.
+     */
+    put: operations["putSecret"];
+    post?: never;
+    /** Delete a secret */
+    delete: operations["deleteSecret"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/orgs/{org}/repos/{repo_id}/runs": {
     parameters: {
       query?: never;
@@ -1380,6 +1428,21 @@ export interface components {
      * @enum {string}
      */
     APITokenScope: "runner";
+    /** @description A repository secret; its value is never returned. */
+    Secret: {
+      name: string;
+      /** Format: date-time */
+      created_at: string;
+      /**
+       * Format: date-time
+       * @description When its value was last set.
+       */
+      updated_at: string;
+    };
+    PutSecret: {
+      /** @description Text of at most 32 KB. */
+      value: string;
+    };
     APIToken: {
       /** Format: uuid */
       id: string;
@@ -2767,6 +2830,87 @@ export interface operations {
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
       429: components["responses"]["Problem"];
+    };
+  };
+  listSecrets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Secrets, sorted by name. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Secret"][];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  putSecret: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+        /** @description Capital letters, digits and underscores, starting with a letter; at most 128 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PutSecret"];
+      };
+    };
+    responses: {
+      /** @description Stored. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  deleteSecret: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+        /** @description Capital letters, digits and underscores, starting with a letter; at most 128 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components["responses"]["Problem"];
     };
   };
   startRun: {

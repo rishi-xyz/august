@@ -23,6 +23,8 @@ const (
 	dbURL      = "postgres://u:p@127.0.0.1:5432/august"
 	smtpURL    = "smtp://127.0.0.1:1025"
 	defaultOps = "127.0.0.1:9091"
+	// secretsKey is 32 zero bytes.
+	secretsKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 )
 
 // envMap serves m on top of the required variables; a key set to "" in m unsets it.
@@ -31,7 +33,7 @@ func envMap(m map[string]string) func(string) string {
 		if v, ok := m[k]; ok {
 			return v
 		}
-		return map[string]string{"AUGUST_DATABASE_URL": dbURL, "AUGUST_SMTP_URL": smtpURL, "AUGUST_S3_BUCKET": "artifacts"}[k]
+		return map[string]string{"AUGUST_DATABASE_URL": dbURL, "AUGUST_SMTP_URL": smtpURL, "AUGUST_S3_BUCKET": "artifacts", "AUGUST_SECRETS_KEY": secretsKey}[k]
 	}
 }
 
@@ -49,7 +51,7 @@ func defaults() Config {
 		Env: EnvLocal, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, DatabaseURL: dbURL,
 		PublicURL: mustURL("http://localhost:3000"), SMTPURL: mustURL(smtpURL), MailFrom: "August <noreply@localhost>",
 		RunTimeout: 30 * time.Minute, S3: S3{Region: "us-east-1", Bucket: "artifacts"},
-		LLM: LLM{RunBudgetUSD: decimal.RequireFromString("5")},
+		LLM: LLM{RunBudgetUSD: decimal.RequireFromString("5")}, SecretsKey: make([]byte, 32),
 	}
 }
 
@@ -229,6 +231,9 @@ func TestLoadInvalid(t *testing.T) {
 		"run timeout not a duration":   {"AUGUST_RUN_TIMEOUT": "30"},
 		"trusted proxy not an address": {"AUGUST_TRUSTED_PROXIES": "10.0.0.0/8, lb.internal"},
 		"missing s3 bucket":            {"AUGUST_S3_BUCKET": ""},
+		"missing secrets key":          {"AUGUST_SECRETS_KEY": ""},
+		"secrets key not base64":       {"AUGUST_SECRETS_KEY": "not base64!"},
+		"secrets key too short":        {"AUGUST_SECRETS_KEY": "c2hvcnQ="},
 		"s3 key without secret":        {"AUGUST_S3_ACCESS_KEY": "ak"},
 		"s3 endpoint not a url":        {"AUGUST_S3_ENDPOINT": "seaweedfs:8333"},
 		"run timeout too short":        {"AUGUST_RUN_TIMEOUT": "5s"},

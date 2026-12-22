@@ -73,5 +73,13 @@ stateDiagram-v2
 | Config | `internal/config`: env vars parsed once at start into a typed struct; validation fails fast |
 | Logging / tracing | `slog` JSON + OpenTelemetry. `run_id`, `org_id` and `trace_id` on every line. See [observability](../07-ops/observability.md) |
 | DB access | `sqlc`-generated queries; `store.WithTx(ctx, fn)` is the only way to run a transaction |
-| Secrets at rest | Envelope encryption: a per-org data key, wrapped by a KMS key (local: a key from env) |
+| Secrets at rest | Envelope encryption ([below](#secrets-at-rest)) |
 | Multi-tenancy | Every table has `org_id`; every query filters by it. RBAC middleware puts the caller's org in `ctx` |
+
+## Secrets at rest
+Built in 5.7 (`internal/secrets`). It holds the values `august.yml` names (`app.secrets`, test users' passwords).
+- **Two layers of AES-256-GCM.** Each org has a random data key that encrypts its secrets. `org_keys` stores that key wrapped by `AUGUST_SECRETS_KEY`, which is only in the API's environment, so a copy of the database alone reveals nothing (T13).
+- **Bound to their place.** Each ciphertext is tied to its org, repository and name; one copied to another row does not open.
+- **Write-only.** The dashboard API lists names and dates. Only `ForRun` decrypts, for the runner's `config` call, and never for a run from a fork (T5) or a self-hosted run (T21).
+- **Losing the key loses the secrets.** `org_keys.key_id` names the wrapping key, so a wrong one is reported as such.
+- **Not built:** a KMS doing the wrapping (waits for the cloud choice) and rotating the wrapping key (rewrap `org_keys`; the secrets stay as they are).

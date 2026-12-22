@@ -12,6 +12,7 @@ import (
 
 	"github.com/august-dev/august/backend/internal/auth"
 	"github.com/august-dev/august/backend/internal/config"
+	"github.com/august-dev/august/backend/internal/secrets"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 )
@@ -37,7 +38,7 @@ func newTestAPI(t *testing.T, gh *testutil.FakeGitHub, opts ...func(*Options)) t
 	db := testutil.NewStore(t)
 	log, _ := testutil.NewLogger()
 	mb := &testutil.Mailbox{}
-	o := Options{Store: db, Log: log, PublicURL: pub, S3: config.S3{Region: "us-east-1", Bucket: "unused"}}
+	o := Options{Store: db, Log: log, PublicURL: pub, S3: config.S3{Region: "us-east-1", Bucket: "unused"}, SecretsKey: make([]byte, secrets.KeyBytes)}
 	if gh != nil {
 		o.GitHub = gh.Config(t)
 	}
