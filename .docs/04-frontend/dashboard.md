@@ -12,12 +12,13 @@
 - **Data:** server components use `serverApi()` / `getOrg()` from `src/lib/api/server.ts`; the client is typed from the generated OpenAPI `paths` (`src/lib/api/client.ts`). There is no TanStack Query yet; add it with the first page that polls (5.4).
 - **Instant navigation:** with Cache Components and Partial Prefetching, a page never reads `params` or fetches outside `<Suspense>`. The page component renders a `Suspense` with a layout-shaped skeleton (`PageSkeleton`, `PanelSkeleton`) around an async child that reads them, as the settings pages do.
 - **Not built yet:** `[org]/[section]/page.tsx` shows "isn't available yet" for sidebar entries without a page. A section's own folder takes precedence over it; delete it once every `orgNav` entry has a page.
+- **Built in 5.3:** `/[org]/settings/github` (connected accounts; the App's install flow returns here with `?github=` or `?error=`), `/[org]/repos` (connected repositories, runs on or off for `manage_repos`) and `/[org]/onboarding` (where a new org lands; its steps are worked out from what exists, nothing is stored).
 - Settings so far: **General** (rename for owners, plan, your role), **Members** (invite with a role, open invites with revoke, role changes, remove, leave), **Sessions** (revoke; this device signs out).
 
 ## Pages
 | Route | Purpose | Key elements | Stories |
 |---|---|---|---|
-| `/[org]/onboarding` | First-run checklist | Connect GitHub → enable repo → set up config → first run | US-1–3 |
+| `/[org]/onboarding` | First-run checklist | Connect GitHub → turn on a repo → first run | US-1–3 |
 | `/[org]/runs` | All runs | Table: status pill, repo, PR/branch, SHA, trigger, duration, cost, findings counts. Filters; live rows | US-14 |
 | `/[org]/runs/[run]` | **Run detail** | Header (status, PR link, SHA, mode cloud/self-hosted, cost) · **phase waterfall** (Gantt bars: boot, tests, flows, security, triage) · findings summary · flows list · logs tab · resolved config tab | US-15 |
 | `/[org]/runs/[run]/flows/[flowRun]` | **Flow viewer** | Step list (✓/✗, duration) · large screenshot of the selected step · video player synced to the step · embedded Playwright trace viewer · console and network panels · "approve as test" | US-16, US-18 |

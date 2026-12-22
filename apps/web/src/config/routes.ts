@@ -24,6 +24,9 @@ export const acceptInvitePath = "/invites/accept";
 /** Query parameter that carries the page to return to after sign-in. */
 export const returnToParam = "return_to";
 
+/** The first-run checklist, below an org; a new org lands there. */
+export const onboardingSegment = "onboarding";
+
 /** A page of an org: `orgPath("acme", "settings", "members")` → `/acme/settings/members`. */
 export function orgPath(slug: string, ...segments: string[]): string {
   return ["", encodeURIComponent(slug), ...segments].join("/");

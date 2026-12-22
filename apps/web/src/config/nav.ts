@@ -42,5 +42,6 @@ export const orgNav: readonly OrgNavItem[] = [
 export const settingsNav: readonly NavItem[] = [
   { label: "General", segment: "" },
   { label: "Members", segment: "members" },
+  { label: "GitHub", segment: "github" },
   { label: "Sessions", segment: "sessions" },
 ];

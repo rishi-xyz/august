@@ -39,3 +39,7 @@ export type Invite = Schema<"Invite">;
 export type Session = Schema<"Session">;
 /** Optional features the server has configured (`GET /v1/features`). */
 export type Features = Schema<"Features">;
+/** A repository connected to an org. */
+export type Repo = Schema<"Repo">;
+/** A GitHub account connected to an org. */
+export type GitHubInstallation = Schema<"GitHubInstallation">;

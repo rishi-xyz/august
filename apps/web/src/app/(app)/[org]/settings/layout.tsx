@@ -6,7 +6,10 @@ import { settingsNav } from "@/config/nav";
 export default function SettingsLayout({ children }: LayoutProps<"/[org]/settings">) {
   return (
     <>
-      <PageHeader title="Settings" description="Your org, its members and your sign-in sessions." />
+      <PageHeader
+        title="Settings"
+        description="Your org, its members, its GitHub connection and your sign-in sessions."
+      />
       <SectionTabs label="Settings" section="settings" items={settingsNav} />
       {children}
     </>

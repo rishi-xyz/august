@@ -6,7 +6,7 @@ import { useAction, useApi } from "@/components/app/session";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, fieldIds, Input } from "@/components/ui/field";
-import { orgPath } from "@/config/routes";
+import { onboardingSegment, orgPath } from "@/config/routes";
 
 import { maxSlugLength, slugify, slugPattern } from "./slug";
 
@@ -26,7 +26,7 @@ export function CreateOrgForm() {
         created = (await api.post("/v1/orgs", { body: { name: name.trim(), slug } })).slug;
       },
       () => {
-        window.location.assign(orgPath(created));
+        window.location.assign(orgPath(created, onboardingSegment));
       },
     );
   }

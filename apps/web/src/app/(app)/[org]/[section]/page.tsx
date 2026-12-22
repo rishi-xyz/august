@@ -18,7 +18,7 @@ async function UpcomingSection({ params }: Pick<PageProps<"/[org]/[section]">, "
       <EmptyState
         icon={<item.icon className="size-6" />}
         title={`${item.label} isn't available yet`}
-        description="This part of the dashboard is still being built. Members, invites and sessions are ready under Settings."
+        description="This part of the dashboard is still being built. Repos and Settings are ready."
       />
     </>
   );
@@ -26,7 +26,7 @@ async function UpcomingSection({ params }: Pick<PageProps<"/[org]/[section]">, "
 
 /**
  * A sidebar section whose page isn't built yet (Runs, Findings, … arrive in
- * checklist 5.3–5.6). A section's own folder (`runs/page.tsx`) takes
+ * checklist 5.4–5.6). A section's own folder (`runs/page.tsx`) takes
  * precedence over this dynamic route, so building one needs no change here;
  * delete this folder once every section in `orgNav` has its page. Anything
  * that isn't a sidebar section stays a 404.

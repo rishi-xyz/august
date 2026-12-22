@@ -5,6 +5,7 @@ import { browserApiBase } from "@/config/api";
 import { returnToParam } from "@/config/routes";
 import { getFeatures } from "@/lib/api/server";
 import { safeReturnTo } from "@/lib/return-to";
+import { firstParam, type SearchParams } from "@/lib/search-params";
 
 import { MagicLinkForm } from "./magic-link-form";
 
@@ -16,12 +17,7 @@ const loginErrors: Record<string, string> = {
 /** Props of {@link SignInOptions}. */
 export interface SignInOptionsProps {
   /** The page's search params: `return_to` and the API's `error`. */
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}
-
-/** The first value of a search param that may repeat. */
-function first(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
+  searchParams: Promise<SearchParams>;
 }
 
 /**
@@ -31,8 +27,8 @@ function first(value: string | string[] | undefined): string | undefined {
  */
 export async function SignInOptions({ searchParams }: SignInOptionsProps) {
   const params = await searchParams;
-  const returnTo = safeReturnTo(first(params[returnToParam]));
-  const error = first(params.error);
+  const returnTo = safeReturnTo(firstParam(params[returnToParam]));
+  const error = firstParam(params.error);
   const features = await getFeatures();
   const githubHref = `${browserApiBase}/v1/auth/github/start?${new URLSearchParams({ [returnToParam]: returnTo }).toString()}`;
   return (
