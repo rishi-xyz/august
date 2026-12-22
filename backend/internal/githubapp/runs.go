@@ -23,21 +23,11 @@ var (
 // StartRun queues a manual run of repoID at the head of branch (the default
 // branch when empty). The caller has rbac.OperateRuns in a's org.
 func (s *Service) StartRun(ctx context.Context, a rbac.Access, repoID uuid.UUID, branch string) (store.Run, error) {
-	if s.app == nil {
-		return store.Run{}, ErrDisabled
-	}
-	repo, err := s.store.GetRepo(ctx, store.GetRepoParams{OrgID: a.Org.ID, ID: repoID})
-	if errors.Is(err, store.ErrNotFound) {
-		return store.Run{}, ErrNoRepo
-	}
+	repo, inst, err := s.connectedRepo(ctx, a.Org.ID, repoID)
 	if err != nil {
-		return store.Run{}, fmt.Errorf("load repo: %w", err)
+		return store.Run{}, err
 	}
-	inst, err := s.store.GetInstallation(ctx, store.GetInstallationParams{OrgID: a.Org.ID, ID: repo.InstallationID})
-	if err != nil {
-		return store.Run{}, fmt.Errorf("load installation: %w", err)
-	}
-	if !repo.Enabled || repo.RemovedAt != nil || inst.SuspendedAt != nil || inst.DeletedAt != nil {
+	if !repo.Enabled {
 		return store.Run{}, ErrRepoInactive
 	}
 	if branch == "" {
@@ -62,4 +52,58 @@ func (s *Service) StartRun(ctx context.Context, a rbac.Access, repoID uuid.UUID,
 		return err
 	})
 	return run, err
+}
+
+// connectedRepo loads a repository August can reach on GitHub: still in its
+// installation, which is neither suspended nor deleted.
+func (s *Service) connectedRepo(ctx context.Context, orgID, repoID uuid.UUID) (store.Repo, store.GithubInstallation, error) {
+	fail := func(err error) (store.Repo, store.GithubInstallation, error) {
+		return store.Repo{}, store.GithubInstallation{}, err
+	}
+	if s.app == nil {
+		return fail(ErrDisabled)
+	}
+	repo, err := s.store.GetRepo(ctx, store.GetRepoParams{OrgID: orgID, ID: repoID})
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(ErrNoRepo)
+	}
+	if err != nil {
+		return fail(fmt.Errorf("load repo: %w", err))
+	}
+	inst, err := s.store.GetInstallation(ctx, store.GetInstallationParams{OrgID: orgID, ID: repo.InstallationID})
+	if err != nil {
+		return fail(fmt.Errorf("load installation: %w", err))
+	}
+	if repo.RemovedAt != nil || inst.SuspendedAt != nil || inst.DeletedAt != nil {
+		return fail(ErrRepoInactive)
+	}
+	return repo, inst, nil
+}
+
+// ConnectedRepo is the org's repository, if August can read it on GitHub now
+// (ErrNoRepo or ErrRepoInactive otherwise).
+func (s *Service) ConnectedRepo(ctx context.Context, orgID, repoID uuid.UUID) (store.Repo, error) {
+	repo, _, err := s.connectedRepo(ctx, orgID, repoID)
+	return repo, err
+}
+
+// OpenBranch opens the repository's files at the head of branch, with a
+// token that can only read that one repository, and returns the commit read.
+func (s *Service) OpenBranch(ctx context.Context, orgID, repoID uuid.UUID, branch string) (*github.Files, string, error) {
+	repo, inst, err := s.connectedRepo(ctx, orgID, repoID)
+	if err != nil {
+		return nil, "", err
+	}
+	gh, err := s.app.InstallReader(ctx, inst.GithubInstallationID, repo.GithubRepoID)
+	if err != nil {
+		return nil, "", fmt.Errorf("mint a read token: %w", err)
+	}
+	sha, err := gh.BranchHead(ctx, repo.FullName, branch)
+	if errors.Is(err, github.ErrNotFound) {
+		return nil, "", ErrNoBranch
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("read branch head: %w", err)
+	}
+	return gh.Files(ctx, repo.FullName, sha), sha, nil
 }

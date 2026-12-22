@@ -132,6 +132,14 @@ func noStoreHeader() *string {
 	return &v
 }
 
+// optional returns nil for "", so an empty value is left out of a response.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 // deref returns *p, or "" when p is nil.
 func deref(p *string) string {
 	if p == nil {

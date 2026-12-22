@@ -29,7 +29,7 @@ func (q *Queries) GetRunCost(ctx context.Context, arg GetRunCostParams) (decimal
 }
 
 const listLLMCalls = `-- name: ListLLMCalls :many
-SELECT id, org_id, run_id, purpose, model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_usd, latency_ms, created_at FROM llm_calls WHERE org_id = $1 AND run_id = $2 ORDER BY id
+SELECT id, org_id, run_id, purpose, model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_usd, latency_ms, created_at, repo_id FROM llm_calls WHERE org_id = $1 AND run_id = $2::uuid ORDER BY id
 `
 
 type ListLLMCallsParams struct {
@@ -59,6 +59,7 @@ func (q *Queries) ListLLMCalls(ctx context.Context, arg ListLLMCallsParams) ([]L
 			&i.CostUsd,
 			&i.LatencyMs,
 			&i.CreatedAt,
+			&i.RepoID,
 		); err != nil {
 			return nil, err
 		}
@@ -70,23 +71,66 @@ func (q *Queries) ListLLMCalls(ctx context.Context, arg ListLLMCallsParams) ([]L
 	return items, nil
 }
 
-const recordLLMCall = `-- name: RecordLLMCall :one
+const listRepoLLMCalls = `-- name: ListRepoLLMCalls :many
+SELECT id, org_id, run_id, purpose, model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_usd, latency_ms, created_at, repo_id FROM llm_calls WHERE org_id = $1 AND repo_id = $2::uuid ORDER BY id
+`
+
+type ListRepoLLMCallsParams struct {
+	OrgID  uuid.UUID
+	RepoID uuid.UUID
+}
+
+func (q *Queries) ListRepoLLMCalls(ctx context.Context, arg ListRepoLLMCallsParams) ([]LlmCall, error) {
+	rows, err := q.db.Query(ctx, listRepoLLMCalls, arg.OrgID, arg.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LlmCall{}
+	for rows.Next() {
+		var i LlmCall
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.RunID,
+			&i.Purpose,
+			&i.Model,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CacheWriteTokens,
+			&i.CacheReadTokens,
+			&i.CostUsd,
+			&i.LatencyMs,
+			&i.CreatedAt,
+			&i.RepoID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordLLMCall = `-- name: RecordLLMCall :exec
 WITH call AS (
-  INSERT INTO llm_calls (org_id, run_id, purpose, model, input_tokens, output_tokens,
+  INSERT INTO llm_calls (org_id, run_id, repo_id, purpose, model, input_tokens, output_tokens,
                          cache_write_tokens, cache_read_tokens, cost_usd, latency_ms)
-  VALUES ($1, $2, $3, $4, $5, $6,
-          $7, $8, $9, $10)
+  VALUES ($1, $2, $3, $4, $5, $6, $7,
+          $8, $9, $10, $11)
   RETURNING run_id, cost_usd
 )
 UPDATE runs r SET cost_usd = r.cost_usd + call.cost_usd
 FROM call
 WHERE r.org_id = $1 AND r.id = call.run_id
-RETURNING r.cost_usd
 `
 
 type RecordLLMCallParams struct {
 	OrgID            uuid.UUID
-	RunID            uuid.UUID
+	RunID            *uuid.UUID
+	RepoID           *uuid.UUID
 	Purpose          LlmPurpose
 	Model            string
 	InputTokens      int64
@@ -97,12 +141,13 @@ type RecordLLMCallParams struct {
 	LatencyMs        int32
 }
 
-// Logs one model call and adds its cost to the run, returning the run's
-// new total.
-func (q *Queries) RecordLLMCall(ctx context.Context, arg RecordLLMCallParams) (decimal.Decimal, error) {
-	row := q.db.QueryRow(ctx, recordLLMCall,
+// Logs one model call of a run, adding its cost to the run, or of a
+// repository outside any run (its setup): exactly one of the two is set.
+func (q *Queries) RecordLLMCall(ctx context.Context, arg RecordLLMCallParams) error {
+	_, err := q.db.Exec(ctx, recordLLMCall,
 		arg.OrgID,
 		arg.RunID,
+		arg.RepoID,
 		arg.Purpose,
 		arg.Model,
 		arg.InputTokens,
@@ -112,7 +157,5 @@ func (q *Queries) RecordLLMCall(ctx context.Context, arg RecordLLMCallParams) (d
 		arg.CostUsd,
 		arg.LatencyMs,
 	)
-	var cost_usd decimal.Decimal
-	err := row.Scan(&cost_usd)
-	return cost_usd, err
+	return err
 }

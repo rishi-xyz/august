@@ -418,6 +418,34 @@ export interface paths {
     patch: operations["updateRepo"];
     trace?: never;
   };
+  "/v1/orgs/{org}/repos/{repo_id}/setup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * The repository's latest proposed august.yml
+     * @description 404 until a proposal has been started. Poll it while its status is pending.
+     */
+    get: operations["getRepoSetup"];
+    put?: never;
+    /**
+     * Propose an august.yml from the default branch's latest commit
+     * @description Reads the repository through the GitHub App, detects its stack and asks the model to refine the result. Replaces the last proposal. Nothing is written to the repository: a person adds the file. Limited to 10 per hour per org.
+     */
+    post: operations["startRepoSetup"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/orgs/{org}/repos/{repo_id}/runs": {
     parameters: {
       query?: never;
@@ -1061,6 +1089,50 @@ export interface components {
     UpdateRepo: {
       enabled: boolean;
     };
+    /** @enum {string} */
+    SetupStatus: "pending" | "ready" | "failed";
+    /**
+     * @description Where a proposed august.yml comes from. ai refines what detection found.
+     * @enum {string}
+     */
+    SetupSource: "detection" | "ai";
+    /** @description Why the proposal sets one field. */
+    SetupNote: {
+      /** @description The field's path, e.g. app.port. */
+      field: string;
+      reason: string;
+    };
+    /** @description A proposed august.yml for a repository. August never writes it; a person does. */
+    RepoSetup: {
+      /**
+       * Format: uuid
+       * @description Changes with every new request.
+       */
+      id: string;
+      repo: components["schemas"]["Repo"];
+      /** @description The repository's page on GitHub. */
+      repo_url: string;
+      status: components["schemas"]["SetupStatus"];
+      /** @description The branch that was read. */
+      branch: string;
+      /** @description The commit that was read */
+      head_sha?: string;
+      /** @description Where the repository already has an august.yml */
+      current_path?: string;
+      current_content?: string;
+      /** @description The proposed file (YAML) */
+      config?: string;
+      source: components["schemas"]["SetupSource"];
+      notes: components["schemas"]["SetupNote"][];
+      /** @description What a person has to look at before using the file. */
+      warnings: string[];
+      /** @description The secrets the file names, whose values have to be stored in August. */
+      secrets: string[];
+      /** @description Why it failed, when status is failed. */
+      error?: string;
+      /** Format: date-time */
+      created_at: string;
+    };
     /**
      * @description Something a role may do in an org (backend/internal/rbac).
      * @enum {string}
@@ -1328,10 +1400,10 @@ export interface components {
     /** @enum {string} */
     PhaseStatus: "pending" | "running" | "passed" | "failed" | "skipped";
     /**
-     * @description What a model call is for, which also picks its model tier: judge (small), explore and heal (mid), triage (top).
+     * @description What a model call is for, which also picks its model tier: judge (small), explore, heal and setup (mid), triage (top). setup is the control plane's own, for proposing an august.yml.
      * @enum {string}
      */
-    LLMPurpose: "explore" | "heal" | "judge" | "triage";
+    LLMPurpose: "explore" | "heal" | "judge" | "triage" | "setup";
     /** @description The model the agent calls for each LLMPurpose, all offered by the LLM gateway. */
     LLMModels: {
       explore: string;
@@ -2321,6 +2393,58 @@ export interface operations {
         };
       };
       404: components["responses"]["Problem"];
+    };
+  };
+  getRepoSetup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The proposal. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoSetup"];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  startRepoSetup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+        repo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The pending proposal. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoSetup"];
+        };
+      };
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      429: components["responses"]["Problem"];
     };
   };
   startRun: {

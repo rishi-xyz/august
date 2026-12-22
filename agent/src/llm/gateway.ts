@@ -9,10 +9,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { components, paths } from "@august/shared";
 
-/** What a call is for; it picks the model and labels the cost. */
-export type Purpose = components["schemas"]["LLMPurpose"];
 /** The model for each purpose, from the runner's config. */
 export type Models = components["schemas"]["LLMModels"];
+/** What a call is for; it picks the model and labels the cost. A run has no "setup" calls. */
+export type Purpose = keyof Models & components["schemas"]["LLMPurpose"];
 
 /** The gateway's route in the contract; a renamed route fails to compile. */
 type Route = Extract<keyof paths, `${string}/llm/v1/messages`>;

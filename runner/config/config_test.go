@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -38,6 +39,27 @@ func TestSpecExample(t *testing.T) {
 	if c.App.Port != 3000 || time.Duration(c.App.Health.Timeout) != 2*time.Minute || len(c.Users) != 2 ||
 		c.Services["postgres"].Version != "16" || !slices.Equal(c.Network.Allow, []string{"api.stripe.com"}) {
 		t.Errorf("parsed = %+v", c)
+	}
+}
+
+// TestYAML: what YAML writes parses back to the same config and shows only
+// what is set, keeping a service without a version.
+func TestYAML(t *testing.T) {
+	t.Parallel()
+	small := Config{Version: 1, App: App{Port: 3000, Env: map[string]string{"EMPTY": ""}}, Services: map[string]Service{"redis": {}}}
+	b, err := small.YAML()
+	if want := "version: 1\napp:\n  port: 3000\n  env:\n    EMPTY: \"\"\nservices:\n  redis: {}\n"; err != nil || string(b) != want {
+		t.Errorf("YAML = %v\n%s\nwant\n%s", err, b, want)
+	}
+	full, err := Parse("august.yml", specExample(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err = full.YAML(); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Parse("august.yml", b); err != nil || !reflect.DeepEqual(again, full) {
+		t.Errorf("round trip = %v\n%+v\nwant\n%+v\nfrom\n%s", err, again, full, b)
 	}
 }
 

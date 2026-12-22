@@ -55,6 +55,8 @@ type FakeRepo struct {
 	DefaultBranch string `json:"default_branch"`
 	// Branches maps branch names to head SHAs.
 	Branches map[string]string `json:"-"`
+	// Files is the content of every branch, by path.
+	Files map[string]string `json:"-"`
 }
 
 // Fake GitHub App settings.
@@ -84,6 +86,7 @@ type FakeGitHub struct {
 	checkRuns     map[int64]*FakeCheckRun
 	comments      map[int64]*FakeComment
 	lastID        int64
+	failTrees     bool
 }
 
 // NewFakeGitHub starts a fake GitHub that signs in user; it stops with the test.
@@ -106,6 +109,8 @@ func NewFakeGitHub(t testing.TB, user GitHubUser) *FakeGitHub {
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", g.appAPI(g.installationToken))
 	mux.HandleFunc("GET /installation/repositories", g.installationAPI(g.installationRepos))
 	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch}", g.repoAPI(g.branch))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/git/trees/{sha}", g.repoAPI(g.tree))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/git/blobs/{sha}", g.repoAPI(g.blob))
 	mux.HandleFunc("POST /repos/{owner}/{repo}/check-runs", g.repoAPI(g.createCheckRun))
 	mux.HandleFunc("PATCH /repos/{owner}/{repo}/check-runs/{id}", g.repoAPI(g.updateCheckRun))
 	mux.HandleFunc("POST /repos/{owner}/{repo}/issues/{number}/comments", g.repoAPI(g.createComment))

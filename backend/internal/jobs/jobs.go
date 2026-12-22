@@ -98,6 +98,20 @@ func (TriageRun) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 10, UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
 
+// ProposeSetup proposes an august.yml for a repository (checklist 5.3).
+// SetupID names the request; a newer one makes this job's result moot.
+type ProposeSetup struct {
+	OrgID   uuid.UUID `json:"org_id"`
+	RepoID  uuid.UUID `json:"repo_id"`
+	SetupID uuid.UUID `json:"setup_id"`
+}
+
+// Kind names the job.
+func (ProposeSetup) Kind() string { return "repo.setup" }
+
+// InsertOpts gives up soon: a person is waiting, and can start over.
+func (ProposeSetup) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 3} }
+
 // SendMagicLink creates a sign-in token for Email and emails the link. The
 // worker creates the token, so the raw token never sits in the job table.
 type SendMagicLink struct {

@@ -239,6 +239,7 @@ const (
 	LLMPurposeExplore LLMPurpose = "explore"
 	LLMPurposeHeal    LLMPurpose = "heal"
 	LLMPurposeJudge   LLMPurpose = "judge"
+	LLMPurposeSetup   LLMPurpose = "setup"
 	LLMPurposeTriage  LLMPurpose = "triage"
 )
 
@@ -250,6 +251,8 @@ func (e LLMPurpose) Valid() bool {
 	case LLMPurposeHeal:
 		return true
 	case LLMPurposeJudge:
+		return true
+	case LLMPurposeSetup:
 		return true
 	case LLMPurposeTriage:
 		return true
@@ -462,6 +465,45 @@ func (e RunTrigger) Valid() bool {
 	case RunTriggerPullRequest:
 		return true
 	case RunTriggerPush:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetupSource.
+const (
+	SetupSourceAi        SetupSource = "ai"
+	SetupSourceDetection SetupSource = "detection"
+)
+
+// Valid indicates whether the value is a known member of the SetupSource enum.
+func (e SetupSource) Valid() bool {
+	switch e {
+	case SetupSourceAi:
+		return true
+	case SetupSourceDetection:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetupStatus.
+const (
+	SetupStatusFailed  SetupStatus = "failed"
+	SetupStatusPending SetupStatus = "pending"
+	SetupStatusReady   SetupStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the SetupStatus enum.
+func (e SetupStatus) Valid() bool {
+	switch e {
+	case SetupStatusFailed:
+		return true
+	case SetupStatusPending:
+		return true
+	case SetupStatusReady:
 		return true
 	default:
 		return false
@@ -933,7 +975,7 @@ type LLMModels struct {
 	Triage  string `json:"triage"`
 }
 
-// LLMPurpose What a model call is for, which also picks its model tier: judge (small), explore and heal (mid), triage (top).
+// LLMPurpose What a model call is for, which also picks its model tier: judge (small), explore, heal and setup (mid), triage (top). setup is the control plane's own, for proposing an august.yml.
 type LLMPurpose string
 
 // LocatorKind How a target names its element, most stable first (agent/src/locator/strategy.ts).
@@ -1091,6 +1133,44 @@ type Repo struct {
 	Id       openapi_types.UUID `json:"id"`
 }
 
+// RepoSetup A proposed august.yml for a repository. August never writes it; a person does.
+type RepoSetup struct {
+	// Branch The branch that was read.
+	Branch string `json:"branch"`
+
+	// Config The proposed file (YAML)
+	Config         *string   `json:"config,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	CurrentContent *string   `json:"current_content,omitempty"`
+
+	// CurrentPath Where the repository already has an august.yml
+	CurrentPath *string `json:"current_path,omitempty"`
+
+	// Error Why it failed, when status is failed.
+	Error *string `json:"error,omitempty"`
+
+	// HeadSha The commit that was read
+	HeadSha *string `json:"head_sha,omitempty"`
+
+	// Id Changes with every new request.
+	Id    openapi_types.UUID `json:"id"`
+	Notes []SetupNote        `json:"notes"`
+	Repo  Repo               `json:"repo"`
+
+	// RepoUrl The repository's page on GitHub.
+	RepoUrl string `json:"repo_url"`
+
+	// Secrets The secrets the file names, whose values have to be stored in August.
+	Secrets []string `json:"secrets"`
+
+	// Source Where a proposed august.yml comes from. ai refines what detection found.
+	Source SetupSource `json:"source"`
+	Status SetupStatus `json:"status"`
+
+	// Warnings What a person has to look at before using the file.
+	Warnings []string `json:"warnings"`
+}
+
 // Reproduction How often the runner replayed a failure after it first failed, and how many of those replays failed the same way (reproduce before report). A bug that failed on none of its replays is triaged as flaky. Absent when the runner did not replay it.
 type Reproduction struct {
 	Attempts int `json:"attempts"`
@@ -1210,6 +1290,19 @@ type Session struct {
 	LastSeenAt time.Time          `json:"last_seen_at"`
 	UserAgent  *string            `json:"user_agent,omitempty"`
 }
+
+// SetupNote Why the proposal sets one field.
+type SetupNote struct {
+	// Field The field's path, e.g. app.port.
+	Field  string `json:"field"`
+	Reason string `json:"reason"`
+}
+
+// SetupSource Where a proposed august.yml comes from. ai refines what detection found.
+type SetupSource string
+
+// SetupStatus defines model for SetupStatus.
+type SetupStatus string
 
 // Severity defines model for Severity.
 type Severity string
@@ -2263,6 +2356,20 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/runs (the `StartRun` operationId).
 	StartRun(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body StartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetRepoSetup The repository's latest proposed august.yml
+	//
+	// 404 until a proposal has been started. Poll it while its status is pending.
+	//
+	// Corresponds with GET /v1/orgs/{org}/repos/{repo_id}/setup (the `GetRepoSetup` operationId).
+	GetRepoSetup(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartRepoSetup Propose an august.yml from the default branch's latest commit
+	//
+	// Reads the repository through the GitHub App, detects its stack and asks the model to refine the result. Replaces the last proposal. Nothing is written to the repository: a person adds the file. Limited to 10 per hour per org.
+	//
+	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup (the `StartRepoSetup` operationId).
+	StartRepoSetup(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRuns The org's runs, newest first
 	//
 	// Corresponds with GET /v1/orgs/{org}/runs (the `ListRuns` operationId).
@@ -3194,6 +3301,40 @@ func (c *Client) StartRunWithBody(ctx context.Context, org OrgSlug, repoId opena
 // Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/runs (the `StartRun` operationId).
 func (c *Client) StartRun(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body StartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStartRunRequest(c.Server, org, repoId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoSetup The repository's latest proposed august.yml
+//
+// 404 until a proposal has been started. Poll it while its status is pending.
+//
+// Corresponds with GET /v1/orgs/{org}/repos/{repo_id}/setup (the `GetRepoSetup` operationId).
+func (c *Client) GetRepoSetup(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoSetupRequest(c.Server, org, repoId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartRepoSetup Propose an august.yml from the default branch's latest commit
+//
+// Reads the repository through the GitHub App, detects its stack and asks the model to refine the result. Replaces the last proposal. Nothing is written to the repository: a person adds the file. Limited to 10 per hour per org.
+//
+// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup (the `StartRepoSetup` operationId).
+func (c *Client) StartRepoSetup(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartRepoSetupRequest(c.Server, org, repoId)
 	if err != nil {
 		return nil, err
 	}
@@ -5209,6 +5350,88 @@ func NewStartRunRequestWithBody(server string, org OrgSlug, repoId openapi_types
 	return req, nil
 }
 
+// NewGetRepoSetupRequest constructs an http.Request for the GetRepoSetup method
+func NewGetRepoSetupRequest(server string, org OrgSlug, repoId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo_id", repoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/repos/" + pathParam1 + "/setup"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartRepoSetupRequest constructs an http.Request for the StartRepoSetup method
+func NewStartRepoSetupRequest(server string, org OrgSlug, repoId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo_id", repoId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/repos/" + pathParam1 + "/setup"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListRunsRequest constructs an http.Request for the ListRuns method
 func NewListRunsRequest(server string, org OrgSlug, params *ListRunsParams) (*http.Request, error) {
 	var err error
@@ -6526,6 +6749,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/runs (the `StartRun` operationId).
 	StartRunWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, body StartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*StartRunResponse, error)
+
+	// GetRepoSetupWithResponse The repository's latest proposed august.yml
+	//
+	// 404 until a proposal has been started. Poll it while its status is pending.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/repos/{repo_id}/setup (the `GetRepoSetup` operationId).
+	GetRepoSetupWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRepoSetupResponse, error)
+
+	// StartRepoSetupWithResponse Propose an august.yml from the default branch's latest commit
+	//
+	// Reads the repository through the GitHub App, detects its stack and asks the model to refine the result. Replaces the last proposal. Nothing is written to the repository: a person adds the file. Limited to 10 per hour per org.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup (the `StartRepoSetup` operationId).
+	StartRepoSetupWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*StartRepoSetupResponse, error)
 
 	// ListRunsWithResponse The org's runs, newest first
 	//
@@ -8443,6 +8684,116 @@ func (r StartRunResponse) ContentType() string {
 	return ""
 }
 
+type GetRepoSetupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepoSetup
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoSetupResponse) GetJSON200() *RepoSetup {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoSetupResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoSetupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoSetupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoSetupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoSetupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartRepoSetupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *RepoSetup
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r StartRepoSetupResponse) GetJSON202() *RepoSetup {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartRepoSetupResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartRepoSetupResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StartRepoSetupResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r StartRepoSetupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartRepoSetupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartRepoSetupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartRepoSetupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRunsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10214,6 +10565,36 @@ func (c *ClientWithResponses) StartRunWithResponse(ctx context.Context, org OrgS
 	return ParseStartRunResponse(rsp)
 }
 
+// GetRepoSetupWithResponse The repository's latest proposed august.yml
+//
+// 404 until a proposal has been started. Poll it while its status is pending.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/repos/{repo_id}/setup (the `GetRepoSetup` operationId).
+func (c *ClientWithResponses) GetRepoSetupWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRepoSetupResponse, error) {
+	rsp, err := c.GetRepoSetup(ctx, org, repoId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoSetupResponse(rsp)
+}
+
+// StartRepoSetupWithResponse Propose an august.yml from the default branch's latest commit
+//
+// Reads the repository through the GitHub App, detects its stack and asks the model to refine the result. Replaces the last proposal. Nothing is written to the repository: a person adds the file. Limited to 10 per hour per org.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orgs/{org}/repos/{repo_id}/setup (the `StartRepoSetup` operationId).
+func (c *ClientWithResponses) StartRepoSetupWithResponse(ctx context.Context, org OrgSlug, repoId openapi_types.UUID, reqEditors ...RequestEditorFn) (*StartRepoSetupResponse, error) {
+	rsp, err := c.StartRepoSetup(ctx, org, repoId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartRepoSetupResponse(rsp)
+}
+
 // ListRunsWithResponse The org's runs, newest first
 //
 // Returns a wrapper object for the known response body format(s).
@@ -11862,6 +12243,86 @@ func ParseStartRunResponse(rsp *http.Response) (*StartRunResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoSetupResponse parses an HTTP response from a GetRepoSetupWithResponse call
+func ParseGetRepoSetupResponse(rsp *http.Response) (*GetRepoSetupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoSetupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepoSetup
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartRepoSetupResponse parses an HTTP response from a StartRepoSetupWithResponse call
+func ParseStartRepoSetupResponse(rsp *http.Response) (*StartRepoSetupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartRepoSetupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest RepoSetup
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

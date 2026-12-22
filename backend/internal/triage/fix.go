@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/august-dev/august/backend/internal/gateway"
 	"github.com/august-dev/august/backend/internal/store"
-
-	"github.com/august-dev/august/runner/llm"
 )
 
 // promptVersion names the prompt file; change both together when the
@@ -61,33 +59,10 @@ func fixRequest(f store.Finding) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("describe the finding: %w", err)
 	}
-	type message struct {
-		Role    string `json:"role"`
-		Content string `json:"content"`
-	}
-	type format struct {
-		Type   string          `json:"type"`
-		Schema json.RawMessage `json:"schema"`
-	}
-	type outputConfig struct {
-		Effort string `json:"effort"`
-		Format format `json:"format"`
-	}
-	body, err := json.Marshal(struct {
-		Model        string       `json:"model"`
-		MaxTokens    int          `json:"max_tokens"`
-		System       string       `json:"system"`
-		OutputConfig outputConfig `json:"output_config"`
-		Messages     []message    `json:"messages"`
-	}{
-		Model: llm.PurposeModels[string(store.LlmPurposeTriage)], MaxTokens: maxFixTokens, System: systemPrompt,
-		OutputConfig: outputConfig{Effort: "medium", Format: format{Type: "json_schema", Schema: fixSchema}},
-		Messages:     []message{{Role: "user", Content: "<finding>\n" + string(described) + "\n</finding>"}},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("encode the request: %w", err)
-	}
-	return body, nil
+	return gateway.Prompt{
+		Purpose: store.LlmPurposeTriage, System: systemPrompt, User: "<finding>\n" + string(described) + "\n</finding>",
+		Schema: fixSchema, MaxTokens: maxFixTokens,
+	}.Body()
 }
 
 // errBadFix is a reply that is not a usable suggestion.
@@ -99,26 +74,16 @@ type fix struct {
 	Confidence float32
 }
 
-// parseFix reads a Messages reply. The reply itself is read by field (the
-// API may add fields); the model's JSON must be exactly the schema, with a
-// non-empty fix of at most maxFixBytes of valid UTF-8 and a confidence
+// parseFix reads a Messages reply. The model's JSON must be exactly the
+// schema, with a non-empty fix of at most maxFixBytes of valid UTF-8 and a confidence
 // from 0 to 1. Anything else is refused, never repaired.
 func parseFix(reply []byte) (fix, error) {
-	text, err := replyText(reply)
-	if err != nil {
-		return fix{}, err
-	}
 	var out struct {
 		Fix        *string  `json:"fix"`
 		Confidence *float64 `json:"confidence"`
 	}
-	dec := json.NewDecoder(strings.NewReader(text))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&out); err != nil {
-		return fix{}, fmt.Errorf("%w: %w", errBadFix, err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return fix{}, fmt.Errorf("%w: text after the object", errBadFix)
+	if err := gateway.DecodeReply(reply, &out); err != nil {
+		return fix{}, err
 	}
 	switch {
 	case out.Fix == nil || out.Confidence == nil:
@@ -131,32 +96,4 @@ func parseFix(reply []byte) (fix, error) {
 		return fix{}, fmt.Errorf("%w: the fix must be 1 to %d bytes of text", errBadFix, maxFixBytes)
 	}
 	return fix{Text: t, Confidence: float32(*out.Confidence)}, nil
-}
-
-// replyText is the one text block of a reply that finished normally (not
-// cut short by max_tokens, nor refused).
-func replyText(reply []byte) (string, error) {
-	var msg struct {
-		StopReason string `json:"stop_reason"`
-		Content    []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal(reply, &msg); err != nil {
-		return "", fmt.Errorf("%w: not a message: %w", errBadFix, err)
-	}
-	if msg.StopReason != "end_turn" {
-		return "", fmt.Errorf("%w: stopped for %q", errBadFix, msg.StopReason)
-	}
-	var text []string
-	for _, c := range msg.Content {
-		if c.Type == "text" {
-			text = append(text, c.Text)
-		}
-	}
-	if len(text) != 1 {
-		return "", fmt.Errorf("%w: %d text blocks", errBadFix, len(text))
-	}
-	return text[0], nil
 }

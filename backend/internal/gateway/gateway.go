@@ -2,7 +2,8 @@
 // .docs/03-architecture/test-agent.md#llm-gateway): a cloud run's agent
 // calls Claude through it, never with a provider key of its own. On top of
 // runner/llm's model list and request policy it refuses a run whose budget
-// is spent and logs every call's tokens and cost in llm_calls.
+// is spent and logs every call's tokens and cost in llm_calls. The control
+// plane's own model calls go through it too.
 package gateway
 
 import (
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
 	"github.com/august-dev/august/backend/internal/config"
@@ -55,8 +57,8 @@ func (g *Service) Call(ctx context.Context, run store.Run, purpose store.LlmPurp
 	if g.client == nil {
 		return nil, ErrDisabled
 	}
-	if !purpose.Valid() {
-		return nil, fmt.Errorf("%w: unknown purpose %q", llm.ErrInvalid, purpose)
+	if !purpose.Valid() || purpose == store.LlmPurposeSetup { // setup is CallForRepo's
+		return nil, fmt.Errorf("%w: purpose %q is not for runs", llm.ErrInvalid, purpose)
 	}
 	req, err := llm.Check(body)
 	if err != nil {
@@ -69,18 +71,35 @@ func (g *Service) Call(ctx context.Context, run store.Run, purpose store.LlmPurp
 	if spent.GreaterThanOrEqual(g.budget) {
 		return nil, fmt.Errorf("%w: %s of %s USD", ErrBudget, spent.StringFixed(2), g.budget.StringFixed(2))
 	}
+	return g.forward(ctx, req, store.RecordLLMCallParams{OrgID: run.OrgID, RunID: &run.ID, Purpose: purpose})
+}
+
+// CallForRepo forwards one of the control plane's own requests about a
+// repository outside any run (purpose setup) and logs its cost against the
+// repository. There is no run budget here: the caller limits how often it asks.
+func (g *Service) CallForRepo(ctx context.Context, orgID, repoID uuid.UUID, purpose store.LlmPurpose, body []byte) ([]byte, error) {
+	if g.client == nil {
+		return nil, ErrDisabled
+	}
+	req, err := llm.Check(body)
+	if err != nil {
+		return nil, err
+	}
+	return g.forward(ctx, req, store.RecordLLMCallParams{OrgID: orgID, RepoID: &repoID, Purpose: purpose})
+}
+
+// forward sends req and logs the call; who names what it was made for.
+func (g *Service) forward(ctx context.Context, req llm.Request, who store.RecordLLMCallParams) ([]byte, error) {
 	call, err := g.client.Forward(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	u := call.Usage
-	_, err = g.store.RecordLLMCall(ctx, store.RecordLLMCallParams{
-		OrgID: run.OrgID, RunID: run.ID, Purpose: purpose, Model: req.Model,
-		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-		CacheWriteTokens: u.CacheCreationInputTokens, CacheReadTokens: u.CacheReadInputTokens,
-		CostUsd: call.Cost, LatencyMs: int32(min(call.Latency.Milliseconds(), 1<<31-1)), //nolint:gosec // bounded above
-	})
-	if err != nil {
+	u, rec := call.Usage, who
+	rec.Model, rec.CostUsd = req.Model, call.Cost
+	rec.InputTokens, rec.OutputTokens = u.InputTokens, u.OutputTokens
+	rec.CacheWriteTokens, rec.CacheReadTokens = u.CacheCreationInputTokens, u.CacheReadInputTokens
+	rec.LatencyMs = int32(min(call.Latency.Milliseconds(), 1<<31-1)) //nolint:gosec // bounded above
+	if err := g.store.RecordLLMCall(ctx, rec); err != nil {
 		return nil, fmt.Errorf("record the call: %w", err)
 	}
 	return call.Reply, nil

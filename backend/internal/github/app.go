@@ -138,6 +138,16 @@ func (a *App) Install(ctx context.Context, installationID int64) (*Installed, er
 	return &Installed{client: a.client, token: tok.Token}, nil
 }
 
+// InstallReader is Install with a token that can only read the contents of
+// one repository.
+func (a *App) InstallReader(ctx context.Context, installationID, repoID int64) (*Installed, error) {
+	tok, err := a.CloneToken(ctx, installationID, repoID)
+	if err != nil {
+		return nil, err
+	}
+	return &Installed{client: a.client, token: tok.Token}, nil
+}
+
 // Repos lists every repository the installation can access.
 func (i *Installed) Repos(ctx context.Context) ([]Repo, error) {
 	return list[Repo](ctx, i.client, i.token, "/installation/repositories", "repositories")

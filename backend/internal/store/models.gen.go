@@ -532,6 +532,7 @@ const (
 	LlmPurposeHeal    LlmPurpose = "heal"
 	LlmPurposeJudge   LlmPurpose = "judge"
 	LlmPurposeTriage  LlmPurpose = "triage"
+	LlmPurposeSetup   LlmPurpose = "setup"
 )
 
 func (e *LlmPurpose) Scan(src interface{}) error {
@@ -574,7 +575,8 @@ func (e LlmPurpose) Valid() bool {
 	case LlmPurposeExplore,
 		LlmPurposeHeal,
 		LlmPurposeJudge,
-		LlmPurposeTriage:
+		LlmPurposeTriage,
+		LlmPurposeSetup:
 		return true
 	}
 	return false
@@ -586,6 +588,7 @@ func AllLlmPurposeValues() []LlmPurpose {
 		LlmPurposeHeal,
 		LlmPurposeJudge,
 		LlmPurposeTriage,
+		LlmPurposeSetup,
 	}
 }
 
@@ -1052,6 +1055,125 @@ func AllRunTriggerValues() []RunTrigger {
 	}
 }
 
+type SetupSource string
+
+const (
+	SetupSourceDetection SetupSource = "detection"
+	SetupSourceAi        SetupSource = "ai"
+)
+
+func (e *SetupSource) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SetupSource(s)
+	case string:
+		*e = SetupSource(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SetupSource: %T", src)
+	}
+	return nil
+}
+
+type NullSetupSource struct {
+	SetupSource SetupSource
+	Valid       bool // Valid is true if SetupSource is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSetupSource) Scan(value interface{}) error {
+	if value == nil {
+		ns.SetupSource, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SetupSource.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSetupSource) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SetupSource), nil
+}
+
+func (e SetupSource) Valid() bool {
+	switch e {
+	case SetupSourceDetection,
+		SetupSourceAi:
+		return true
+	}
+	return false
+}
+
+func AllSetupSourceValues() []SetupSource {
+	return []SetupSource{
+		SetupSourceDetection,
+		SetupSourceAi,
+	}
+}
+
+type SetupStatus string
+
+const (
+	SetupStatusPending SetupStatus = "pending"
+	SetupStatusReady   SetupStatus = "ready"
+	SetupStatusFailed  SetupStatus = "failed"
+)
+
+func (e *SetupStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SetupStatus(s)
+	case string:
+		*e = SetupStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SetupStatus: %T", src)
+	}
+	return nil
+}
+
+type NullSetupStatus struct {
+	SetupStatus SetupStatus
+	Valid       bool // Valid is true if SetupStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSetupStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.SetupStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SetupStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSetupStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SetupStatus), nil
+}
+
+func (e SetupStatus) Valid() bool {
+	switch e {
+	case SetupStatusPending,
+		SetupStatusReady,
+		SetupStatusFailed:
+		return true
+	}
+	return false
+}
+
+func AllSetupStatusValues() []SetupStatus {
+	return []SetupStatus{
+		SetupStatusPending,
+		SetupStatusReady,
+		SetupStatusFailed,
+	}
+}
+
 type Severity string
 
 const (
@@ -1364,7 +1486,7 @@ type Invite struct {
 type LlmCall struct {
 	ID               uuid.UUID
 	OrgID            uuid.UUID
-	RunID            uuid.UUID
+	RunID            *uuid.UUID
 	Purpose          LlmPurpose
 	Model            string
 	InputTokens      int64
@@ -1374,6 +1496,7 @@ type LlmCall struct {
 	CostUsd          decimal.Decimal
 	LatencyMs        int32
 	CreatedAt        time.Time
+	RepoID           *uuid.UUID
 }
 
 type LoginToken struct {
@@ -1415,6 +1538,26 @@ type Repo struct {
 	Enabled        bool
 	CreatedAt      time.Time
 	RemovedAt      *time.Time
+}
+
+type RepoSetup struct {
+	RepoID         uuid.UUID
+	OrgID          uuid.UUID
+	ID             uuid.UUID
+	RequestedBy    *uuid.UUID
+	Status         SetupStatus
+	Branch         string
+	HeadSha        *string
+	CurrentPath    string
+	CurrentContent string
+	Config         string
+	Source         SetupSource
+	Notes          []byte
+	Warnings       []string
+	Secrets        []string
+	Error          string
+	CreatedAt      time.Time
+	FinishedAt     *time.Time
 }
 
 type Run struct {

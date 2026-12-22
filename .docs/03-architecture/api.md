@@ -38,7 +38,7 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 | `GET /v1/orgs/{org}/members` · `PATCH/DELETE …/members/{user}` | Members and roles (members join through invites) | view / admin |
 | `GET/POST /v1/orgs/{org}/invites` · `DELETE …/invites/{id}` · `POST /v1/invites/accept` (token in the body, built in 2.10) | Invites ([rules](../04-frontend/auth-and-rbac.md#invites)) | admin / signed in as the invited address |
 | `GET /v1/orgs/{org}/repos` · `PATCH …/repos/{repo_id}` | List connected repos; turn runs on or off | viewer / admin |
-| `POST …/repos/{repo}/detect` | Detect stack + AI-proposed `august.yml` | admin |
+| `POST …/repos/{repo}/setup` · `GET …/repos/{repo}/setup` | Propose an `august.yml` (202, a job does it) and read the latest proposal ([below](#setup-proposals-built-in-53)) | admin |
 | `GET/PUT/DELETE …/repos/{repo}/secrets/{name}` | Secrets (values write-only) | admin |
 | `GET …/runs` · `GET …/runs/{run}` · `POST …/runs/{run}/cancel` · `POST …/repos/{repo}/runs` | Runs (built in 2.6): keyset-paged list (`before`, `limit` ≤ 100, `next_before`); a manual run starts at a branch's head, read through the App | viewer / member |
 | `GET …/runs/{run}/events` | Server-Sent Events: live phase updates (with phase events, 3.x / 5.4) | viewer |
@@ -87,6 +87,13 @@ The dashboard reaches the API through its `/api` rewrite, so GitHub's callback U
 - **Errors:** the provider's own errors pass through with their status, except a refused key (401/403), which becomes 502: the gateway's key is wrong, not the run's token. No key configured: 503.
 - **In-process (built in 4.8):** the triage job calls `gateway.Service.Call` directly with purpose `triage`, under the same policy, budget and accounting as the route.
 - **Self-hosted (phase 6):** the gateway refuses a self-hosted run (403, built in 6.3): August's key is never spent on it. The runner will serve the same route from `runner/llm` with the customer's key and an in-memory budget, so the agent has one code path.
+
+### Setup proposals (built in 5.3)
+- **Flow** (`internal/setup`): `POST …/setup` stores a pending row and enqueues `repo.setup`; the dashboard polls `GET …/setup` until it is `ready` or `failed`. A job because reading GitHub and asking the model takes longer than a request may. One proposal per repository; starting over replaces it, and the older job's result is dropped.
+- **Reading the repository:** `github.Files` is an `fs.FS` over GitHub's git API at the default branch's head, with a token that can only read that one repository. It fetches a directory or file when first asked, at most 100 calls and 1 MiB per file. The runner's own `detect` and `config` packages run on it unchanged. No repository code runs.
+- **Refining:** Claude (purpose `setup`, mid tier) sees the root's file names, a fixed list of manifests, up to three workflows and what detection found. A real `.env` is never sent, and sample ones only as variable names. Its answer must pass the runner's own `august.yml` parser and is written out again from the parsed values. Without a key, or when the call or answer is no good, the proposal is detection's (`source: detection`).
+- **Limits:** 10 proposals per hour per org. The cost is logged in `llm_calls` against the repository, since there is no run.
+- **Nothing is written to GitHub** ([ADR-0007](../decisions/0007-ai-suggests-never-commits.md)); a person adds the file.
 
 ### Flows (built in 4.4)
 Storage rules are in [data-model](data-model.md#flows-built-in-44); the agent side is in [test-agent](test-agent.md).

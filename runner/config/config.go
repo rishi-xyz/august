@@ -177,8 +177,13 @@ func (d *Duration) UnmarshalText(b []byte) error {
 	return nil
 }
 
-// MarshalText writes Go duration syntax.
-func (d Duration) MarshalText() ([]byte, error) { return []byte(time.Duration(d).String()), nil }
+// MarshalText writes Go duration syntax; zero, which means unset, is empty.
+func (d Duration) MarshalText() ([]byte, error) {
+	if d == 0 {
+		return nil, nil
+	}
+	return []byte(time.Duration(d).String()), nil
+}
 
 // SecretNames lists the secrets the config names (app.secrets,
 // users[].password_secret, auth.totp_secret), each once, sorted: the only

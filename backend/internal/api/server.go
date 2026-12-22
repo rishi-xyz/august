@@ -30,6 +30,7 @@ import (
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/results"
 	"github.com/august-dev/august/backend/internal/selfhosted"
+	"github.com/august-dev/august/backend/internal/setup"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/telemetry"
 
@@ -72,11 +73,13 @@ func New(o Options) (http.Handler, error) {
 		Store: o.Store, Log: o.Log, Jobs: q, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
 		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"), DashboardURL: o.PublicURL,
 	})
+	llmGateway := gateway.New(o.Store, o.LLM)
 	inv := invite.New(invite.Options{Store: o.Store, Jobs: q, PublicURL: o.PublicURL, Log: o.Log})
 	return newHandler(&Server{
 		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)),
-		Results: results.New(o.Store, q), LLM: gateway.New(o.Store, o.LLM), Flows: flow.New(o.Store),
+		Results: results.New(o.Store, q), LLM: llmGateway, Flows: flow.New(o.Store),
 		SelfHosted: selfhosted.New(o.Store, q, o.RunTimeout), Jobs: q, Store: o.Store, Log: o.Log,
+		Setup: setup.New(setup.Options{Store: o.Store, Jobs: q, GitHub: gh, Gateway: llmGateway, Log: o.Log}),
 	}, o.PublicURL)
 }
 
@@ -92,9 +95,11 @@ type Server struct {
 	Flows     *flow.Service
 	// SelfHosted holds org API tokens and registers self-hosted runs.
 	SelfHosted *selfhosted.Service
-	Jobs       jobs.Enqueuer
-	Store      *store.Store
-	Log        *slog.Logger
+	// Setup proposes a repository's august.yml.
+	Setup *setup.Service
+	Jobs  jobs.Enqueuer
+	Store *store.Store
+	Log   *slog.Logger
 }
 
 var _ StrictServerInterface = (*Server)(nil)

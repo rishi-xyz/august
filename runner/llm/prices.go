@@ -31,9 +31,9 @@ const (
 )
 
 // PurposeModels is the model the agent calls for each purpose (LLMPurpose
-// in api/openapi.yaml): small for judging, mid for exploring and healing,
-// top only for hard triage. Runners get it in their config.
-var PurposeModels = map[string]string{"explore": mid, "heal": mid, "judge": small, "triage": top}
+// in api/openapi.yaml): small for judging, mid for exploring, healing and
+// proposing an august.yml, top only for hard triage. Runners get it in their config.
+var PurposeModels = map[string]string{"explore": mid, "heal": mid, "judge": small, "triage": top, "setup": mid}
 
 // Models are the models the gateway forwards to, and what they cost.
 // Checked against https://platform.claude.com/docs/en/about-claude/pricing

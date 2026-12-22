@@ -1,6 +1,7 @@
 // Command worker runs August's background jobs (River, ADR-0004) until
 // stopped: orchestrating runs, timing out stuck ones, triaging their
-// findings, syncing GitHub repositories, reporting runs to GitHub, sending
+// findings, syncing GitHub repositories, proposing
+// their august.yml, reporting runs to GitHub, sending
 // sign-in and invite email, and housekeeping (.docs/03-architecture/control-plane.md#worker).
 package main
 
@@ -22,6 +23,7 @@ import (
 	"github.com/august-dev/august/backend/internal/mail"
 	"github.com/august-dev/august/backend/internal/maintenance"
 	"github.com/august-dev/august/backend/internal/orchestrator"
+	"github.com/august-dev/august/backend/internal/setup"
 	"github.com/august-dev/august/backend/internal/triage"
 )
 
@@ -55,8 +57,12 @@ func work(ctx context.Context, d app.Deps) error {
 	river.AddWorker(workers, &githubapp.SyncWorker{Service: gh})
 	river.AddWorker(workers, &githubapp.SyncAllWorker{Service: gh})
 	river.AddWorker(workers, &githubapp.ReportWorker{Service: gh})
+	llmGateway := gateway.New(d.Store, d.Config.LLM)
+	river.AddWorker(workers, &setup.Worker{Service: setup.New(setup.Options{
+		Store: d.Store, Jobs: inserter, GitHub: gh, Gateway: llmGateway, Log: d.Log,
+	})})
 	river.AddWorker(workers, &triage.Worker{Service: triage.New(triage.Options{
-		Store: d.Store, Jobs: inserter, Gateway: gateway.New(d.Store, d.Config.LLM), Log: d.Log,
+		Store: d.Store, Jobs: inserter, Gateway: llmGateway, Log: d.Log,
 	})})
 	river.AddWorker(workers, &auth.MagicLinkWorker{Service: signIn})
 	river.AddWorker(workers, &invite.EmailWorker{Service: invites})

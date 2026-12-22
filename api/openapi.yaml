@@ -401,6 +401,42 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Repo" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/repos/{repo_id}/setup:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+      - { name: repo_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getRepoSetup
+      summary: The repository's latest proposed august.yml
+      description: 404 until a proposal has been started. Poll it while its status is pending.
+      tags: [github]
+      x-august-capability: manage_repos
+      responses:
+        "200":
+          description: The proposal.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoSetup" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: startRepoSetup
+      summary: Propose an august.yml from the default branch's latest commit
+      description: >
+        Reads the repository through the GitHub App, detects its stack and asks
+        the model to refine the result. Replaces the last proposal. Nothing is
+        written to the repository: a person adds the file. Limited to 10 per
+        hour per org.
+      tags: [github]
+      x-august-capability: manage_repos
+      responses:
+        "202":
+          description: The pending proposal.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoSetup" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
   /v1/orgs/{org}/repos/{repo_id}/runs:
     parameters:
       - $ref: "#/components/parameters/OrgSlug"
@@ -1110,6 +1146,48 @@ components:
       required: [enabled]
       properties:
         enabled: { type: boolean }
+    SetupStatus:
+      type: string
+      enum: [pending, ready, failed]
+    SetupSource:
+      description: Where a proposed august.yml comes from. ai refines what detection found.
+      type: string
+      enum: [detection, ai]
+    SetupNote:
+      description: Why the proposal sets one field.
+      type: object
+      required: [field, reason]
+      properties:
+        field: { type: string, description: "The field's path, e.g. app.port." }
+        reason: { type: string }
+    RepoSetup:
+      description: A proposed august.yml for a repository. August never writes it; a person does.
+      type: object
+      required: [id, repo, repo_url, status, branch, source, notes, warnings, secrets, created_at]
+      properties:
+        id: { type: string, format: uuid, description: Changes with every new request. }
+        repo: { $ref: "#/components/schemas/Repo" }
+        repo_url: { type: string, description: The repository's page on GitHub. }
+        status: { $ref: "#/components/schemas/SetupStatus" }
+        branch: { type: string, description: The branch that was read. }
+        head_sha: { type: string, description: The commit that was read, once ready. }
+        current_path: { type: string, description: Where the repository already has an august.yml, if it does. }
+        current_content: { type: string }
+        config: { type: string, description: The proposed file (YAML), once ready. }
+        source: { $ref: "#/components/schemas/SetupSource" }
+        notes:
+          type: array
+          items: { $ref: "#/components/schemas/SetupNote" }
+        warnings:
+          description: What a person has to look at before using the file.
+          type: array
+          items: { type: string }
+        secrets:
+          description: The secrets the file names, whose values have to be stored in August.
+          type: array
+          items: { type: string }
+        error: { type: string, description: "Why it failed, when status is failed." }
+        created_at: { type: string, format: date-time }
     Capability:
       description: Something a role may do in an org (backend/internal/rbac).
       type: string
@@ -1360,8 +1438,9 @@ components:
       type: string
       description: >
         What a model call is for, which also picks its model tier: judge
-        (small), explore and heal (mid), triage (top).
-      enum: [explore, heal, judge, triage]
+        (small), explore, heal and setup (mid), triage (top). setup is the
+        control plane's own, for proposing an august.yml.
+      enum: [explore, heal, judge, triage, setup]
     LLMModels:
       type: object
       description: The model the agent calls for each LLMPurpose, all offered by the LLM gateway.

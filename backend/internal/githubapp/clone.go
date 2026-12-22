@@ -27,15 +27,11 @@ func (s *Service) CloneSource(ctx context.Context, run store.Run) (Clone, error)
 	if err != nil {
 		return Clone{}, fmt.Errorf("load the run's repository: %w", err)
 	}
-	web := &url.URL{Scheme: "https", Host: "github.com"}
-	if s.web != nil {
-		web = s.web
+	page, err := s.RepoURL(src.FullName)
+	if err != nil {
+		return Clone{}, err
 	}
-	owner, name, ok := strings.Cut(src.FullName, "/")
-	if !ok {
-		return Clone{}, fmt.Errorf("repository name %q is not owner/name", src.FullName)
-	}
-	c := Clone{Repo: src.FullName, URL: web.JoinPath(url.PathEscape(owner), url.PathEscape(name)+".git").String()}
+	c := Clone{Repo: src.FullName, URL: page.String() + ".git"}
 	if s.app == nil || run.Mode == store.RunModeSelfhosted {
 		return c, nil
 	}
@@ -45,4 +41,17 @@ func (s *Service) CloneSource(ctx context.Context, run store.Run) (Clone, error)
 	}
 	c.Token = tok.Token
 	return c, nil
+}
+
+// RepoURL is a repository's page on GitHub; name is owner/name.
+func (s *Service) RepoURL(name string) (*url.URL, error) {
+	web := &url.URL{Scheme: "https", Host: "github.com"}
+	if s.web != nil {
+		web = s.web
+	}
+	owner, repo, ok := strings.Cut(name, "/")
+	if !ok {
+		return nil, fmt.Errorf("repository name %q is not owner/name", name)
+	}
+	return web.JoinPath(url.PathEscape(owner), url.PathEscape(repo)), nil
 }

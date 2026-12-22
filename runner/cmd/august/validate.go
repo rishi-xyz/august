@@ -4,8 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-
-	"go.yaml.in/yaml/v4"
 )
 
 // runValidate checks the repository's august.yml and, with -print, shows
@@ -45,12 +43,7 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 // printResolved writes the resolved config as YAML, then the evidence
 // behind each value August chose, as comments.
 func printResolved(w io.Writer, rp *repo) error {
-	var n yaml.Node
-	if err := n.Encode(rp.config); err != nil {
-		return err
-	}
-	prune(&n)
-	b, err := yaml.Marshal(&n)
+	b, err := rp.config.YAML()
 	if err != nil {
 		return err
 	}
@@ -66,35 +59,4 @@ func printResolved(w io.Writer, rp *repo) error {
 		_, _ = fmt.Fprintf(w, "#   %s = %q  (%s)\n", r.Field, r.Value, r.Evidence)
 	}
 	return nil
-}
-
-// prune drops unset fields (empty, zero, null) from mappings, so the
-// printed config shows only what is set.
-func prune(n *yaml.Node) {
-	if n.Kind != yaml.MappingNode {
-		for _, c := range n.Content {
-			prune(c)
-		}
-		return
-	}
-	kept := n.Content[:0]
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		v := n.Content[i+1]
-		prune(v)
-		if !unset(v) {
-			kept = append(kept, n.Content[i], v)
-		}
-	}
-	n.Content = kept
-}
-
-func unset(n *yaml.Node) bool {
-	switch n.Kind {
-	case yaml.ScalarNode:
-		return n.Tag == "!!null" || (n.Tag == "!!str" && n.Value == "") || (n.Tag == "!!int" && n.Value == "0")
-	case yaml.MappingNode, yaml.SequenceNode:
-		return len(n.Content) == 0
-	default:
-		return false
-	}
 }
