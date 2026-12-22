@@ -22,6 +22,7 @@ func runEgress(args []string, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	listen := fs.String("listen", ":3128", "address to listen on")
 	allow := fs.String("allow", "", "comma-separated hosts to allow (api.example.com, *.example.com)")
+	devHost := fs.String("dev-allow", "", "local development only: one host:port to dial although it is private")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -34,12 +35,18 @@ func runEgress(args []string, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "august egress:", err)
 		return 2
 	}
+	if *devHost != "" {
+		if err := egress.CheckDevHost(*devHost); err != nil {
+			_, _ = fmt.Fprintln(stderr, "august egress:", err)
+			return 2
+		}
+	}
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
 	srv := &http.Server{
-		Addr: *listen, Handler: &egress.Proxy{Policy: policy, Log: log},
+		Addr: *listen, Handler: &egress.Proxy{Policy: policy, Log: log, DevHost: *devHost},
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	log.Info("egress proxy listening", "addr", *listen, "allow", hosts)
+	log.Info("egress proxy listening", "addr", *listen, "allow", hosts, "dev_allow", *devHost)
 	return serve(srv, log, "egress proxy")
 }
 

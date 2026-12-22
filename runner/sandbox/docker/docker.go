@@ -33,7 +33,13 @@ type Options struct {
 	// is the august binary (deploy/images/runner). Without it, a spec with
 	// an egress allowlist is refused.
 	EgressImage string
-	Log         *slog.Logger
+	// DevGateway ("host:port", egress.CheckDevHost) is for local development
+	// only: agent proxies may dial it although it is private, so that the
+	// agent reaches the control plane's LLM gateway on the developer's
+	// machine. Agent proxies then also resolve host.docker.internal to the
+	// Docker host. The control plane refuses it outside AUGUST_ENV=local.
+	DevGateway string
+	Log        *slog.Logger
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -43,6 +49,7 @@ type Options struct {
 type Provider struct {
 	api         *client.Client
 	egressImage string
+	devGateway  string
 	log         *slog.Logger
 	now         func() time.Time
 	runtimes    map[sandbox.Runtime]bool
@@ -62,7 +69,7 @@ func New(ctx context.Context, o Options) (*Provider, error) {
 		_ = api.Close()
 		return nil, fmt.Errorf("%w: docker daemon: %w", sandbox.ErrUnavailable, err)
 	}
-	p := &Provider{api: api, egressImage: o.EgressImage, log: o.Log, now: o.Now, runtimes: map[sandbox.Runtime]bool{}}
+	p := &Provider{api: api, egressImage: o.EgressImage, devGateway: o.DevGateway, log: o.Log, now: o.Now, runtimes: map[sandbox.Runtime]bool{}}
 	if p.log == nil {
 		p.log = slog.New(slog.DiscardHandler)
 	}

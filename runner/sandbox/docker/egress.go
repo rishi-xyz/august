@@ -23,6 +23,9 @@ const (
 	// gateway's host (Spec.AgentEgress).
 	agentEgressName = "egress-agent"
 	egressPort      = "3128"
+	// devHostAlias lets an agent proxy with Options.DevGateway reach the
+	// Docker host by name.
+	devHostAlias = "host.docker.internal:host-gateway"
 )
 
 // egressLimits are a proxy's own, outside the run's budget: it is August's
@@ -42,7 +45,12 @@ func (s *box) startProxy(ctx context.Context, name string, hosts []string) (stri
 		Name: name, Role: sandbox.RoleService, Image: s.p.egressImage, User: "65532:65532",
 		Cmd: []string{"egress", "-listen", ":" + egressPort, "-allow", strings.Join(hosts, ",")},
 	}
-	return s.create(ctx, c, egressLimits, placement{networks: []string{out, s.network}, readOnly: true})
+	at := placement{networks: []string{out, s.network}, readOnly: true}
+	if name == agentEgressName && s.p.devGateway != "" {
+		c.Cmd = append(c.Cmd, "-dev-allow", s.p.devGateway)
+		at.extraHosts = []string{devHostAlias}
+	}
+	return s.create(ctx, c, egressLimits, at)
 }
 
 // sideProxyName is the proxy of each role that has one of its own, shared

@@ -6,7 +6,7 @@
 # Usage:
 #   scripts/release.sh build <version>   static linux binaries + checksums.txt in $DIST
 #   scripts/release.sh repro <version>   build twice in different paths; fail if any byte differs
-#   scripts/release.sh images <version>  build the runner and agent images from $DIST (local, no push)
+#   scripts/release.sh images <version>  build the runner, job and agent images from $DIST (local, no push)
 #   scripts/release.sh pin <version>     pin a published release's checksums into action/
 #
 # Builds are reproducible: -trimpath, no VCS stamp, an empty build ID and
@@ -61,18 +61,22 @@ repro() {
   echo "reproducible: two builds match"
 }
 
-# images <version>: the runner image (deploy/images/runner, from the built
-# binary) and the agent image (deploy/images/agent), both for $ARCH (default:
+# images <version>: the runner and job images (deploy/images/runner and
+# deploy/images/job, from the built binary) and the agent image
+# (deploy/images/agent), all for $ARCH (default:
 # this machine's), tagged <name>:<version>-<arch>. The agent image runs
 # install steps, so build each arch on a machine of that arch; the release
 # workflow joins the two into one multi-arch tag.
 images() {
   local version="$1" arch="${ARCH:-$(go env GOARCH)}" ctx="$tmp/images"
   [[ -f "$DIST/august_linux_$arch" ]] || die "no $DIST/august_linux_$arch; run 'scripts/release.sh build $version' first"
-  mkdir -p "$ctx/runner" "$ctx/agent"
+  mkdir -p "$ctx/runner" "$ctx/job" "$ctx/agent"
   cp deploy/images/runner/Dockerfile "$ctx/runner/"
   cp "$DIST/august_linux_$arch" "$ctx/runner/august"
   docker build --platform "linux/$arch" -t "$IMAGE_PREFIX/august-runner:$version-$arch" "$ctx/runner"
+  cp deploy/images/job/Dockerfile "$ctx/job/"
+  cp "$DIST/august_linux_$arch" "$ctx/job/august"
+  docker build --platform "linux/$arch" -t "$IMAGE_PREFIX/august-job:$version-$arch" "$ctx/job"
   pnpm --filter @august/agent deploy --prod "$ctx/agent/app" > /dev/null
   cp deploy/images/agent/Dockerfile "$ctx/agent/"
   docker build --platform "linux/$arch" -t "$IMAGE_PREFIX/august-agent:$version-$arch" "$ctx/agent"

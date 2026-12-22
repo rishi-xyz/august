@@ -119,11 +119,12 @@ func TestRunPhases(t *testing.T) {
 	}
 }
 
-// fakeAPI is the runner protocol: it registers one run, lists no flows
-// and records what it gets.
+// fakeAPI is the runner protocol: it registers one run, serves config
+// (a cloud run's), lists no flows and records what it gets.
 type fakeAPI struct {
 	mu      sync.Mutex
 	run     uuid.UUID
+	config  client.RunnerConfig
 	paths   []string
 	events  []client.RunnerEvent
 	results client.RunnerResults
@@ -142,6 +143,10 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/v1/runner/runs":
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(client.RegisteredRun{Run: client.Run{Id: f.run}, RunToken: "run-token"})
+	case strings.HasSuffix(r.URL.Path, "/config"):
+		_ = json.NewEncoder(w).Encode(f.config)
+	case strings.HasSuffix(r.URL.Path, "/flows"):
+		_ = json.NewEncoder(w).Encode(client.ReplayFlows{Flows: []client.ReplayFlow{}})
 	case strings.HasSuffix(r.URL.Path, "/events"):
 		var b struct {
 			Events []client.RunnerEvent `json:"events"`

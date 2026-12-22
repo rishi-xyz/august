@@ -6,7 +6,8 @@
 // absolute URL, on ports 80 and 443 only. It resolves names itself and dials
 // only public addresses, so an allowed name that resolves to a private,
 // loopback or link-local address (the cloud metadata service, the host,
-// another sandbox) is refused too.
+// another sandbox) is refused too. The one exception is DevHost, for local
+// development only.
 package egress
 
 import (
@@ -19,6 +20,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -109,6 +111,12 @@ type Proxy struct {
 	DialTimeout time.Duration
 	// Ports are the destination ports allowed; nil means DefaultPorts.
 	Ports []string
+	// DevHost ("host:port", CheckDevHost) is one destination dialed although
+	// it is private: the control plane's LLM gateway on a developer's
+	// machine (docker.Options.DevGateway). Loopback, link-local (the
+	// metadata service) and reserved addresses stay refused. Production
+	// never sets it.
+	DevHost string
 
 	transport *http.Transport
 }
@@ -190,6 +198,9 @@ func (x *Proxy) Dial(ctx context.Context, network, addr string) (net.Conn, error
 	if err != nil {
 		return nil, fmt.Errorf("%w: %q is not host:port", ErrDenied, addr)
 	}
+	if x.DevHost != "" && strings.EqualFold(net.JoinHostPort(strings.TrimSuffix(host, "."), port), x.DevHost) {
+		return x.dialFirst(ctx, network, host, port, devIP)
+	}
 	allowed := x.Ports
 	if allowed == nil {
 		allowed = DefaultPorts
@@ -200,13 +211,19 @@ func (x *Proxy) Dial(ctx context.Context, network, addr string) (net.Conn, error
 	if !x.Policy.Allows(host) {
 		return nil, fmt.Errorf("%w: %s is not on the allowlist", ErrDenied, host)
 	}
-	addrs, err := x.lookup(ctx, host)
-	if err != nil {
-		return nil, fmt.Errorf("egress: resolve %s: %w", host, err)
-	}
 	allow := x.AllowIP
 	if allow == nil {
 		allow = PublicIP
+	}
+	return x.dialFirst(ctx, network, host, port, allow)
+}
+
+// dialFirst resolves host and dials port on the first address allow
+// accepts.
+func (x *Proxy) dialFirst(ctx context.Context, network, host, port string, allow func(netip.Addr) bool) (net.Conn, error) {
+	addrs, err := x.lookup(ctx, host)
+	if err != nil {
+		return nil, fmt.Errorf("egress: resolve %s: %w", host, err)
 	}
 	timeout := x.DialTimeout
 	if timeout == 0 {
@@ -219,6 +236,29 @@ func (x *Proxy) Dial(ctx context.Context, network, addr string) (net.Conn, error
 		}
 	}
 	return nil, fmt.Errorf("%w: %s resolves only to non-public addresses %v", ErrDenied, host, addrs)
+}
+
+// devIP is what DevHost may resolve to: a public or private address, never
+// loopback, link-local or reserved.
+func devIP(a netip.Addr) bool {
+	a = a.Unmap()
+	return PublicIP(a) || a.IsPrivate()
+}
+
+// CheckDevHost reports whether s is a DevHost: a host name (no wildcard,
+// no IP address) and a port.
+func CheckDevHost(s string) error {
+	host, port, err := net.SplitHostPort(s)
+	if err != nil {
+		return fmt.Errorf("dev host %q: want host:port", s)
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return fmt.Errorf("dev host %q: the port must be 1-65535", s)
+	}
+	if strings.HasPrefix(host, "*") {
+		return fmt.Errorf("dev host %q: name one host, not a wildcard", s)
+	}
+	return sandbox.ValidateHost(host)
 }
 
 func (x *Proxy) lookup(ctx context.Context, host string) ([]netip.Addr, error) {

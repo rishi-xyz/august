@@ -23,7 +23,7 @@ const (
 	envToken = "AUGUST_TOKEN"
 	// envAPIURL is the August API's origin, required with envToken. There
 	// is no default: a token must only ever go where its owner points it.
-	envAPIURL = "AUGUST_API_URL"
+	envAPIURL = pipeline.EnvAPIURL
 	// envLLMKey is the customer's own Anthropic key: with it the agent
 	// heals and explores. Only the run's LLM gateway container gets it.
 	envLLMKey = "AUGUST_LLM_API_KEY"

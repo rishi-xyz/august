@@ -48,8 +48,8 @@ func (r *run) tests(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 const noImpact = "self-hosted run: every approved flow"
 
 // flows replays the approved flows and explores (phase 3). Only a run
-// that uploads has approved flows; only one with a model key heals and
-// explores.
+// that uploads has approved flows; only one with a model (the control
+// plane's gateway, or the customer's key) heals and explores.
 func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result) error {
 	var approved []client.ReplayFlow
 	if r.sess != nil {
@@ -59,6 +59,9 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 		}
 	}
 	sel := impact.All(approved, noImpact)
+	if r.o.Select != nil {
+		sel = r.o.Select(ctx, approved)
+	}
 	cfg := r.o.Config.Flows
 	req := flows.Request{
 		AgentImage: r.o.AgentImage, ToolImage: r.o.RunnerImage, AppURL: booted.URL, Users: booted.Users,
@@ -72,11 +75,14 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 	for _, f := range approved {
 		known = append(known, f.Name)
 	}
-	if r.o.LLMKey != "" {
+	switch {
+	case r.o.Gateway != nil:
+		req.LLM = r.o.Gateway
+	case r.o.LLMKey != "":
 		req.LLM = &flows.LLM{Models: llm.ClientModels(), Key: r.o.LLMKey, BudgetUSD: r.o.LLMBudgetUSD}
-		if cfg.Explore.On() {
-			req.Explore = &flows.Explore{MaxFlows: cfg.Explore.Flows(), Known: known}
-		}
+	}
+	if req.LLM != nil && cfg.Explore.On() {
+		req.Explore = &flows.Explore{MaxFlows: cfg.Explore.Flows(), Known: known}
 	}
 	out, err := flows.Run(ctx, sb, req)
 	if err != nil {

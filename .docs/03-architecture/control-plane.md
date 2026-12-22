@@ -12,7 +12,8 @@ River workers, one per job kind (`backend/internal/jobs` defines the kinds and t
 
 Built in 2.6:
 - **`run.orchestrate`:** unique per run, 5 attempts. It moves the run queued → booting, mints the run token (replacing any earlier one) and calls a `Launcher` with it.
-  - Until sandbox providers exist (3.1), the launcher is `NoSandbox`. The job is cancelled, not retried, and the reaper later times the run out.
+  - With `AUGUST_LAUNCHER=docker` the launcher is `launch.Docker` (built in 4.9). It starts the run's job container, `august job`, which does the rest ([sandbox](sandbox.md#cloud-runs), [ADR-0011](../decisions/0011-cloud-job-containers.md)). Launching again removes the run's earlier job first, since its token was replaced.
+  - Without a launcher (`AUGUST_LAUNCHER` unset or `none`) it is `NoSandbox`. The job is cancelled, not retried, and the reaper later times the run out.
   - A retry finding the run already booting launches again, so `Launch` must be idempotent.
 - **`run.reap`:** runs every minute and on start. It times out runs booting or testing longer than `AUGUST_RUN_TIMEOUT` (default 30m, the sandbox TTL).
 - **`github.sync`:** re-lists an installation's repositories, from the `installation_repositories` webhook.

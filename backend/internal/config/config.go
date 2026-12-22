@@ -74,6 +74,8 @@ type Config struct {
 	RunTimeout time.Duration
 	// LLM is the gateway the cloud agent calls (.docs/03-architecture/test-agent.md#llm-gateway).
 	LLM LLM
+	// Launcher starts cloud runs; nil means none is configured.
+	Launcher *Launcher
 }
 
 // LLM configures the LLM gateway.
@@ -148,6 +150,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if cfg.LLM, err = loadLLM(getenv); err != nil {
+		return Config{}, err
+	}
+	if cfg.Launcher, err = loadLauncher(cfg.Env, getenv); err != nil {
 		return Config{}, err
 	}
 	if err := loadWeb(&cfg, getenv); err != nil {

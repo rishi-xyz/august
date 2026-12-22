@@ -28,6 +28,7 @@ From source (Go, see `go.mod`): `go -C runner build -o "$PWD/august" ./cmd/augus
 | `august version` | Print the version (`-v`, `--version` too) |
 | `august help` | List the commands; `august <command> -h` lists a command's flags |
 | `august egress`, `probe`, `idp`, `gateway` | Used inside a run's sandbox; you don't call them |
+| `august job` | Runs one run in August's cloud, started by the control plane with the run's token (image `august-job`, which adds git); you don't call it |
 
 ### Flags of `run` and `validate`
 | Flag | Default | Meaning |

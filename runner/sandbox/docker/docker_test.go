@@ -6,7 +6,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -326,6 +329,44 @@ func TestCheckImageRef(t *testing.T) {
 	} {
 		if err := checkImageRef(ref, own); (err == nil) != ok {
 			t.Errorf("checkImageRef(%q) = %v, want ok=%v", ref, err, ok)
+		}
+	}
+}
+
+// TestDevGateway: with Options.DevGateway, agents reach that one port on
+// the Docker host through their proxy, as the local LLM gateway; the app
+// does not, nor does the agent reach another port there.
+func TestDevGateway(t *testing.T) {
+	t.Parallel()
+	ln, err := net.Listen("tcp", ":0") //nolint:gosec // all interfaces: containers reach it through the Docker host's gateway
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("Example Domain (the dev gateway)"))
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	p := newProvider(t, Options{EgressImage: dockertest.RunnerImage(t), DevGateway: "host.docker.internal:" + port})
+	s := sandboxtest.NewSandbox(t, p, sandbox.Spec{AgentEgress: []string{"example.org"}})
+	start := func(name string, role sandbox.Role) sandbox.Container {
+		c, err := s.Start(t.Context(), sandbox.ContainerSpec{Name: name, Role: role, Image: sandboxtest.Image, Cmd: []string{"sleep", "3600"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	app, agent := start("app", sandbox.RoleApp), start("agent", sandbox.RoleAgent)
+	if !fetchThroughProxy(t, s, agent, "http://host.docker.internal:"+port+"/") {
+		t.Error("the agent did not reach the dev gateway")
+	}
+	for c, url := range map[sandbox.Container]string{
+		app:   "http://host.docker.internal:" + port + "/",
+		agent: "http://host.docker.internal:1/",
+	} {
+		if code, _, _ := sandboxtest.Sh(t, s, c, "wget -q -T 5 -O - "+url); code == 0 {
+			t.Errorf("%s reached %s", c.Name, url)
 		}
 	}
 }

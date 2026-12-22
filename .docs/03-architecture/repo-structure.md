@@ -18,6 +18,7 @@ august/
       github/               ← App client, webhooks, checks, comments
       llm/                  ← LLM proxy, budgets, cost accounting
       orchestrator/         ← run state machine, job handlers
+      launch/               ← starts a cloud run's job container (august job)
     testutil/
   runner/                   ← Go module, Apache-2.0: the `august` CLI
     cmd/august/
@@ -41,7 +42,7 @@ august/
   tsconfig.base.json        ← shared strict TS options; .prettierrc.json shared format
   deploy/
     compose/                ← docker-compose for local dev
-    images/                 ← Dockerfiles: api, worker, agent, runner (release: scripts/release.sh)
+    images/                 ← Dockerfiles: api, worker, agent, runner, job (release: scripts/release.sh)
   scripts/                  ← commit.sh, setup.sh, check-links.sh, code-index/
   go.work                   ← ties backend + runner for local dev
   pnpm-workspace.yaml       ← apps/web, agent, packages/shared, action

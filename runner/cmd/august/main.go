@@ -37,6 +37,9 @@ Commands:
   version   Print the runner version
   help      Show this help
 
+Used by August's cloud:
+  job       Run one cloud run (the worker starts it with the run's token)
+
 Used inside a run's sandbox:
   egress    Serve a sandbox's egress proxy
   probe     Wait for the app's health check
@@ -63,6 +66,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRun(args[1:], stdout, stderr)
 	case "validate":
 		return runValidate(args[1:], stdout, stderr)
+	case "job":
+		return runJob(args[1:], stdout, stderr)
 	case "egress":
 		return runEgress(args[1:], stderr)
 	case "idp":

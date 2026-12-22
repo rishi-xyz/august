@@ -155,6 +155,8 @@ func (s *box) Remove(ctx context.Context, c sandbox.Container) error {
 type placement struct {
 	networks []string
 	readOnly bool
+	// extraHosts are /etc/hosts entries ("name:address").
+	extraHosts []string
 }
 
 func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.Limits, at placement) (string, error) {
@@ -176,7 +178,8 @@ func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.L
 		},
 		HostConfig: &container.HostConfig{
 			Runtime: string(s.runtime), NetworkMode: container.NetworkMode(at.networks[0]), ReadonlyRootfs: at.readOnly,
-			CapDrop: []string{"ALL"}, CapAdd: capAdd, SecurityOpt: secOpt,
+			ExtraHosts: at.extraHosts,
+			CapDrop:    []string{"ALL"}, CapAdd: capAdd, SecurityOpt: secOpt,
 			Init: new(true),
 			// DiskBytes is not enforced yet: Docker's size option needs overlay2 on xfs with pquota (sandbox.md).
 			Resources: container.Resources{
@@ -213,14 +216,19 @@ func (s *box) start(ctx context.Context, id, name string, more []string) error {
 
 // ensureImage pulls ref unless the daemon has it.
 func (p *Provider) ensureImage(ctx context.Context, ref string) error {
-	_, err := p.api.ImageInspect(ctx, ref)
+	return EnsureImage(ctx, p.api, ref)
+}
+
+// EnsureImage pulls ref unless the daemon api talks to has it.
+func EnsureImage(ctx context.Context, api client.APIClient, ref string) error {
+	_, err := api.ImageInspect(ctx, ref)
 	if err == nil {
 		return nil
 	}
 	if !cerrdefs.IsNotFound(err) {
 		return fmt.Errorf("inspect image %s: %w", ref, err)
 	}
-	pull, err := p.api.ImagePull(ctx, ref, client.ImagePullOptions{})
+	pull, err := api.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("pull image %s: %w", ref, err)
 	}

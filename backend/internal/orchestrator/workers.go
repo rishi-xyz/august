@@ -25,8 +25,9 @@ type Launcher interface {
 // ErrNoSandbox is returned by NoSandbox.
 var ErrNoSandbox = errors.New("no sandbox provider is configured")
 
-// NoSandbox is the Launcher until sandbox providers exist (checklist 3.1).
-// Its runs stay booting until the reaper times them out.
+// NoSandbox is the Launcher when none is configured (AUGUST_LAUNCHER;
+// backend/internal/launch is the real one). Its runs stay booting until
+// the reaper times them out.
 type NoSandbox struct{}
 
 // Launch always fails with ErrNoSandbox.

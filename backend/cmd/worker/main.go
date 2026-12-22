@@ -18,6 +18,7 @@ import (
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/invite"
 	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/launch"
 	"github.com/august-dev/august/backend/internal/mail"
 	"github.com/august-dev/august/backend/internal/maintenance"
 	"github.com/august-dev/august/backend/internal/orchestrator"
@@ -44,10 +45,12 @@ func work(ctx context.Context, d app.Deps) error {
 	signIn := auth.New(auth.Options{Store: d.Store, Mailer: mailer, Log: d.Log, PublicURL: d.Config.PublicURL})
 	invites := invite.New(invite.Options{Store: d.Store, Mailer: mailer, Log: d.Log, PublicURL: d.Config.PublicURL})
 
+	launcher, err := newLauncher(ctx, d)
+	if err != nil {
+		return err
+	}
 	workers := river.NewWorkers()
-	// Sandbox providers arrive in checklist 3.1; until then runs stay
-	// booting and the reaper times them out.
-	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: d.Store, Jobs: inserter, Launcher: orchestrator.NoSandbox{}, RunTimeout: d.Config.RunTimeout, Log: d.Log})
+	river.AddWorker(workers, &orchestrator.OrchestrateWorker{Store: d.Store, Jobs: inserter, Launcher: launcher, RunTimeout: d.Config.RunTimeout, Log: d.Log})
 	river.AddWorker(workers, &orchestrator.ReapWorker{Store: d.Store, Jobs: inserter, RunTimeout: d.Config.RunTimeout, Log: d.Log})
 	river.AddWorker(workers, &githubapp.SyncWorker{Service: gh})
 	river.AddWorker(workers, &githubapp.SyncAllWorker{Service: gh})
@@ -66,4 +69,14 @@ func work(ctx context.Context, d app.Deps) error {
 		return err
 	}
 	return client.Run(ctx)
+}
+
+// newLauncher is the configured Launcher (AUGUST_LAUNCHER). Without one,
+// runs stay booting until the reaper times them out.
+func newLauncher(ctx context.Context, d app.Deps) (orchestrator.Launcher, error) {
+	if d.Config.Launcher == nil {
+		d.Log.WarnContext(ctx, "no launcher: cloud runs will not start (AUGUST_LAUNCHER)")
+		return orchestrator.NoSandbox{}, nil
+	}
+	return launch.New(ctx, *d.Config.Launcher, d.Log)
 }

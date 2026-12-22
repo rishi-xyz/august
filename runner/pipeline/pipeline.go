@@ -3,9 +3,10 @@
 // (.docs/03-architecture/test-phases.md). `august run` calls Run.
 //
 // Every phase's results go into one result.Run. A self-hosted run with an
-// org API token registers itself first, records its flow runs as they
-// finish and sends the rest at the end (runner/upload); every run writes
-// the local HTML report (runner/htmlreport). Nothing the AI produces is
+// org API token registers itself first; a cloud run (Job) already has its
+// run token. Either records its flow runs as they finish and sends the
+// rest at the end (runner/upload); every run writes the local HTML report
+// (runner/htmlreport). Nothing the AI produces is
 // applied: healed versions and explored flows are proposals that wait for
 // a person's review in the dashboard.
 package pipeline
@@ -15,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -25,7 +27,9 @@ import (
 	"github.com/august-dev/august/runner/client"
 	"github.com/august-dev/august/runner/config"
 	"github.com/august-dev/august/runner/detect"
+	"github.com/august-dev/august/runner/flows"
 	"github.com/august-dev/august/runner/htmlreport"
+	"github.com/august-dev/august/runner/impact"
 	"github.com/august-dev/august/runner/llm"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
@@ -58,8 +62,22 @@ type Options struct {
 	// (htmlreport.WriteFile, OutDir/htmlreport.FileName).
 	Token, APIURL string
 	// Register names the run's repository, commits and trigger; required
-	// with Token, and shown in the report without it.
+	// with Token, and only shown in the report without it.
 	Register *client.RegisterRun
+	// Session is a cloud run's (Job): the run exists and the runner has its
+	// token, so the run is not registered and Token is not used.
+	Session *upload.Session
+	// Gateway is the control plane's LLM gateway, for a cloud run; agents
+	// reach its host through their own proxy. Exclusive with LLMKey.
+	Gateway *flows.LLM
+	// Select picks the approved flows to replay; nil replays them all.
+	// A cloud run diffs its commits (impact mode, Job).
+	Select func(context.Context, []client.ReplayFlow) impact.Selection
+	// Blocker, when set, is why the app cannot even be booted (the clone
+	// failed, august.yml is invalid): the run reports it and nothing else.
+	Blocker *result.Blocker
+	// DevGateway is docker.Options.DevGateway, for local development only.
+	DevGateway string
 	// LLMKey is the customer's own Anthropic key. With it the agent heals
 	// and explores through the runner's own gateway, which alone holds
 	// the key, within LLMBudgetUSD ("" means llm.DefaultRunBudgetUSD).
@@ -153,6 +171,10 @@ type run struct {
 
 // register registers the run with the control plane, when it has a token.
 func (r *run) register(ctx context.Context) error {
+	if s := r.o.Session; s != nil {
+		r.sess, r.id = s, s.Run.String()
+		return nil
+	}
 	r.id = uuid.NewString()
 	if r.o.Token == "" {
 		return nil
@@ -172,9 +194,13 @@ func (r *run) register(ctx context.Context) error {
 // test boots the app and runs every phase. A blocker ends the run early
 // as a result, not an error.
 func (r *run) test(ctx context.Context) error {
+	if b := r.o.Blocker; b != nil {
+		r.block(*b)
+		return nil
+	}
 	provider := r.o.Provider
 	if provider == nil {
-		d, err := docker.New(ctx, docker.Options{EgressImage: r.o.RunnerImage, Log: r.o.Log})
+		d, err := docker.New(ctx, docker.Options{EgressImage: r.o.RunnerImage, DevGateway: r.o.DevGateway, Log: r.o.Log})
 		if err != nil {
 			return err
 		}
@@ -182,7 +208,14 @@ func (r *run) test(ctx context.Context) error {
 		provider = d
 	}
 	spec := sandbox.Spec{RunID: r.id, Egress: r.o.Config.Network.Allow}
-	if r.o.LLMKey != "" {
+	switch {
+	case r.o.Gateway != nil:
+		u, err := url.Parse(r.o.Gateway.APIURL)
+		if err != nil {
+			return fmt.Errorf("the LLM gateway's URL: %w", err)
+		}
+		spec.AgentEgress = []string{u.Hostname()}
+	case r.o.LLMKey != "":
 		spec.AgentEgress = []string{llm.AnthropicHost}
 	}
 	sb, err := provider.Create(ctx, spec)

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPolicy(t *testing.T) {
@@ -148,4 +149,59 @@ func connect(t *testing.T, proxy *url.URL, dest string) (int, string) {
 		t.Fatal(err)
 	}
 	return resp.StatusCode, string(b)
+}
+
+// TestDevHost: the one dev destination is dialed although it is private,
+// but never on another port, and never to loopback or link-local
+// addresses.
+func TestDevHost(t *testing.T) {
+	t.Parallel()
+	p, err := NewPolicy(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dial := func(addr, resolvesTo string) error {
+		x := &Proxy{
+			Policy: p, DevHost: "host.docker.internal:8080", DialTimeout: 50 * time.Millisecond,
+			Lookup: func(context.Context, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr(resolvesTo)}, nil
+			},
+		}
+		c, err := x.Dial(t.Context(), "tcp", addr)
+		if c != nil {
+			_ = c.Close()
+		}
+		return err
+	}
+	// 10.255.255.1 is private and unrouted: the dial is attempted, then
+	// fails or times out, but it is not refused.
+	if err := dial("host.docker.internal:8080", "10.255.255.1"); errors.Is(err, ErrDenied) {
+		t.Errorf("dev host on a private address: %v", err)
+	}
+	if err := dial("HOST.docker.internal.:8080", "10.255.255.1"); errors.Is(err, ErrDenied) {
+		t.Errorf("dev host spelled differently: %v", err)
+	}
+	for _, c := range []struct{ addr, ip string }{
+		{"host.docker.internal:8081", "10.255.255.1"},
+		{"host.docker.internal:443", "10.255.255.1"},
+		{"other.internal:8080", "10.255.255.1"},
+		{"host.docker.internal:8080", "169.254.169.254"},
+		{"host.docker.internal:8080", "127.0.0.1"},
+	} {
+		if err := dial(c.addr, c.ip); !errors.Is(err, ErrDenied) {
+			t.Errorf("Dial(%s → %s) = %v, want ErrDenied", c.addr, c.ip, err)
+		}
+	}
+}
+
+func TestCheckDevHost(t *testing.T) {
+	t.Parallel()
+	if err := CheckDevHost("host.docker.internal:8080"); err != nil {
+		t.Error(err)
+	}
+	for _, bad := range []string{"host.docker.internal", "10.0.0.1:8080", "*.internal:8080", "host:0", "host:http", "Host:80"} {
+		if CheckDevHost(bad) == nil {
+			t.Errorf("CheckDevHost(%q) accepted", bad)
+		}
+	}
 }

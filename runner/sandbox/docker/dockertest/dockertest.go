@@ -19,28 +19,43 @@ import (
 	"github.com/moby/moby/client"
 )
 
-var runner struct {
+// built is one image, built once per test binary.
+type built struct {
 	once sync.Once
 	ref  string
 	err  error
 }
 
+var runner, job built
+
 // RunnerImage builds deploy/images/runner from a fresh static binary, once
 // per test binary, and returns its reference.
 func RunnerImage(t *testing.T) string {
 	t.Helper()
-	runner.once.Do(func() { runner.ref, runner.err = buildRunnerImage(t.Context(), t.TempDir()) })
-	if runner.err != nil {
-		t.Fatal(runner.err)
-	}
-	return runner.ref
+	return runner.get(t, "runner")
 }
 
-// buildRunnerImage builds the image under a lock shared by every test
-// process: test packages run in parallel, and two builds of one tag at once
-// can fail.
-func buildRunnerImage(ctx context.Context, dir string) (string, error) {
-	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "august-runner-image.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+// JobImage builds deploy/images/job (the binary plus git, for `august
+// job`) the same way.
+func JobImage(t *testing.T) string {
+	t.Helper()
+	return job.get(t, "job")
+}
+
+func (b *built) get(t *testing.T, name string) string {
+	t.Helper()
+	b.once.Do(func() { b.ref, b.err = buildImage(t.Context(), t.TempDir(), name) })
+	if b.err != nil {
+		t.Fatal(b.err)
+	}
+	return b.ref
+}
+
+// buildImage builds deploy/images/<name> as august-<name>:test, under a
+// lock shared by every test process: test packages run in parallel, and
+// two builds of one tag at once can fail.
+func buildImage(ctx context.Context, dir, name string) (string, error) {
+	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "august-"+name+"-image.lock"), os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // a test helper: name is "runner" or "job"
 	if err != nil {
 		return "", err
 	}
@@ -59,7 +74,7 @@ func buildRunnerImage(ctx context.Context, dir string) (string, error) {
 	}
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	for name, src := range map[string]string{"Dockerfile": filepath.Join(root, "..", "deploy", "images", "runner", "Dockerfile"), "august": filepath.Join(dir, "august")} {
+	for name, src := range map[string]string{"Dockerfile": filepath.Join(root, "..", "deploy", "images", name, "Dockerfile"), "august": filepath.Join(dir, "august")} {
 		b, err := os.ReadFile(src) //nolint:gosec // a test helper: fixed paths
 		if err != nil {
 			return "", err
@@ -77,7 +92,7 @@ func buildRunnerImage(ctx context.Context, dir string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = api.Close() }()
-	const ref = "august-runner:test"
+	ref := "august-" + name + ":test"
 	res, err := api.ImageBuild(ctx, &buf, client.ImageBuildOptions{Tags: []string{ref}, Remove: true})
 	if err != nil {
 		return "", err
@@ -85,7 +100,7 @@ func buildRunnerImage(ctx context.Context, dir string) (string, error) {
 	defer func() { _ = res.Body.Close() }()
 	log, _ := io.ReadAll(res.Body)
 	if bytes.Contains(log, []byte(`"errorDetail"`)) {
-		return "", fmt.Errorf("build runner image: %s", log)
+		return "", fmt.Errorf("build %s image: %s", name, log)
 	}
 	return ref, nil
 }

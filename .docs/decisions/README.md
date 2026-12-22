@@ -16,3 +16,4 @@ File name: `NNNN-short-title.md`. Copy [0000-template.md](0000-template.md).
 | [0008](0008-migrations-goose.md) | Schema migrations with goose, run as a separate job | accepted |
 | [0009](0009-rootless-buildkit-builds.md) | Build customer images with rootless BuildKit inside the sandbox | accepted |
 | [0010](0010-self-hosted-cli-and-action.md) | Ship the self-hosted runner as a static CLI and a composite Action | accepted |
+| [0011](0011-cloud-job-containers.md) | Cloud runs start as job containers with the Docker socket | accepted |

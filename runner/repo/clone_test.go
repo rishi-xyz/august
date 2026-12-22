@@ -6,10 +6,11 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/august-dev/august/runner/testbox"
 )
 
 // origin makes a repository with two commits and returns its file:// URL
@@ -20,14 +21,7 @@ func origin(t *testing.T) (url, first, second string) {
 	dir := t.TempDir()
 	run := func(args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.test",
-			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.test")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
+		return testbox.Git(t, dir, args...)
 	}
 	run("init", "--quiet", "--initial-branch=main")
 	write(t, dir, "app.txt", "first")

@@ -105,6 +105,19 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
+			name: "docker launcher, local",
+			env: map[string]string{
+				"AUGUST_LAUNCHER": "docker", "AUGUST_JOB_IMAGE": "j:dev", "AUGUST_RUNNER_IMAGE": "r:dev", "AUGUST_AGENT_IMAGE": "a:dev",
+				"AUGUST_JOB_API_URL": "http://localhost:8080/", "AUGUST_JOB_NETWORK": "host", "AUGUST_DEV_GATEWAY": "host.docker.internal:8080",
+			},
+			edit: func(c *Config) {
+				c.Launcher = &Launcher{
+					JobImage: "j:dev", RunnerImage: "r:dev", AgentImage: "a:dev", APIURL: "http://localhost:8080",
+					Network: "host", DevGateway: "host.docker.internal:8080",
+				}
+			},
+		},
+		{
 			name: "github sign-in with default URLs",
 			env:  map[string]string{"AUGUST_GITHUB_CLIENT_ID": "id", "AUGUST_GITHUB_CLIENT_SECRET": "secret"},
 			edit: func(c *Config) {
@@ -196,6 +209,16 @@ func TestLoadInvalid(t *testing.T) {
 		t.Fatal(err)
 	}
 	keyFile, _ := writeKey(t)
+	// launcher is a valid docker launcher with extra laid over it; nil
+	// extra leaves out the images.
+	launcher := func(extra map[string]string) map[string]string {
+		m := map[string]string{"AUGUST_LAUNCHER": "docker", "AUGUST_JOB_API_URL": "https://api.example.com"}
+		if extra != nil {
+			maps.Copy(m, map[string]string{"AUGUST_JOB_IMAGE": "j", "AUGUST_RUNNER_IMAGE": "r", "AUGUST_AGENT_IMAGE": "a"})
+			maps.Copy(m, extra)
+		}
+		return m
+	}
 	tests := map[string]map[string]string{
 		"github app missing key file":  app(nil),
 		"github app key not pem":       app(map[string]string{"AUGUST_GITHUB_APP_PRIVATE_KEY_FILE": notPEM}),
@@ -213,6 +236,12 @@ func TestLoadInvalid(t *testing.T) {
 		"llm budget zero":              {"AUGUST_LLM_RUN_BUDGET_USD": "0"},
 		"anthropic url not http":       {"AUGUST_ANTHROPIC_BASE_URL": "ftp://x"},
 		"unknown env":                  {"AUGUST_ENV": "prod"},
+		"unknown launcher":             {"AUGUST_LAUNCHER": "k8s"},
+		"launcher without images":      launcher(nil),
+		"launcher api over plain http": launcher(map[string]string{"AUGUST_JOB_API_URL": "http://api.example.com"}),
+		"host network in production":   launcher(map[string]string{"AUGUST_ENV": "production", "AUGUST_JOB_NETWORK": "host"}),
+		"dev gateway in staging":       launcher(map[string]string{"AUGUST_ENV": "staging", "AUGUST_DEV_GATEWAY": "host.docker.internal:8080"}),
+		"dev gateway an ip":            launcher(map[string]string{"AUGUST_DEV_GATEWAY": "172.17.0.1:8080"}),
 		"bad log level":                {"AUGUST_LOG_LEVEL": "loud"},
 		"otlp endpoint without scheme": {"OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318"},
 		"otlp endpoint wrong scheme":   {"OTEL_EXPORTER_OTLP_ENDPOINT": "grpc://c:4317"},

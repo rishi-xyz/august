@@ -38,6 +38,23 @@ Built in 3.2. Every resource carries the labels `dev.august.sandbox=<run id>` an
 - **Not yet enforced:** the disk limit (Docker's size option needs overlay2 on xfs with project quotas), and killing an exec past its timeout (Docker has no API for it; the process ends with the sandbox).
 - **Tests:** `TestScannerProxy` checks that a scanner reaches its own host but not the run's allowlist, and that the proxy ends with the last scanner. `TestEgress` builds the runner image and checks that example.com is reachable through the proxy, while example.org, 1.1.1.1 and the metadata address are not, and nothing is reachable without the proxy. `runner/sandbox/sandboxtest` is the conformance suite every provider must pass: exec, timeouts, name-based networking, **no egress** (1.1.1.1, the metadata address, example.com), copy in/out, logs, budget, destroy, sweep, and refusing another sandbox's container.
 
+## Cloud runs
+Built in 4.9 ([ADR-0011](../decisions/0011-cloud-job-containers.md)). With `AUGUST_LAUNCHER=docker`, the worker's `run.orchestrate` job starts one **job container** per run on its Docker host (`backend/internal/launch`):
+- **Image:** `AUGUST_JOB_IMAGE` ([`deploy/images/job`](../../deploy/images/job/Dockerfile)), the runner binary plus git. Its command is `august job`.
+- **What it gets, and nothing else:** the Docker socket; `AUGUST_RUN_ID`, `AUGUST_RUN_TOKEN` and `AUGUST_API_URL` (from `AUGUST_JOB_API_URL`); and the runner and agent images for its sandboxes (`AUGUST_RUNNER_IMAGE`, `AUGUST_AGENT_IMAGE`). It gets no database URL, no GitHub App key and no model key.
+- **Hardening:** it runs as a non-root user with the socket's group, with all capabilities dropped, `no-new-privileges`, 1 CPU, 1 GiB and 512 pids. It is removed when it exits. The socket is root on the host, so a runner host carries nothing but runs.
+- **Idempotent:** launching a run again removes its earlier job (`august-job-<run id>`) first, since that job's token was replaced.
+- **Network:** `AUGUST_JOB_NETWORK`, `bridge` by default. `host` is allowed only locally, so the job reaches the API on localhost.
+
+`august job` (`pipeline.Job`) then runs the run:
+1. Fetch the run's config with the run token: the clone URL and token, the secrets and the agent's models.
+2. Clone the head commit. A clone that fails, or an invalid `august.yml`, is the run's **blocker** and is reported at once, so the run does not wait for the reaper.
+3. Resolve the config, as `august run` does.
+4. Run the pipeline. **Impact mode** diffs against the base commit (`repo.Diff`). It replays every flow when impact is off, when there is no base, or when the diff fails.
+5. Agents call the **control plane's LLM gateway** with the run token. Their own proxy (`egress-agent`) allows the API's host.
+
+**Local development:** the dev API listens on the developer's machine, which the agent proxy's "public addresses only" rule refuses. `AUGUST_DEV_GATEWAY` (for example `host.docker.internal:8080`) names **one** private `host:port` that agent proxies may dial, never loopback or link-local addresses. Those proxies also resolve `host.docker.internal` to the Docker host. The app's proxy never gets it, and the API's configuration refuses it outside `AUGUST_ENV=local`. `TestDevGateway` checks that the agent reaches it and the app does not.
+
 ## Host setup
 A runner host needs two networks per concurrent run. Docker's default address pools allow about 30 networks in all, so a runner host sets larger pools in `/etc/docker/daemon.json`:
 ```json
