@@ -72,7 +72,7 @@
 - [x] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)
 - [x] 5.2 Auth pages, org creation, invites, roles
 - [x] 5.3 GitHub connect + repo setup wizard (AI-proposed `august.yml`, human approves): (a) connect GitHub, repos list, onboarding ✓ · (b) detect + propose API ✓ · (c) wizard page ✓
-- [~] 5.4 Runs list + run detail waterfall (and `GET …/runs/{run}/events` SSE): (a) run detail, findings and events API ✓ · (b) pages
+- [x] 5.4 Runs list + run detail waterfall (and `GET …/runs/{run}/events` SSE): (a) run detail, findings and events API ✓ · (b) pages ✓
 - [ ] 5.5 Flow viewer: step screenshots, video, Playwright trace, logs
 - [ ] 5.6 Findings inbox + trends (pass rate, flakiness)
 - [ ] 5.7 Settings: secrets, members, billing placeholder

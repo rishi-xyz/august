@@ -48,6 +48,9 @@ func TestRunDetail(t *testing.T) {
 		t.Fatalf("flow run: %d %s", rec.Code, rec.Body)
 	}
 	got := viewerGet(t, e.runsEnv, runPath(e.a), &RunDetail{})
+	if got.RepoUrl != e.gh.URL+"/acme-gh/web" {
+		t.Errorf("repo URL = %q", got.RepoUrl)
+	}
 	if len(got.Phases) != 1 || len(got.FlowRuns) != 1 || got.Run.Status != RunStatusTesting {
 		t.Fatalf("detail = %+v", got)
 	}

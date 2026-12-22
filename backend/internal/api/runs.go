@@ -70,7 +70,11 @@ func (s *Server) GetRun(ctx context.Context, req GetRunRequestObject) (GetRunRes
 	if err != nil {
 		return nil, err
 	}
-	out := RunDetail{Run: toRun(r), Phases: make([]RunPhase, len(phases)), FlowRuns: make([]RunFlow, len(flows))}
+	page, err := s.GitHub.RepoURL(r.RepoFullName)
+	if err != nil {
+		return nil, err
+	}
+	out := RunDetail{Run: toRun(r), RepoUrl: page.String(), Phases: make([]RunPhase, len(phases)), FlowRuns: make([]RunFlow, len(flows))}
 	for i, p := range phases {
 		out.Phases[i] = RunPhase{Phase: Phase(p.Phase), Status: PhaseStatus(p.Status), StartedAt: p.StartedAt, FinishedAt: p.FinishedAt}
 		if err := json.Unmarshal(p.Summary, &out.Phases[i].Summary); err != nil {

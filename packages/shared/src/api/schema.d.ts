@@ -1397,6 +1397,8 @@ export interface components {
     };
     RunDetail: {
       run: components["schemas"]["Run"];
+      /** @description The repository's page on GitHub. */
+      repo_url: string;
       /** @description The phases reported so far, in the order they started. */
       phases: components["schemas"]["RunPhase"][];
       flow_runs: components["schemas"]["RunFlow"][];

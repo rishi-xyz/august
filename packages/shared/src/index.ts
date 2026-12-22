@@ -45,3 +45,17 @@ export type Repo = Schema<"Repo">;
 export type GitHubInstallation = Schema<"GitHubInstallation">;
 /** A proposed august.yml for a repository. */
 export type RepoSetup = Schema<"RepoSetup">;
+/** A run as lists show it. */
+export type Run = Schema<"Run">;
+/** One run with its phases and flow runs. */
+export type RunDetail = Schema<"RunDetail">;
+/** A phase of a run: its state, times and counts. */
+export type RunPhase = Schema<"RunPhase">;
+/** State of a phase in one run. */
+export type PhaseStatus = Schema<"PhaseStatus">;
+/** The name of a run phase. */
+export type Phase = Schema<"Phase">;
+/** One flow played in a run. */
+export type RunFlow = Schema<"RunFlow">;
+/** What a run's event stream sends when the run changed. */
+export type RunEvent = Schema<"RunEvent">;

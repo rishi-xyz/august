@@ -1428,9 +1428,10 @@ components:
         finished_at: { type: string, format: date-time }
     RunDetail:
       type: object
-      required: [run, phases, flow_runs]
+      required: [run, repo_url, phases, flow_runs]
       properties:
         run: { $ref: "#/components/schemas/Run" }
+        repo_url: { type: string, description: The repository's page on GitHub. }
         phases:
           type: array
           description: The phases reported so far, in the order they started.

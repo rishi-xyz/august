@@ -1,8 +1,9 @@
+import type { Severity } from "@august/shared";
 import type { ReactNode } from "react";
 
 /**
  * Colour families for badges and status pills. The status tokens in
- * globals.css are the one home of these colours (design-system.md).
+ * globals.css (severities included) are the one home of these colours (design-system.md).
  */
 export type Tone =
   | "neutral"
@@ -13,7 +14,8 @@ export type Tone =
   | "flaky"
   | "running"
   | "queued"
-  | "canceled";
+  | "canceled"
+  | Severity;
 
 /**
  * Class names per tone: a tinted background and border, with the status
@@ -32,6 +34,11 @@ export const toneClassName: Record<Tone, { box: string; icon: string }> = {
     box: "border-status-canceled/40 bg-status-canceled/10",
     icon: "text-status-canceled",
   },
+  critical: { box: "border-sev-critical/40 bg-sev-critical/10", icon: "text-sev-critical" },
+  high: { box: "border-sev-high/40 bg-sev-high/10", icon: "text-sev-high" },
+  medium: { box: "border-sev-medium/40 bg-sev-medium/10", icon: "text-sev-medium" },
+  low: { box: "border-sev-low/40 bg-sev-low/10", icon: "text-sev-low" },
+  info: { box: "border-sev-info/40 bg-sev-info/10", icon: "text-sev-info" },
 };
 
 /** Props of {@link Badge}. */

@@ -1,5 +1,5 @@
 /**
- * Date and time formatting for the dashboard, in one place (R2). Formatting
+ * Date, duration and cost formatting for the dashboard, in one place (R2). Formatting
  * runs on the server for server components, so dates are shown in UTC with
  * the zone named, rather than in a time zone the server happens to have.
  */
@@ -23,4 +23,26 @@ export function formatDate(iso: string): string {
 /** "Dec 17, 2026, 3:04 PM UTC". */
 export function formatDateTime(iso: string): string {
   return dateTimeFormat.format(new Date(iso));
+}
+
+/** "850 ms", "12 s", "3 min 5 s", "1 h 4 min". */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) {
+    return `${String(Math.max(0, Math.round(ms)))} ms`;
+  }
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 60) {
+    return `${String(seconds)} s`;
+  }
+  const [big, small, bigUnit, smallUnit] =
+    seconds < 3600
+      ? [Math.floor(seconds / 60), seconds % 60, "min", "s"]
+      : [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), "h", "min"];
+  return `${String(big)} ${bigUnit}` + (small > 0 ? ` ${String(small)} ${smallUnit}` : "");
+}
+
+/** A decimal dollar amount from the API: "$0.41", or "<$0.01" when it would round to nothing. */
+export function formatCost(usd: string): string {
+  const amount = Number(usd);
+  return amount > 0 && amount < 0.01 ? "<$0.01" : `$${amount.toFixed(2)}`;
 }

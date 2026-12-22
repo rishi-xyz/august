@@ -1,5 +1,6 @@
 import type { RepoSetup } from "@august/shared";
 
+import { AutoRefresh } from "@/components/app/auto-refresh";
 import { CodeDiff } from "@/components/code-diff";
 import { Alert } from "@/components/ui/alert";
 import { buttonClassName } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import { Panel } from "@/components/ui/page-header";
 import { Table, Td, Th } from "@/components/ui/table";
 
 import { githubFile } from "./github-file";
-import { RefreshWhilePending } from "./refresh-while-pending";
 import { StartSetupButton } from "./start-setup-button";
 
 /** Props of {@link SetupProposal}. */
@@ -35,7 +35,7 @@ export function SetupProposal({ repoId, setup }: SetupProposalProps) {
     case "pending":
       return (
         <Panel title="Reading the repository">
-          <RefreshWhilePending />
+          <AutoRefresh everyMs={2000} />
           <Alert title={`Working out how to run ${setup.repo.full_name}`}>
             This usually takes under a minute. You can leave this page and come back.
           </Alert>

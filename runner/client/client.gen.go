@@ -1280,7 +1280,10 @@ type RunDetail struct {
 
 	// Phases The phases reported so far, in the order they started.
 	Phases []RunPhase `json:"phases"`
-	Run    Run        `json:"run"`
+
+	// RepoUrl The repository's page on GitHub.
+	RepoUrl string `json:"repo_url"`
+	Run     Run    `json:"run"`
 }
 
 // RunFlow One flow played in a run.

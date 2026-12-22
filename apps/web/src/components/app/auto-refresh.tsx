@@ -3,10 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-const everyMs = 2000;
-
-/** Re-reads the page's server data every two seconds while it is mounted and the tab is visible. */
-export function RefreshWhilePending() {
+/** Re-reads the page's server data every `everyMs` while it is mounted and the tab is visible. */
+export function AutoRefresh({ everyMs }: { everyMs: number }) {
   const router = useRouter();
   useEffect(() => {
     const timer = setInterval(() => {
@@ -17,6 +15,6 @@ export function RefreshWhilePending() {
     return () => {
       clearInterval(timer);
     };
-  }, [router]);
+  }, [router, everyMs]);
   return null;
 }

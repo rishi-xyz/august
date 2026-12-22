@@ -9,10 +9,14 @@
 - `src/app/(app)/[org]/layout.tsx` loads `GET /v1/me` once (React `cache`) and renders `AppShell`: top bar (wordmark, `OrgSwitcher`, `UserMenu`), sidebar (`OrgNav`) and the `main` landmark with a skip link. Org creation uses the same shell without a sidebar.
 - **Navigation is data:** `src/config/nav.ts` (`orgNav`, `settingsNav`). A new page adds its entry there; an entry with `capability` is hidden from roles without it. `src/config/routes.ts` holds every route (`orgPath(slug, …)`).
 - **Session in client components:** `SessionProvider` (from the layout) → `useSession()`, `useOrg()` (role and capabilities), `useApi()` (browser client with the CSRF token) and `useAction()` (pending state, error mapped once in `lib/api/errors.ts`, then `router.refresh()`).
-- **Data:** server components use `serverApi()` / `getOrg()` from `src/lib/api/server.ts`; the client is typed from the generated OpenAPI `paths` (`src/lib/api/client.ts`). There is no TanStack Query yet; add it with the first page that polls (5.4).
+- **Data:** server components use `serverApi()` / `getOrg()` from `src/lib/api/server.ts`; the client is typed from the generated OpenAPI `paths` (`src/lib/api/client.ts`). There is no client-side cache: a page that has to keep up re-reads its server data (`AutoRefresh` on a timer, `LiveRun` on a run's events).
 - **Instant navigation:** with Cache Components and Partial Prefetching, a page never reads `params` or fetches outside `<Suspense>`. The page component renders a `Suspense` with a layout-shaped skeleton (`PageSkeleton`, `PanelSkeleton`) around an async child that reads them, as the settings pages do.
 - **Not built yet:** `[org]/[section]/page.tsx` shows "isn't available yet" for sidebar entries without a page. A section's own folder takes precedence over it; delete it once every `orgNav` entry has a page.
 - **Built in 5.3:** `/[org]/settings/github` (connected accounts; the App's install flow returns here with `?github=` or `?error=`), `/[org]/repos` (connected repositories, runs on or off for `manage_repos`) and `/[org]/onboarding` (where a new org lands; its steps are worked out from what exists, nothing is stored). `/[org]/repos/[repo]/setup` proposes an `august.yml` and shows it as a diff with its reasons, warnings and secret names; it refreshes its server data while a proposal is pending. The dry-run boot is 5.8, storing secrets 5.7.
+- **Built in 5.4:** `/[org]/runs` (filters by repository and status in the URL, older pages by cursor, refreshed every 5 s while a listed run is going) and `/[org]/runs/[run]` (facts with GitHub links, `PhaseWaterfall`, open findings with their details, flows played, Stop run).
+  - **Live:** `followRun` (`src/lib/run-events.ts`) holds the run's event stream only while the tab is visible, since browsers allow few connections per site, and `LiveRun` refreshes the page on each event. Between events, running bars and times count up in the browser from the server's clock (`useNow`).
+  - **Waterfall:** the axis starts when the run started; time spent queued is left out because it could dwarf the phases. It is a table, so everything a bar shows is also text; on narrow screens only the text stays. A phase cut short by the end of its run shows as Stopped.
+  - **Not there yet:** logs, screenshots and traces (5.5), and the resolved config, which the API does not store.
 - Settings so far: **General** (rename for owners, plan, your role), **Members** (invite with a role, open invites with revoke, role changes, remove, leave), **Sessions** (revoke; this device signs out).
 
 ## Pages
@@ -31,7 +35,7 @@
 
 ## Data and state
 - Server Components fetch the first render through the generated API client (with the session cookie forwarded).
-- Client islands use **TanStack Query** for mutations and polling. Run detail subscribes to `GET …/runs/{run}/events` (SSE) and patches the query cache.
+- Client islands mutate through `useAction()` and then `router.refresh()`. Run detail subscribes to `GET …/runs/{run}/events` (SSE), which only says that something changed, and refreshes the same way.
 - The URL is the state for filters and tabs (shareable links).
 - Artifacts load lazily through `GET …/artifacts/{id}` (302 to a presigned URL). Video and trace load only when their tab is opened.
 
