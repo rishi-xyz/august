@@ -36,7 +36,7 @@ export function runDuration(run: Run, now: number): number | undefined {
 }
 
 /** What started the run and on what: "PR #12", or the branch. */
-export function runRef(run: Run): string {
+export function runRef(run: Pick<Run, "branch" | "pr_number">): string {
   return run.pr_number === undefined ? run.branch : `PR #${String(run.pr_number)}`;
 }
 

@@ -74,7 +74,7 @@
 - [x] 5.3 GitHub connect + repo setup wizard (AI-proposed `august.yml`, human approves): (a) connect GitHub, repos list, onboarding ✓ · (b) detect + propose API ✓ · (c) wizard page ✓
 - [x] 5.4 Runs list + run detail waterfall (and `GET …/runs/{run}/events` SSE): (a) run detail, findings and events API ✓ · (b) pages ✓
 - [x] 5.5 Flow viewer: step screenshots, video, Playwright trace, logs: (a) recordings linked to their flow run, API ✓ · (b) viewer page ✓ (the trace is a download; embedding its viewer needs its own origin)
-- [~] 5.6 Findings inbox + trends (pass rate, flakiness): (a) inbox and triage API ✓ · (b) inbox pages · (c) trends
+- [~] 5.6 Findings inbox + trends (pass rate, flakiness): (a) inbox and triage API ✓ · (b) inbox pages ✓ · (c) trends
 - [ ] 5.7 Settings: secrets, members, billing placeholder
 - [ ] 5.8 Setup wizard dry run: boot the proposed `august.yml` before it is in the repository, with live progress (split from 5.3; needs the live run view from 5.4)
 - [ ] 5.9 Flow library page (`/[org]/flows`): flows per repository, versions, approve a draft or healed version, export (US-18; the API is there since 4.4)

@@ -1,7 +1,7 @@
-import type { Finding } from "@august/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { aFinding } from "../../../test/fixtures/findings";
 import { aPhase, aRun, at, runStart } from "../../../test/fixtures/runs";
 
 import { PhaseWaterfall } from "./phase-waterfall";
@@ -61,24 +61,22 @@ describe("RunFacts", () => {
 
 describe("RunFindings", () => {
   it("shows findings as plain text, and a fix only as a suggestion", () => {
-    const finding: Finding = {
-      id: "f1",
-      run_id: "r1",
-      phase: "flows",
-      kind: "bug",
-      severity: "high",
+    const finding = aFinding({
       title: "<script>alert(1)</script>",
-      fingerprint: "fp",
-      confidence: 1,
-      status: "open",
-      is_new: true,
       location: { file: "src/cart.ts", line: 42 },
       repro_steps: ["Open /cart"],
       suggested_fix: "Check for an empty cart.",
-    };
-    const html = renderToStaticMarkup(<RunFindings findings={[finding]} />);
+    });
+    const html = renderToStaticMarkup(<RunFindings org="acme" findings={[finding]} />);
     expect(html).not.toContain("<script>");
-    for (const text of ["High", "New", "src/cart.ts:42", "Open /cart", "August never applies it"]) {
+    for (const text of [
+      "High",
+      "New",
+      "src/cart.ts:42",
+      "Open /cart",
+      "August never applies it",
+      'href="/acme/findings/f1"',
+    ]) {
       expect(html).toContain(text);
     }
   });

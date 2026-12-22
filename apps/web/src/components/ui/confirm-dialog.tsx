@@ -18,14 +18,22 @@ export interface ConfirmDialogProps {
   description: ReactNode;
   /** Label of the confirming button, e.g. "Remove member". */
   confirmLabel: string;
+  /** Look of the confirming button; danger unless the action is easy to undo. */
+  confirmVariant?: ButtonVariant;
+  /** Disables confirming, e.g. until a field in `children` is filled in. */
+  confirmDisabled?: boolean;
+  /** Fields the user fills in before confirming. */
+  children?: ReactNode;
   /** Runs when the user confirms; the dialog closes first. */
   onConfirm: () => void;
   /** Disables the trigger while a previous action runs. */
   pending?: boolean;
+  /** Disables the trigger. */
+  disabled?: boolean;
 }
 
 /**
- * A native modal `<dialog>` asking to confirm a destructive action. The
+ * A native modal `<dialog>` asking to confirm an action. The
  * browser provides focus containment, Esc to close and focus return; the safe
  * choice (Cancel) gets initial focus.
  */
@@ -37,8 +45,12 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  confirmVariant = "danger",
+  confirmDisabled = false,
+  children,
   onConfirm,
   pending = false,
+  disabled = false,
 }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -49,6 +61,7 @@ export function ConfirmDialog({
         variant={triggerVariant}
         size={triggerSize}
         pending={pending}
+        disabled={disabled}
         aria-label={triggerLabel}
         onClick={() => ref.current?.showModal()}
       >
@@ -75,11 +88,18 @@ export function ConfirmDialog({
         <div id={descriptionId} className="mt-2 text-sm text-muted-foreground">
           {description}
         </div>
+        {children ? <div className="mt-4 grid gap-4">{children}</div> : null}
         <form method="dialog" className="mt-6 flex justify-end gap-2">
           <Button type="submit" value="cancel" variant="secondary" size="sm" autoFocus>
             Cancel
           </Button>
-          <Button type="submit" value="confirm" variant="danger" size="sm">
+          <Button
+            type="submit"
+            value="confirm"
+            variant={confirmVariant}
+            size="sm"
+            disabled={confirmDisabled}
+          >
             {confirmLabel}
           </Button>
         </form>

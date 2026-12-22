@@ -67,3 +67,17 @@ export type StepResult = Schema<"StepResult">;
 export type Target = Schema<"Target">;
 /** A file a run uploaded. */
 export type Artifact = Schema<"Artifact">;
+/** What a person decided about a finding. */
+export type FindingStatus = Schema<"FindingStatus">;
+/** A finding with where it was found. */
+export type InboxFinding = Schema<"InboxFinding">;
+/** One finding with its evidence and history. */
+export type FindingDetail = Schema<"FindingDetail">;
+/** One run that had a finding. */
+export type FindingOccurrence = Schema<"FindingOccurrence">;
+/** Why later runs do not show a finding. */
+export type FindingSuppression = Schema<"FindingSuppression">;
+/** How far "not a bug" reaches. */
+export type TriageScope = Schema<"TriageScope">;
+/** A decision about findings. */
+export type TriageFindings = Schema<"TriageFindings">;

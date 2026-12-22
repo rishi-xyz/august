@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { AutoRefresh } from "@/components/app/auto-refresh";
 import { PageSkeleton } from "@/components/app/page-skeleton";
-import { RunsFilter } from "@/components/runs/runs-filter";
+import { repoField, UrlFilter } from "@/components/app/url-filter";
 import { RunsTable } from "@/components/runs/runs-table";
 import { runStatusLook } from "@/components/status-pill";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -12,22 +12,17 @@ import { RunsIcon } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 import { onboardingSegment, orgPath } from "@/config/routes";
-import { getOrg, serverApi } from "@/lib/api/server";
+import { readListPage, type ListPageProps } from "@/lib/api/list-page";
 import { isLive, serverNow } from "@/lib/runs";
 import { firstParam, isId } from "@/lib/search-params";
 
 /** Page title. */
 export const metadata: Metadata = { title: "Runs" };
 
-async function Runs({ params, searchParams }: PageProps<"/[org]/runs">) {
-  const { org } = await getOrg((await params).org);
-  const query = await searchParams;
-  const path = orgPath(org.slug, "runs");
-  const api = await serverApi(path);
-  const repos = await api.get("/v1/orgs/{org}/repos", { path: { org: org.slug } });
+async function Runs(props: ListPageProps) {
+  const { org, query, path, api, repos, repo } = await readListPage(props, "runs");
 
   // Anything the URL holds that isn't a known value is ignored.
-  const repo = repos.find((r) => r.id === firstParam(query.repo))?.id;
   const wanted = firstParam(query.status) ?? "";
   const status = Object.hasOwn(runStatusLook, wanted) ? (wanted as RunStatus) : undefined;
   const cursor = firstParam(query.before) ?? "";
@@ -57,11 +52,20 @@ async function Runs({ params, searchParams }: PageProps<"/[org]/runs">) {
         description="Every pull request, push and manual run August has tested, newest first."
       />
       {page.runs.length > 0 || filtered ? (
-        <RunsFilter
-          key={`${repo ?? ""}/${status ?? ""}`}
+        <UrlFilter
           action={path}
-          repos={repos}
-          values={{ repo, status }}
+          fields={[
+            repoField(repos, repo),
+            {
+              name: "status",
+              label: "Status",
+              value: status ?? "",
+              options: [
+                { value: "", label: "Any status" },
+                ...Object.entries(runStatusLook).map(([value, { label }]) => ({ value, label })),
+              ],
+            },
+          ]}
         />
       ) : null}
       {page.runs.length > 0 ? (

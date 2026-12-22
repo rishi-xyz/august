@@ -1,4 +1,4 @@
-import type { Artifact, ArtifactKind } from "@august/shared";
+import type { ArtifactKind } from "@august/shared";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageSkeleton } from "@/components/app/page-skeleton";
+import { ArtifactLink } from "@/components/runs/artifact-link";
 import { FlowLogs } from "@/components/runs/flow-logs";
 import { FlowPlayer } from "@/components/runs/flow-player";
 import { outcomeLook } from "@/components/runs/outcome-look";
@@ -18,7 +19,6 @@ import { PageHeader, Panel } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/states";
 import { sessionCookie } from "@/config/api";
 import { orgPath } from "@/config/routes";
-import { artifactHref } from "@/lib/api/artifacts";
 import { getOrg, orNotFound, serverApi } from "@/lib/api/server";
 import { formatDuration } from "@/lib/format";
 import { firstParam, isId } from "@/lib/search-params";
@@ -32,26 +32,6 @@ const logs = [
 ] as const;
 
 const traceCommand = "npx playwright show-trace trace.zip";
-
-function DownloadLink({
-  org,
-  artifact,
-  label,
-}: {
-  org: string;
-  artifact: Artifact;
-  label: string;
-}) {
-  return (
-    <a
-      href={artifactHref(org, artifact.id)}
-      download
-      className={buttonClassName("secondary", "sm")}
-    >
-      {label}
-    </a>
-  );
-}
 
 async function FlowViewer({
   params,
@@ -104,7 +84,11 @@ async function FlowViewer({
         <Panel
           title="Logs"
           actions={
-            log ? <DownloadLink org={org.slug} artifact={log} label="Download" /> : undefined
+            log ? (
+              <ArtifactLink org={org.slug} id={log.id}>
+                Download
+              </ArtifactLink>
+            ) : undefined
           }
         >
           <nav aria-label="Logs" className="flex gap-2">
@@ -136,7 +120,9 @@ async function FlowViewer({
             {traceCommand}
           </pre>
           <div className="flex flex-wrap gap-3">
-            <DownloadLink org={org.slug} artifact={trace} label="Download trace" />
+            <ArtifactLink org={org.slug} id={trace.id}>
+              Download trace
+            </ArtifactLink>
             <CopyButton text={traceCommand} label="Copy command" />
           </div>
         </Panel>

@@ -6,13 +6,14 @@ import { PageSkeleton } from "@/components/app/page-skeleton";
 import { LiveRun } from "@/components/runs/live-run";
 import { PhaseWaterfall } from "@/components/runs/phase-waterfall";
 import { RunFacts } from "@/components/runs/run-facts";
-import { isUnresolved, RunFindings } from "@/components/runs/run-findings";
+import { RunFindings } from "@/components/runs/run-findings";
 import { RunFlows } from "@/components/runs/run-flows";
 import { StopRunButton } from "@/components/runs/stop-run-button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { PageHeader, Panel } from "@/components/ui/page-header";
 import { orgPath } from "@/config/routes";
 import { getOrg, orNotFound, serverApi } from "@/lib/api/server";
+import { isUnresolved } from "@/lib/findings";
 import { can } from "@/lib/rbac";
 import { canStop, isLive, runRef, serverNow } from "@/lib/runs";
 import { isId } from "@/lib/search-params";
@@ -75,7 +76,7 @@ async function RunPage({ params }: Props) {
         }
       >
         {findings.length > 0 ? (
-          <RunFindings findings={findings} />
+          <RunFindings org={org.slug} findings={findings} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {live ? "Findings arrive when the phases are done." : "This run reported no findings."}
