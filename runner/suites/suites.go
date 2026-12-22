@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"path"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/august-dev/august/runner/config"
+	"github.com/august-dev/august/runner/redact"
 	"github.com/august-dev/august/runner/report"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
@@ -44,6 +46,8 @@ type Request struct {
 	// AUGUST_APP_URL.
 	AppURL string
 	Suites []config.Suite
+	// Redact removes the run's secrets from the reports.
+	Redact *redact.Redactor
 }
 
 // ran is how one suite ended.
@@ -121,7 +125,7 @@ func runSuite(ctx context.Context, sb sandbox.Sandbox, req Request, i int, s con
 	}
 	out.code, out.timedOut, out.log = res.ExitCode, res.TimedOut, log.String()
 	if s.Report.Path != "" && !out.timedOut {
-		out.report, out.reportErr = readReport(ctx, sb, c, path.Join(out.workdir, s.Report.Path), s.Report.Format)
+		out.report, out.reportErr = readReport(ctx, sb, c, path.Join(out.workdir, s.Report.Path), s.Report.Format, req.Redact)
 	}
 	return out, nil
 }
@@ -130,7 +134,7 @@ func runSuite(ctx context.Context, sb sandbox.Sandbox, req Request, i int, s con
 var errNoReport = errors.New("there is no file at the report path")
 
 // readReport copies the report out of the container and parses it.
-func readReport(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, file, format string) (*report.Report, error) {
+func readReport(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, file, format string, secrets *redact.Redactor) (*report.Report, error) {
 	rc, err := sb.CopyOut(ctx, c, file)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -150,5 +154,9 @@ func readReport(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, fi
 	case h.Size > report.MaxBytes:
 		return nil, fmt.Errorf("%w: %d MiB, over the limit of %d MiB", report.ErrTooLarge, h.Size>>20, report.MaxBytes>>20)
 	}
-	return report.Parse(format, tr)
+	b, err := io.ReadAll(tr)
+	if err != nil {
+		return nil, fmt.Errorf("read the report: %w", err)
+	}
+	return report.Parse(format, bytes.NewReader(secrets.Bytes(b)))
 }

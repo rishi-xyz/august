@@ -31,6 +31,7 @@ import (
 	"github.com/august-dev/august/runner/htmlreport"
 	"github.com/august-dev/august/runner/impact"
 	"github.com/august-dev/august/runner/llm"
+	"github.com/august-dev/august/runner/redact"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
 	"github.com/august-dev/august/runner/sandbox/docker"
@@ -165,6 +166,9 @@ type run struct {
 	sess *upload.Session
 	// id names the sandbox: the registered run's ID, else a fresh one.
 	id string
+	// redact removes the run's secrets from everything it reports; nil
+	// until the app boots.
+	redact *redact.Redactor
 	// blocker is set when the app could not be tested.
 	blocker *result.Blocker
 }
@@ -224,8 +228,11 @@ func (r *run) test(ctx context.Context) error {
 	}
 	defer func() { _ = sb.Destroy(context.WithoutCancel(ctx)) }()
 
+	secrets := r.secrets()
+	r.redact = redact.New(secrets)
+	sb = r.redact.Sandbox(sb)
 	booted, err := boot.Boot(ctx, sb, boot.Request{
-		Root: r.o.Root, Config: r.o.Config, Secrets: r.secrets(), ToolImage: r.o.RunnerImage,
+		Root: r.o.Root, Config: r.o.Config, Secrets: secrets, ToolImage: r.o.RunnerImage,
 	})
 	if be, ok := errors.AsType[*boot.Error](err); ok {
 		r.block(be.Blocker)
@@ -267,6 +274,9 @@ func (r *run) phase(e client.RunnerEvent) { r.out.Phases = append(r.out.Phases, 
 // finish writes the report and sends the results.
 func (r *run) finish(ctx context.Context) (*Result, error) {
 	r.out.FinishedAt = r.o.Now()
+	for i := range r.out.Findings {
+		r.redact.Finding(&r.out.Findings[i].NewFinding)
+	}
 	res := &Result{Status: StatusPassed, Blocker: r.blocker}
 	if r.out.Status() != client.RunStatusPassed {
 		res.Status = StatusFailed

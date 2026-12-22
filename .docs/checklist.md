@@ -75,7 +75,7 @@
 - [x] 5.4 Runs list + run detail waterfall (and `GET …/runs/{run}/events` SSE): (a) run detail, findings and events API ✓ · (b) pages ✓
 - [x] 5.5 Flow viewer: step screenshots, video, Playwright trace, logs: (a) recordings linked to their flow run, API ✓ · (b) viewer page ✓ (the trace is a download; embedding its viewer needs its own origin)
 - [x] 5.6 Findings inbox + trends (pass rate, flakiness): (a) inbox and triage API ✓ · (b) inbox pages ✓ · (c) trends ✓
-- [ ] 5.7 Settings: secrets, members, billing placeholder
+- [~] 5.7 Settings: secrets, members, billing placeholder: (a) the runner removes secrets from its results ✓ · (b) secrets store, API and delivery to runs · (c) pages: secrets, runner tokens, billing (general and members landed in 5.2)
 - [ ] 5.8 Setup wizard dry run: boot the proposed `august.yml` before it is in the repository, with live progress (split from 5.3; needs the live run view from 5.4)
 - [ ] 5.9 Flow library page (`/[org]/flows`): flows per repository, versions, approve a draft or healed version, export (US-18; the API is there since 4.4)
 

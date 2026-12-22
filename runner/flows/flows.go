@@ -26,6 +26,7 @@ import (
 	"github.com/august-dev/august/runner/boot"
 	"github.com/august-dev/august/runner/client"
 	"github.com/august-dev/august/runner/llm"
+	"github.com/august-dev/august/runner/redact"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
 )
@@ -110,6 +111,10 @@ type Request struct {
 	LLM     *LLM
 	// OutDir is the local directory the agent's files are copied to.
 	OutDir string
+	// Redact removes the run's secrets from the agent's files. The agent
+	// scrubs what it knows (the test users' credentials); the app's other
+	// secrets never reach it.
+	Redact *redact.Redactor
 	// Timeout bounds the agent's job; zero means DefaultTimeout.
 	Timeout time.Duration
 	// StepTimeout bounds one step's wait for its element; zero means the
@@ -288,6 +293,9 @@ func copyOut(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, req R
 	if err := extract(tar.NewReader(rc), dir); err != nil {
 		return nil, fmt.Errorf("its output could not be read: %w", err)
 	}
+	if err := redactDir(req.Redact, dir); err != nil {
+		return nil, err
+	}
 	b, err := os.ReadFile(filepath.Join(dir, resultFile)) //nolint:gosec // dir is the run's own output directory
 	if err != nil {
 		return nil, fmt.Errorf("it wrote no %s: %w", resultFile, err)
@@ -297,6 +305,16 @@ func copyOut(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, req R
 		return nil, fmt.Errorf("its %s is not valid: %w", resultFile, err)
 	}
 	return outcome(r, dir, req), nil
+}
+
+// redactDir redacts the agent's files before anything reads or uploads them.
+func redactDir(r *redact.Redactor, dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	return r.Dir(root)
 }
 
 // extract writes the regular files and directories of the archive CopyOut

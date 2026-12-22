@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/august-dev/august/runner/client"
 	"github.com/august-dev/august/runner/config"
+	"github.com/august-dev/august/runner/redact"
 	"github.com/august-dev/august/runner/repo"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox/docker/dockertest"
@@ -20,15 +22,18 @@ import (
 )
 
 // appYAML is cfg() as august.yml, with explore off (there is no model).
+// Its suite prints the secret STRIPE_KEY and puts it in its report.
 const appYAML = `version: 1
 app:
   build: {dockerfile: Dockerfile}
   port: 8080
   health: {path: /health, timeout: 1m}
+  secrets: [STRIPE_KEY]
 tests:
   - name: unit
     run: |
-      echo '` + junit + `' > report.xml
+      echo "key $STRIPE_KEY"
+      echo '` + junit + `' | sed "s/got 1/got $STRIPE_KEY/" > report.xml
     report: {format: junit, path: report.xml}
 flows:
   explore: {enabled: false}
@@ -66,6 +71,8 @@ func TestJob(t *testing.T) {
 		"august.yml": appYAML,
 	})
 	f, o := startJob(t, url, shas[0])
+	const secret = "sk_test_made_up"
+	f.config.Secrets["STRIPE_KEY"] = secret
 	o.Provider, o.RunnerImage = sandboxtest.Waiting(testbox.Provider(t)), dockertest.RunnerImage(t)
 	res, err := Job(t.Context(), o)
 	if err != nil {
@@ -86,6 +93,13 @@ func TestJob(t *testing.T) {
 	}
 	if got := statuses(f.events); got[client.PhaseBoot] != client.PhaseStatusPassed || got[client.PhaseTests] != client.PhaseStatusFailed {
 		t.Errorf("events = %v", got)
+	}
+	sent, err := json.Marshal(f.results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sent), secret) || !strings.Contains(string(sent), "got "+redact.Mark) {
+		t.Errorf("the results are not redacted: %s", sent)
 	}
 }
 

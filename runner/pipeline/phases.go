@@ -31,7 +31,7 @@ const sarifType = "application/sarif+json"
 
 // tests runs the repository's own test suites (phase 2).
 func (r *run) tests(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result) error {
-	out, err := suites.Run(ctx, sb, suites.Request{Image: booted.Image, Env: booted.Env, AppURL: booted.URL, Suites: r.o.Config.Tests})
+	out, err := suites.Run(ctx, sb, suites.Request{Image: booted.Image, Env: booted.Env, AppURL: booted.URL, Suites: r.o.Config.Tests, Redact: r.redact})
 	if err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 	req := flows.Request{
 		AgentImage: r.o.AgentImage, ToolImage: r.o.RunnerImage, AppURL: booted.URL, Users: booted.Users,
 		MaskSelectors: cfg.MaskSelectors, Heal: true, Coverage: r.sess != nil,
-		OutDir: filepath.Join(r.o.OutDir, flowsDir),
+		OutDir: filepath.Join(r.o.OutDir, flowsDir), Redact: r.redact,
 	}
 	known := make([]string, 0, len(approved))
 	for _, p := range sel.Run {
@@ -191,7 +191,7 @@ func (r *run) addScans(phase client.Phase, on bool, scans []security.Result) err
 		var evidence []string
 		if s.SARIF != nil {
 			p := filepath.Join(r.o.OutDir, securityDir, s.ArtifactName())
-			if err := writeFile(p, s.SARIF); err != nil {
+			if err := writeFile(p, r.redact.Bytes(s.SARIF)); err != nil {
 				return err
 			}
 			r.out.Files = append(r.out.Files, result.File{Kind: client.ArtifactKindSarif, Path: p, ContentType: sarifType})

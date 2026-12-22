@@ -929,15 +929,16 @@
 ### `github.com/august-dev/august/runner/flows`
 | Name | Signature | Description | Defined in | Used by |
 |---|---|---|---|---|
-| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs the phase: it starts the agent (and, for a self-hosted model key, the gateway), runs the job and reads the result. | `runner/flows/flows.go:123` | pipeline.run.flows |
-| `startGateway` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*gateway, func(), error)` | startGateway returns the gateway the agent uses, starting the runner's own for a customer key; stop removes it. | `runner/flows/flows.go:183` | flows.Run |
-| `newJob` | `(req Request, g *gateway) job` | _(no doc comment)_ | `runner/flows/flows.go:233` | flows.Run |
-| `nonNil` | `[T any](s []T) []T` | _(no doc comment)_ | `runner/flows/flows.go:247` | flows.newJob |
-| `Vars` | `(users []github.com/august-dev/august/runner/boot.User) map[string]string` | Vars are the test users as the agent's variables: {{<role>_email}} and {{<role>_password}}, as the explore prompt shows them to the model. | `runner/flows/flows.go:259` | flows.newJob |
-| `jobTar` | `(b []byte) io.Reader` | jobTar is the job file under jobDir, readable by the agent's user. | `runner/flows/flows.go:270` | flows.Run |
-| `copyOut` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, req Request) (*Outcome, error)` | copyOut copies the agent's output to req.OutDir and reads its result. | `runner/flows/flows.go:281` | flows.Run |
-| `extract` | `(tr *archive/tar.Reader, dir string) error` | extract writes the regular files and directories of the archive CopyOut made of outDir (its entries start with outDir's base name) into dir. | `runner/flows/flows.go:305` | flows.copyOut |
-| `writeFile` | `(root *os.Root, name string, r io.Reader) error` | writeFile writes r to name in root, making its directory. | `runner/flows/flows.go:349` | flows.extract |
+| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs the phase: it starts the agent (and, for a self-hosted model key, the gateway), runs the job and reads the result. | `runner/flows/flows.go:128` | pipeline.run.flows |
+| `startGateway` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*gateway, func(), error)` | startGateway returns the gateway the agent uses, starting the runner's own for a customer key; stop removes it. | `runner/flows/flows.go:188` | flows.Run |
+| `newJob` | `(req Request, g *gateway) job` | _(no doc comment)_ | `runner/flows/flows.go:238` | flows.Run |
+| `nonNil` | `[T any](s []T) []T` | _(no doc comment)_ | `runner/flows/flows.go:252` | flows.newJob |
+| `Vars` | `(users []github.com/august-dev/august/runner/boot.User) map[string]string` | Vars are the test users as the agent's variables: {{<role>_email}} and {{<role>_password}}, as the explore prompt shows them to the model. | `runner/flows/flows.go:264` | flows.newJob |
+| `jobTar` | `(b []byte) io.Reader` | jobTar is the job file under jobDir, readable by the agent's user. | `runner/flows/flows.go:275` | flows.Run |
+| `copyOut` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, req Request) (*Outcome, error)` | copyOut copies the agent's output to req.OutDir and reads its result. | `runner/flows/flows.go:286` | flows.Run |
+| `redactDir` | `(r *github.com/august-dev/august/runner/redact.Redactor, dir string) error` | redactDir redacts the agent's files before anything reads or uploads them. | `runner/flows/flows.go:311` | flows.copyOut |
+| `extract` | `(tr *archive/tar.Reader, dir string) error` | extract writes the regular files and directories of the archive CopyOut made of outDir (its entries start with outDir's base name) into dir. | `runner/flows/flows.go:323` | flows.copyOut |
+| `writeFile` | `(root *os.Root, name string, r io.Reader) error` | writeFile writes r to name in root, making its directory. | `runner/flows/flows.go:367` | flows.extract |
 | `Replay.Report` | `(ids map[string]github.com/google/uuid.UUID, coverageFiles []string) github.com/august-dev/august/runner/client.FlowRunReport` | Report is the flow run as the control plane takes it: each screenshot and recording as its artifact's ID from ids (one not uploaded is left out), and the repository files the replay covered, when known. | `runner/flows/outcome.go:83` | pipeline.run.recordFlows |
 | `outcome` | `(r agentResult, dir string, req Request) *Outcome` | outcome reads the agent's result, written with its files into dir. | `runner/flows/outcome.go:168` | flows.copyOut |
 | `addReplay` | `(o *Outcome, ar agentReplay, dir string, known map[github.com/google/uuid.UUID]github.com/august-dev/august/runner/client.ReplayFlow, counts map[string]int)` | addReplay adds one replayed flow, if it is one the run asked for. | `runner/flows/outcome.go:190` | flows.outcome |
@@ -1050,15 +1051,35 @@
 | `run.security` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, booted *github.com/august-dev/august/runner/boot.Result) error` | security runs the static scanners on the checkout and ZAP's passive scan against the booted app (phases 4 and 5). | `runner/pipeline/phases.go:162` | pipeline.run.test |
 | `run.addScans` | `(phase github.com/august-dev/august/runner/client.Phase, on bool, scans []github.com/august-dev/august/runner/security.Result) error` | addScans records one security phase: each tool's findings, with its cleaned SARIF report as their evidence. | `runner/pipeline/phases.go:184` | pipeline.run.security |
 | `writeFile` | `(p string, b []byte) error` | writeFile writes b to p, making its directory. | `runner/pipeline/phases.go:213` | pipeline.run.addScans |
-| `Run` | `(ctx context.Context, o Options) (*Result, error)` | Run executes one run. | `runner/pipeline/pipeline.go:126` | august.runRun, pipeline.Job |
-| `Options.withDefaults` | `() Options` | _(no doc comment)_ | `runner/pipeline/pipeline.go:148` | pipeline.Run |
-| `run.register` | `(ctx context.Context) error` | register registers the run with the control plane, when it has a token. | `runner/pipeline/pipeline.go:173` | pipeline.Run |
-| `run.test` | `(ctx context.Context) error` | test boots the app and runs every phase. | `runner/pipeline/pipeline.go:196` | pipeline.Run |
-| `run.secrets` | `() map[string]string` | secrets are the values of the secrets the config names that are set. | `runner/pipeline/pipeline.go:247` | pipeline.run.test |
-| `run.block` | `(b github.com/august-dev/august/runner/result.Blocker)` | block records why the app could not be tested. | `runner/pipeline/pipeline.go:258` | pipeline.run.test |
-| `run.phase` | `(e github.com/august-dev/august/runner/client.RunnerEvent)` | phase records a phase's last status. | `runner/pipeline/pipeline.go:265` | pipeline.run.addScans, pipeline.run.block, pipeline.run.flows, pipeline.run.test, +1 more |
-| `run.finish` | `(ctx context.Context) (*Result, error)` | finish writes the report and sends the results. | `runner/pipeline/pipeline.go:268` | pipeline.Run |
-| `Images` | `(version string, getenv func(string) string) (runnerImage string, agentImage string)` | Images are the runner and agent images of a runner's version, unless the environment names others. | `runner/pipeline/pipeline.go:304` | august.runJob, august.runRun |
+| `Run` | `(ctx context.Context, o Options) (*Result, error)` | Run executes one run. | `runner/pipeline/pipeline.go:127` | august.runRun, pipeline.Job |
+| `Options.withDefaults` | `() Options` | _(no doc comment)_ | `runner/pipeline/pipeline.go:149` | pipeline.Run |
+| `run.register` | `(ctx context.Context) error` | register registers the run with the control plane, when it has a token. | `runner/pipeline/pipeline.go:177` | pipeline.Run |
+| `run.test` | `(ctx context.Context) error` | test boots the app and runs every phase. | `runner/pipeline/pipeline.go:200` | pipeline.Run |
+| `run.secrets` | `() map[string]string` | secrets are the values of the secrets the config names that are set. | `runner/pipeline/pipeline.go:254` | pipeline.run.test |
+| `run.block` | `(b github.com/august-dev/august/runner/result.Blocker)` | block records why the app could not be tested. | `runner/pipeline/pipeline.go:265` | pipeline.run.test |
+| `run.phase` | `(e github.com/august-dev/august/runner/client.RunnerEvent)` | phase records a phase's last status. | `runner/pipeline/pipeline.go:272` | pipeline.run.addScans, pipeline.run.block, pipeline.run.flows, pipeline.run.test, +1 more |
+| `run.finish` | `(ctx context.Context) (*Result, error)` | finish writes the report and sends the results. | `runner/pipeline/pipeline.go:275` | pipeline.Run |
+| `Images` | `(version string, getenv func(string) string) (runnerImage string, agentImage string)` | Images are the runner and agent images of a runner's version, unless the environment names others. | `runner/pipeline/pipeline.go:314` | august.runJob, august.runRun |
+
+### `github.com/august-dev/august/runner/redact`
+| Name | Signature | Description | Defined in | Used by |
+|---|---|---|---|---|
+| `New` | `(secrets map[string]string) *Redactor` | New returns a Redactor for the values of secrets, by name. | `runner/redact/redact.go:45` | pipeline.run.test |
+| `encodings` | `(v string) []string` | encodings are the ways v appears in text. | `runner/redact/redact.go:76` | redact.New |
+| `Redactor.Active` | `() bool` | Active reports whether there is anything to redact. | `runner/redact/redact.go:90` | redact.Redactor.Bytes, redact.Redactor.Dir, redact.Redactor.Finding, redact.Redactor.Sandbox, +1 more |
+| `Redactor.String` | `(s string) string` | String is s with every secret value replaced. | `runner/redact/redact.go:93` | redact.Redactor.Finding, redact.lineWriter.emit, redact.redacted.Logs |
+| `Redactor.Bytes` | `(b []byte) []byte` | Bytes is b with every secret value replaced. | `runner/redact/redact.go:103` | pipeline.run.addScans, redact.Redactor.Dir, redact.Redactor.zip, suites.readReport |
+| `Redactor.json` | `(b []byte) ([]byte, bool)` | json redacts the strings of b, when b is one JSON object or array. | `runner/redact/redact.go:127` | redact.Redactor.Bytes |
+| `Redactor.walk` | `(v any) any` | _(no doc comment)_ | `runner/redact/redact.go:149` | redact.Redactor.json, redact.Redactor.walk |
+| `Redactor.Dir` | `(root *os.Root) error` | Dir redacts every file under root in place, and the files inside zip archives (Playwright traces). | `runner/redact/redact.go:167` | flows.redactDir |
+| `Redactor.zip` | `(b []byte) ([]byte, error)` | zip is the archive b with its entries redacted. | `runner/redact/redact.go:197` | redact.Redactor.Dir |
+| `Redactor.Sandbox` | `(sb github.com/august-dev/august/runner/sandbox.Sandbox) github.com/august-dev/august/runner/sandbox.Sandbox` | Sandbox returns sb with container logs and command output redacted. | `runner/redact/sandbox.go:18` | pipeline.run.test |
+| `redacted.Logs` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container) (io.ReadCloser, error)` | Logs implements sandbox.Sandbox; it returns the end of the log, as much as result.ReadTail keeps. | `runner/redact/sandbox.go:32` | exported API / interface |
+| `redacted.Exec` | `(ctx context.Context, c github.com/august-dev/august/runner/sandbox.Container, e github.com/august-dev/august/runner/sandbox.ExecSpec) (github.com/august-dev/august/runner/sandbox.ExecResult, error)` | Exec implements sandbox.Sandbox. | `runner/redact/sandbox.go:42` | exported API / interface |
+| `Redactor.Finding` | `(f *github.com/august-dev/august/runner/client.NewFinding)` | Finding redacts a finding's text: a last check for what a scanner quotes from the app. | `runner/redact/sandbox.go:62` | pipeline.run.finish |
+| `lineWriter.Write` | `(p []byte) (int, error)` | Write implements io.Writer. | `runner/redact/sandbox.go:94` | exported API / interface |
+| `lineWriter.emit` | `(n int) error` | _(no doc comment)_ | `runner/redact/sandbox.go:108` | redact.lineWriter.Write, redact.lineWriter.flush |
+| `lineWriter.flush` | `() error` | _(no doc comment)_ | `runner/redact/sandbox.go:114` | redact.redacted.Exec |
 
 ### `github.com/august-dev/august/runner/repo`
 | Name | Signature | Description | Defined in | Used by |
@@ -1125,7 +1146,7 @@
 | `LogTail.limit` | `() int` | _(no doc comment)_ | `runner/result/logtail.go:15` | result.LogTail.String, result.LogTail.Write |
 | `LogTail.Write` | `(p []byte) (int, error)` | Write implements io.Writer; it never fails. | `runner/result/logtail.go:23` | exported API / interface |
 | `LogTail.String` | `() string` | String is the kept log. | `runner/result/logtail.go:32` | build.run, flows.Run, result.ReadTail, security.tool.run, +1 more |
-| `ReadTail` | `(r io.Reader) string` | ReadTail reads r to its end and returns its last MaxLogBytes; a read error ends it early with what was read. | `runner/result/logtail.go:41` | boot.logs |
+| `ReadTail` | `(r io.Reader) string` | ReadTail reads r to its end and returns its last MaxLogBytes; a read error ends it early with what was read. | `runner/result/logtail.go:41` | boot.logs, redact.redacted.Logs |
 | `CodeSpan` | `(s string, maxRunes int) string` | CodeSpan renders untrusted text as one inline code span of at most max runes: no Markdown, mentions, references or links take effect inside it. | `runner/result/markdown.go:15` | boot.composeFailed, boot.missingSecret, boot.planApp, boot.serviceImage, +21 more |
 | `Truncate` | `(s string, n int) string` | Truncate cuts s to at most n runes, marking a cut with an ellipsis. | `runner/result/markdown.go:25` | boot.appFailed, boot.composeFailed, flows.addReplay, flows.failedFlow, +8 more |
 | `CodeBlock` | `(s string, maxRunes int) string` | CodeBlock renders untrusted text, cut to its last maxRunes runes (a failure is at the end of a log), as a fenced code block. | `runner/result/markdown.go:35` | flows.failed, flows.failedFlow, result.Blocker.Finding, suites.exitFinding, +2 more |
@@ -1290,10 +1311,10 @@
 | `location` | `(c github.com/august-dev/august/runner/report.Case, workdir string) *github.com/august-dev/august/runner/client.FindingLocation` | location is where the test is, when the report says and it is inside the repository: an absolute path must be under the working directory. | `runner/suites/findings.go:283` | suites.testFinding |
 | `reportProblem` | `(r ran) string` | _(no doc comment)_ | `runner/suites/findings.go:302` | suites.suiteFindings |
 | `reportFix` | `(r ran) string` | _(no doc comment)_ | `runner/suites/findings.go:313` | suites.suiteFindings |
-| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs every suite in order and returns the phase's findings and event. | `runner/suites/suites.go:68` | pipeline.run.tests |
-| `env` | `(req Request) map[string]string` | env is a suite's environment: CI=true, which keeps test runners out of watch mode and interactive prompts unless the app's environment says otherwise, then the app's, then AUGUST_APP_URL. | `runner/suites/suites.go:83` | suites.runSuite |
-| `runSuite` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request, i int, s github.com/august-dev/august/runner/config.Suite) (ran, error)` | _(no doc comment)_ | `runner/suites/suites.go:90` | suites.Run |
-| `readReport` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, file string, format string) (*github.com/august-dev/august/runner/report.Report, error)` | readReport copies the report out of the container and parses it. | `runner/suites/suites.go:133` | suites.runSuite |
+| `Run` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request) (*Outcome, error)` | Run runs every suite in order and returns the phase's findings and event. | `runner/suites/suites.go:72` | pipeline.run.tests |
+| `env` | `(req Request) map[string]string` | env is a suite's environment: CI=true, which keeps test runners out of watch mode and interactive prompts unless the app's environment says otherwise, then the app's, then AUGUST_APP_URL. | `runner/suites/suites.go:87` | suites.runSuite |
+| `runSuite` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, req Request, i int, s github.com/august-dev/august/runner/config.Suite) (ran, error)` | _(no doc comment)_ | `runner/suites/suites.go:94` | suites.Run |
+| `readReport` | `(ctx context.Context, sb github.com/august-dev/august/runner/sandbox.Sandbox, c github.com/august-dev/august/runner/sandbox.Container, file string, format string, secrets *github.com/august-dev/august/runner/redact.Redactor) (*github.com/august-dev/august/runner/report.Report, error)` | readReport copies the report out of the container and parses it. | `runner/suites/suites.go:137` | suites.runSuite |
 
 ### `github.com/august-dev/august/runner/testbox`
 | Name | Signature | Description | Defined in | Used by |

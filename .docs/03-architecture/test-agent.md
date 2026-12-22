@@ -88,7 +88,7 @@ The runner drives the agent as a job, not a service (`runner/flows`, `agent/src/
 A self-hosted run replays every approved flow: impact mode needs the runner's own clone to diff against the base commit. Its agent has egress to the app's allowlist plus the gateway's host (`sandbox.Spec.AgentEgress`), through its own proxy.
 
 ## Capture (every flow run)
-Screenshot per step · video (WebM) · Playwright trace (`trace.zip`) · console log · network HAR (bodies redacted) · per-step timing. Secrets are redacted in screenshots by masking inputs of type password and the selectors listed in config.
+Screenshot per step · video (WebM) · Playwright trace (`trace.zip`) · console log · network HAR (bodies redacted) · per-step timing. Secrets are redacted in screenshots by masking inputs of type password and the selectors listed in config. In text, the agent scrubs the test users' credentials, and the runner then removes the run's other secrets, which the agent never has (`runner/redact`).
 
 **Built in 4.3** (`agent/src/run/`, `runFlow`):
 - **Flows run their structured steps** in a fresh browser context, with no model and no generated code. A failed step marks the flow failed and skips the steps after it. Each result has its Playwright code, its status, its duration, a screenshot (taken at the failure too), and a scrubbed error.
