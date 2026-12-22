@@ -2,6 +2,7 @@ import type { Repo } from "@august/shared";
 
 import { Table, Td, Th } from "@/components/ui/table";
 
+import { RepoSetupCell } from "./repo-setup-cell";
 import { RepoRunsCell } from "./repo-runs-cell";
 
 /** Props of {@link ReposTable}. */
@@ -18,6 +19,9 @@ export function ReposTable({ repos }: ReposTableProps) {
           <Th>Repository</Th>
           <Th className="hidden sm:table-cell">Default branch</Th>
           <Th>Runs</Th>
+          <Th>
+            <span className="sr-only">Actions</span>
+          </Th>
         </tr>
       </thead>
       <tbody>
@@ -27,6 +31,9 @@ export function ReposTable({ repos }: ReposTableProps) {
             <Td className="hidden font-mono text-xs sm:table-cell">{repo.default_branch}</Td>
             <Td>
               <RepoRunsCell repo={repo} />
+            </Td>
+            <Td className="text-right">
+              <RepoSetupCell repo={repo} />
             </Td>
           </tr>
         ))}

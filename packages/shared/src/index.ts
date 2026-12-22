@@ -43,3 +43,5 @@ export type Features = Schema<"Features">;
 export type Repo = Schema<"Repo">;
 /** A GitHub account connected to an org. */
 export type GitHubInstallation = Schema<"GitHubInstallation">;
+/** A proposed august.yml for a repository. */
+export type RepoSetup = Schema<"RepoSetup">;
