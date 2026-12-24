@@ -29,7 +29,7 @@ func newLLMEnv(t *testing.T, budget string) (*testutil.FakeAnthropic, runnerEnv,
 	t.Helper()
 	f := testutil.NewFakeAnthropic(t)
 	f.Set(http.StatusOK, fakeReply)
-	e := newRunnerEnv(t, func(o *Options) { o.LLM = f.LLM(budget) })
+	e := newRunnerEnv(t, func(o *Options) { o.LLM = f.LLM(t, budget) })
 	return f, e, func(body, purpose string) *httptest.ResponseRecorder {
 		return e.callWith(t, e.tokA, e.a, "POST", "/llm/v1/messages", body, map[string]string{PurposeHeader: purpose})
 	}

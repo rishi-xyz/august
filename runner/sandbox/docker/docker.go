@@ -33,10 +33,10 @@ type Options struct {
 	// is the august binary (deploy/images/runner). Without it, a spec with
 	// an egress allowlist is refused.
 	EgressImage string
-	// DevGateway ("host:port", egress.CheckDevHost) is for local development
-	// only: agent proxies may dial it although it is private, so that the
-	// agent reaches the control plane's LLM gateway on the developer's
-	// machine. Agent proxies then also resolve host.docker.internal to the
+	// DevGateway ("host:port", egress.CheckDevHost) is one address agent
+	// proxies may dial although it is private: the control plane's LLM
+	// gateway on a developer's machine, or, in a self-hosted run, the
+	// customer's own model server (Ollama). Agent proxies then also resolve host.docker.internal to the
 	// Docker host. The control plane refuses it outside AUGUST_ENV=local.
 	DevGateway string
 	Log        *slog.Logger

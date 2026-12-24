@@ -7,11 +7,9 @@ import (
 
 	"github.com/august-dev/august/backend/internal/config"
 
+	"github.com/august-dev/august/runner/llm"
 	"github.com/august-dev/august/runner/llm/llmtest"
 )
-
-// FakeAnthropicKey is the provider key FakeAnthropic accepts.
-const FakeAnthropicKey = llmtest.Key
 
 // FakeAnthropic is Anthropic's Messages API (runner/llm/llmtest, shared
 // with the runner's own gateway tests).
@@ -25,6 +23,7 @@ func AnthropicReply(text string) string { return llmtest.Reply(text) }
 func NewFakeAnthropic(t testing.TB) *FakeAnthropic { return &FakeAnthropic{llmtest.New(t)} }
 
 // LLM is gateway configuration that calls f and lets a run spend budget USD.
-func (f *FakeAnthropic) LLM(budget string) config.LLM {
-	return config.LLM{AnthropicAPIKey: FakeAnthropicKey, AnthropicBaseURL: f.URL, RunBudgetUSD: decimal.RequireFromString(budget)}
+func (f *FakeAnthropic) LLM(t testing.TB, budget string) config.LLM {
+	t.Helper()
+	return config.LLM{Provider: f.Provider(t, llm.Settings{}), RunBudgetUSD: decimal.RequireFromString(budget)}
 }

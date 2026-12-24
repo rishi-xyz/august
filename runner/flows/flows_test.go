@@ -286,10 +286,14 @@ func runExplore(t *testing.T) (*fakeSandbox, *Outcome) {
 			"stop":   "done",
 		},
 	})}
+	provider, err := llm.NewProvider(llm.Settings{Key: "sk-customer"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	o, err := Run(t.Context(), sb, Request{
 		AgentImage: "agent:test", ToolImage: "runner:test", AppURL: "http://app:3000", OutDir: t.TempDir(),
 		Explore: &Explore{MaxFlows: 2},
-		LLM:     &LLM{Key: "sk-customer", BudgetUSD: "2", APIURL: "https://ignored"},
+		LLM:     &LLM{Provider: provider, BudgetUSD: "2", APIURL: "https://ignored"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +309,7 @@ func TestRunSelfHostedGateway(t *testing.T) {
 	sb, _ := runExplore(t)
 	gw, agent := sb.started[0], sb.started[1]
 	token := sb.exec.Env[tokenEnv]
-	if gw.Env[llm.GatewayKeyEnv] != "sk-customer" || token == "" || gw.Env[llm.GatewayTokenEnv] != token {
+	if gw.Env[llm.EnvKey] != "sk-customer" || token == "" || gw.Env[llm.GatewayTokenEnv] != token {
 		t.Errorf("gateway env = %v, agent token %q", gw.Env, token)
 	}
 	if strings.Contains(string(sb.job), "sk-customer") || strings.Contains(string(sb.job), token) || len(agent.Env) != 0 {

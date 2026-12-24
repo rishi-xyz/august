@@ -12,7 +12,6 @@ import (
 	"github.com/august-dev/august/runner/client"
 	"github.com/august-dev/august/runner/flows"
 	"github.com/august-dev/august/runner/impact"
-	"github.com/august-dev/august/runner/llm"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
 	"github.com/august-dev/august/runner/security"
@@ -80,8 +79,8 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 	switch {
 	case r.o.Gateway != nil:
 		req.LLM = r.o.Gateway
-	case r.o.LLMKey != "":
-		req.LLM = &flows.LLM{Models: llm.ClientModels(), Key: r.o.LLMKey, BudgetUSD: r.o.LLMBudgetUSD}
+	case r.o.LLM != nil:
+		req.LLM = &flows.LLM{Models: r.o.LLM.ClientModels(), Provider: r.o.LLM, BudgetUSD: r.o.LLMBudgetUSD}
 	}
 	if req.LLM != nil && cfg.Explore.On() {
 		req.Explore = &flows.Explore{MaxFlows: cfg.Explore.Flows(), Known: known}

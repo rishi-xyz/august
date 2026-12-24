@@ -84,12 +84,9 @@ type Config struct {
 
 // LLM configures the LLM gateway.
 type LLM struct {
-	// AnthropicAPIKey is the provider key the gateway holds; "" turns the
-	// gateway off (it answers 503). AUGUST_ANTHROPIC_API_KEY.
-	AnthropicAPIKey string
-	// AnthropicBaseURL overrides the API's address (tests, a proxy); nil
-	// means Anthropic's own. AUGUST_ANTHROPIC_BASE_URL.
-	AnthropicBaseURL *url.URL
+	// Provider is the model provider the gateway calls, with its key; nil
+	// turns the gateway off (it answers 503). AUGUST_LLM_* (llm.FromEnv).
+	Provider *llm.Provider
 	// RunBudgetUSD is what one run may spend on model calls.
 	// AUGUST_LLM_RUN_BUDGET_USD, default 5.
 	RunBudgetUSD decimal.Decimal
@@ -238,20 +235,15 @@ type S3 struct {
 
 // loadLLM reads the LLM gateway's settings.
 func loadLLM(getenv func(string) string) (LLM, error) {
-	l := LLM{AnthropicAPIKey: strings.TrimSpace(getenv("AUGUST_ANTHROPIC_API_KEY"))}
-	if v := strings.TrimSpace(getenv("AUGUST_ANTHROPIC_BASE_URL")); v != "" {
-		u, err := parseHTTPURL(v)
-		if err != nil {
-			return LLM{}, fmt.Errorf("%w: AUGUST_ANTHROPIC_BASE_URL: %w", ErrInvalid, err)
-		}
-		l.AnthropicBaseURL = u
+	p, err := llm.FromEnv(getenv)
+	if err != nil {
+		return LLM{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	b, err := decimal.NewFromString(withDefault(getenv("AUGUST_LLM_RUN_BUDGET_USD"), llm.DefaultRunBudgetUSD))
 	if err != nil || !b.IsPositive() {
 		return LLM{}, fmt.Errorf("%w: AUGUST_LLM_RUN_BUDGET_USD must be a positive amount, e.g. 5 or 2.50", ErrInvalid)
 	}
-	l.RunBudgetUSD = b
-	return l, nil
+	return LLM{Provider: p, RunBudgetUSD: b}, nil
 }
 
 // loadS3 reads the AUGUST_S3_* settings.

@@ -34,7 +34,15 @@ inputs:
     required: false
     default: ""
   llm-api-key:
-    description: "Your own Anthropic API key: with it the agent heals broken steps and explores for new flows. Only the runs LLM gateway container gets it; without it, approved flows are replayed as they are."
+    description: "Your own API key at llm-provider: with it the agent heals broken steps and explores for new flows. Only the runs LLM gateway container gets it; without it, approved flows are replayed as they are."
+    required: false
+    default: ""
+  llm-provider:
+    description: "Whose models to use: anthropic (default), openrouter, deepseek, kimi, ollama or custom. More settings: the AUGUST_LLM_* variables in the runner's README."
+    required: false
+    default: ""
+  llm-model:
+    description: "The model for every task. Default: the provider's, where August has one (anthropic, deepseek)."
     required: false
     default: ""
   cli-path:
@@ -61,4 +69,6 @@ runs:
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_API_URL: ${{ inputs.api-url }}
         INPUT_LLM_API_KEY: ${{ inputs.llm-api-key }}
+        INPUT_LLM_PROVIDER: ${{ inputs.llm-provider }}
+        INPUT_LLM_MODEL: ${{ inputs.llm-model }}
         INPUT_CLI_PATH: ${{ inputs.cli-path }}

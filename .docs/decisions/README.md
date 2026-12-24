@@ -17,3 +17,4 @@ File name: `NNNN-short-title.md`. Copy [0000-template.md](0000-template.md).
 | [0009](0009-rootless-buildkit-builds.md) | Build customer images with rootless BuildKit inside the sandbox | accepted |
 | [0010](0010-self-hosted-cli-and-action.md) | Ship the self-hosted runner as a static CLI and a composite Action | accepted |
 | [0011](0011-cloud-job-containers.md) | Cloud runs start as job containers with the Docker socket | accepted |
+| [0012](0012-model-providers.md) | Any model provider that serves the Messages API; Claude by default | accepted |

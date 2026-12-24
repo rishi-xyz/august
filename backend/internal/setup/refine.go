@@ -45,11 +45,11 @@ type refined struct {
 
 // refine asks the model to improve on detection's proposal.
 func (s *Service) refine(ctx context.Context, row store.RepoSetup, d description) (refined, error) {
-	body, err := request(d)
+	p, err := request(d)
 	if err != nil {
 		return refined{}, err
 	}
-	reply, err := s.gateway.CallForRepo(ctx, row.OrgID, row.RepoID, store.LlmPurposeSetup, body)
+	reply, err := s.gateway.AskForRepo(ctx, row.OrgID, row.RepoID, p)
 	if err != nil {
 		return refined{}, err
 	}
@@ -60,21 +60,21 @@ func (s *Service) refine(ctx context.Context, row store.RepoSetup, d description
 	return r, nil
 }
 
-// request is the Messages request for d. Go's JSON encoder escapes <, > and
+// request is the prompt for d. Go's JSON encoder escapes <, > and
 // &, so no file can close the <repository> tag around it.
-func request(d description) ([]byte, error) {
+func request(d description) (gateway.Prompt, error) {
 	schema, err := json.Marshal(config.Schema(nil))
 	if err != nil {
-		return nil, fmt.Errorf("encode the august.yml schema: %w", err)
+		return gateway.Prompt{}, fmt.Errorf("encode the august.yml schema: %w", err)
 	}
 	described, err := json.Marshal(d)
 	if err != nil {
-		return nil, fmt.Errorf("describe the repository: %w", err)
+		return gateway.Prompt{}, fmt.Errorf("describe the repository: %w", err)
 	}
 	return gateway.Prompt{
 		Purpose: store.LlmPurposeSetup, System: systemPrompt + string(schema), MaxTokens: maxReplyTokens,
 		User: "<repository>\n" + string(described) + "\n</repository>", Schema: replySchema,
-	}.Body()
+	}, nil
 }
 
 // parseReply checks a reply. The file must pass the runner's own parser, and

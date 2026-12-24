@@ -50,19 +50,19 @@ type promptFinding struct {
 	ReproSteps []string          `json:"repro_steps,omitempty"`
 }
 
-// fixRequest is the Messages request asking for f's fix.
-func fixRequest(f store.Finding) ([]byte, error) {
+// fixPrompt asks for f's fix.
+func fixPrompt(f store.Finding) (gateway.Prompt, error) {
 	described, err := json.Marshal(promptFinding{
 		Phase: f.Phase, Kind: f.Kind, Severity: f.Severity, Title: f.Title,
 		Detail: f.Detail, Location: f.Location, ReproSteps: f.ReproSteps,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("describe the finding: %w", err)
+		return gateway.Prompt{}, fmt.Errorf("describe the finding: %w", err)
 	}
 	return gateway.Prompt{
 		Purpose: store.LlmPurposeTriage, System: systemPrompt, User: "<finding>\n" + string(described) + "\n</finding>",
 		Schema: fixSchema, MaxTokens: maxFixTokens,
-	}.Body()
+	}, nil
 }
 
 // errBadFix is a reply that is not a usable suggestion.

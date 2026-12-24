@@ -44,7 +44,7 @@ func newEnv(t *testing.T, model bool, files map[string]string) env {
 	e.serve(map[string]string{"main": testutil.TestSHA}, files)
 	cfg := config.LLM{}
 	if model {
-		cfg = e.fake.LLM("5")
+		cfg = e.fake.LLM(t, "5")
 	}
 	log, _ := testutil.NewLogger()
 	q := testutil.NewInserter(t, db)

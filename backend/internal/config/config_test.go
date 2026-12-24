@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/august-dev/august/runner/llm"
 )
 
 const (
@@ -45,6 +47,14 @@ func mustURL(s string) *url.URL {
 	return u
 }
 
+func mustProvider(s llm.Settings) *llm.Provider {
+	p, err := llm.NewProvider(s)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
 // defaults is the configuration with nothing but the required variables set.
 func defaults() Config {
 	return Config{
@@ -69,11 +79,11 @@ func TestLoad(t *testing.T) {
 				"AUGUST_ENV": "production", "AUGUST_HTTP_ADDR": ":9000", "AUGUST_OPS_ADDR": ":9100",
 				"AUGUST_LOG_LEVEL": "debug", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example:4318",
 				"AUGUST_PUBLIC_URL": "https://app.example.com/", "AUGUST_MAIL_FROM": "A <a@example.com>",
-				"AUGUST_RUN_TIMEOUT": "45m", "AUGUST_ANTHROPIC_API_KEY": " sk-test ", "AUGUST_ANTHROPIC_BASE_URL": "http://127.0.0.1:9999",
+				"AUGUST_RUN_TIMEOUT": "45m", llm.EnvKey: " sk-test ", llm.EnvBaseURL: "http://127.0.0.1:9999",
 				"AUGUST_LLM_RUN_BUDGET_USD": "2.50",
 			},
 			edit: func(c *Config) {
-				c.LLM = LLM{AnthropicAPIKey: "sk-test", AnthropicBaseURL: mustURL("http://127.0.0.1:9999"), RunBudgetUSD: decimal.RequireFromString("2.50")}
+				c.LLM = LLM{Provider: mustProvider(llm.Settings{Key: "sk-test", BaseURL: "http://127.0.0.1:9999"}), RunBudgetUSD: decimal.RequireFromString("2.50")}
 				c.Env, c.HTTPAddr, c.OpsAddr, c.LogLevel, c.RunTimeout = EnvProduction, ":9000", ":9100", slog.LevelDebug, 45*time.Minute
 				c.OTLPEndpoint, c.PublicURL, c.MailFrom = "https://otel.example:4318", mustURL("https://app.example.com"), "A <a@example.com>"
 			},
@@ -239,7 +249,7 @@ func TestLoadInvalid(t *testing.T) {
 		"run timeout too short":        {"AUGUST_RUN_TIMEOUT": "5s"},
 		"llm budget not a number":      {"AUGUST_LLM_RUN_BUDGET_USD": "lots"},
 		"llm budget zero":              {"AUGUST_LLM_RUN_BUDGET_USD": "0"},
-		"anthropic url not http":       {"AUGUST_ANTHROPIC_BASE_URL": "ftp://x"},
+		"model provider unknown":       {llm.EnvProvider: "x"},
 		"unknown env":                  {"AUGUST_ENV": "prod"},
 		"unknown launcher":             {"AUGUST_LAUNCHER": "k8s"},
 		"launcher without images":      launcher(nil),

@@ -69,7 +69,7 @@ type Options struct {
 	// token, so the run is not registered and Token is not used.
 	Session *upload.Session
 	// Gateway is the control plane's LLM gateway, for a cloud run; agents
-	// reach its host through their own proxy. Exclusive with LLMKey.
+	// reach its host through their own proxy. Exclusive with LLM.
 	Gateway *flows.LLM
 	// Select picks the approved flows to replay; nil replays them all.
 	// A cloud run diffs its commits (impact mode, Job).
@@ -80,13 +80,16 @@ type Options struct {
 	// Blocker, when set, is why the app cannot even be booted (the clone
 	// failed, august.yml is invalid): the run reports it and nothing else.
 	Blocker *result.Blocker
-	// DevGateway is docker.Options.DevGateway, for local development only.
+	// DevGateway is docker.Options.DevGateway: the control plane on a
+	// developer's machine, or the customer's own model server when it is
+	// not public (llm.Provider.ForSandbox).
 	DevGateway string
-	// LLMKey is the customer's own Anthropic key. With it the agent heals
+	// LLM is the customer's own model provider. With it the agent heals
 	// and explores through the runner's own gateway, which alone holds
 	// the key, within LLMBudgetUSD ("" means llm.DefaultRunBudgetUSD).
 	// Without it, approved flows are replayed as they are.
-	LLMKey, LLMBudgetUSD string
+	LLM          *llm.Provider
+	LLMBudgetUSD string
 	// Getenv looks up the secrets the config names; nil means none are set.
 	Getenv func(string) (string, bool)
 	Log    *slog.Logger
@@ -223,8 +226,8 @@ func (r *run) test(ctx context.Context) error {
 			return fmt.Errorf("the LLM gateway's URL: %w", err)
 		}
 		spec.AgentEgress = []string{u.Hostname()}
-	case r.o.LLMKey != "":
-		spec.AgentEgress = []string{llm.AnthropicHost}
+	case r.o.LLM != nil:
+		spec.AgentEgress = []string{r.o.LLM.BaseURL.Hostname()}
 	}
 	sb, err := provider.Create(ctx, spec)
 	if err != nil {

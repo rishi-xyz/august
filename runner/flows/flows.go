@@ -73,11 +73,12 @@ type LLM struct {
 	// APIURL, RunID and Token reach the control plane's gateway (a cloud
 	// run, or a self-hosted run uploading with an org token).
 	APIURL, RunID, Token string
-	// Key is the customer's Anthropic key (a self-hosted run): the phase
-	// starts the runner's own gateway (`august gateway`) in the sandbox
-	// with it, within BudgetUSD, and the agent never sees the key. It
-	// takes precedence over APIURL.
-	Key, BudgetUSD string
+	// Provider is the customer's own (a self-hosted run): the phase starts
+	// the runner's own gateway (`august gateway`) in the sandbox with it,
+	// within BudgetUSD, and the agent never sees the key. It takes
+	// precedence over APIURL.
+	Provider  *llm.Provider
+	BudgetUSD string
 }
 
 // Explore asks the agent to look for new flows.
@@ -184,13 +185,13 @@ type gateway struct {
 }
 
 // startGateway returns the gateway the agent uses, starting the runner's
-// own for a customer key; stop removes it.
+// own for a customer's provider; stop removes it.
 func startGateway(ctx context.Context, sb sandbox.Sandbox, req Request) (*gateway, func(), error) {
 	l := req.LLM
 	switch {
 	case l == nil:
 		return nil, func() {}, nil
-	case l.Key == "":
+	case l.Provider == nil:
 		return &gateway{url: l.APIURL, runID: l.RunID, token: l.Token, models: l.Models}, func() {}, nil
 	}
 	token := rand.Text()
@@ -198,9 +199,11 @@ func startGateway(ctx context.Context, sb sandbox.Sandbox, req Request) (*gatewa
 	if l.BudgetUSD != "" {
 		cmd = append(cmd, "-budget", l.BudgetUSD)
 	}
+	env := l.Provider.Settings().Env()
+	env[llm.GatewayTokenEnv] = token
 	c, err := sb.Start(ctx, sandbox.ContainerSpec{
 		Name: gatewayName, Role: sandbox.RoleAgent, Image: req.ToolImage, Cmd: cmd, User: "65532:65532",
-		Env:    map[string]string{llm.GatewayKeyEnv: l.Key, llm.GatewayTokenEnv: token},
+		Env:    env,
 		Limits: gatewayLimits,
 	})
 	if err != nil {

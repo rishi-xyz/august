@@ -33,7 +33,7 @@ func post(t *testing.T, url, bearer, body string) (int, string) {
 func newGateway(t *testing.T, key, budget string) (*llm.Gateway, *llmtest.Fake, string) {
 	t.Helper()
 	f := llmtest.New(t)
-	g := llm.NewGateway(llm.NewClient(key, f.URL), "agent-token", decimal.RequireFromString(budget), slog.New(slog.DiscardHandler))
+	g := llm.NewGateway(llm.NewClient(f.Provider(t, llm.Settings{Key: key})), "agent-token", decimal.RequireFromString(budget), slog.New(slog.DiscardHandler))
 	srv := httptest.NewServer(g.Handler())
 	t.Cleanup(srv.Close)
 	return g, f, srv.URL
@@ -83,7 +83,7 @@ func TestGatewayRefusals(t *testing.T) {
 	}
 
 	_, _, badKey := newGateway(t, "sk-wrong", "5")
-	if status, body := post(t, badKey, "agent-token", request); status != http.StatusBadGateway || !strings.Contains(body, "ANTHROPIC_API_KEY") {
+	if status, body := post(t, badKey, "agent-token", request); status != http.StatusBadGateway || !strings.Contains(body, llm.EnvKey) {
 		t.Errorf("wrong key: %d %s", status, body)
 	}
 }

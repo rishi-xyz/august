@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/august-dev/august/runner/egress"
+	"github.com/august-dev/august/runner/llm"
 	"github.com/august-dev/august/runner/pipeline"
 	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/upload"
@@ -24,9 +26,6 @@ const (
 	// envAPIURL is the August API's origin, required with envToken. There
 	// is no default: a token must only ever go where its owner points it.
 	envAPIURL = pipeline.EnvAPIURL
-	// envLLMKey is the customer's own Anthropic key: with it the agent
-	// heals and explores. Only the run's LLM gateway container gets it.
-	envLLMKey = "AUGUST_LLM_API_KEY"
 	// envLLMBudget caps what one run spends on model calls, in USD.
 	envLLMBudget = "AUGUST_LLM_BUDGET_USD"
 )
@@ -54,6 +53,23 @@ func uploadTarget(getenv func(string) string) (token, apiURL string, err error) 
 	return token, apiURL, nil
 }
 
+// modelProvider reads the customer's model provider from the environment, as
+// the run's sandbox reaches it; nil means none. private is the host:port of
+// one that is not public, such as Ollama on this machine: the agent's
+// proxy lets that single address through.
+func modelProvider(getenv func(string) string) (p *llm.Provider, private string, err error) {
+	if p, err = llm.FromEnv(getenv); err != nil || p == nil {
+		return nil, "", err
+	}
+	if p, private, err = p.ForSandbox(); err != nil || private == "" {
+		return p, "", err
+	}
+	if err := egress.CheckDevHost(private); err != nil {
+		return nil, "", fmt.Errorf("%s: %w", llm.EnvBaseURL, err)
+	}
+	return p, private, nil
+}
+
 // runRun runs the whole pipeline on a checkout: the self-hosted mode.
 func runRun(args []string, stdout, stderr io.Writer) int {
 	var out *string
@@ -74,13 +90,20 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "august run:", err)
 		return exitUsage
 	}
+	// With a model the agent heals and explores; without one, approved
+	// flows are replayed as they are.
+	provider, private, err := modelProvider(os.Getenv)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "august run:", err)
+		return exitUsage
+	}
 	runnerImage, agentImage := pipeline.Images(version, os.Getenv)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	res, err := pipeline.Run(ctx, pipeline.Options{
 		Root: rp.root, Config: rp.config, Reasons: rp.reasons, ConfigFile: rp.file, OutDir: *out,
 		RunnerImage: runnerImage, AgentImage: agentImage, Token: token, APIURL: apiURL, Register: reg,
-		LLMKey: os.Getenv(envLLMKey), LLMBudgetUSD: os.Getenv(envLLMBudget), Getenv: os.LookupEnv,
+		LLM: provider, DevGateway: private, LLMBudgetUSD: os.Getenv(envLLMBudget), Getenv: os.LookupEnv,
 		Log: slog.New(slog.NewJSONHandler(stderr, nil)),
 	})
 	if err != nil {

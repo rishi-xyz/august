@@ -47,12 +47,40 @@ From source (Go, see `go.mod`): `go -C runner build -o "$PWD/august" ./cmd/augus
 | `AUGUST_API_URL` | The August API's origin, e.g. `https://api.example.com`; required with `AUGUST_TOKEN`, and there is no default, so the token only goes where you point it. Must be `https://` (`http://` only to localhost). |
 | `AUGUST_REPO`, `AUGUST_BRANCH`, `AUGUST_HEAD_SHA` | The run's repository (`owner/name`), branch and commit, required with `AUGUST_TOKEN`. In GitHub Actions they default to the workflow's own (a pull request's head commit, from the event payload), so a workflow sets none of them. |
 | `AUGUST_BASE_SHA`, `AUGUST_PR_NUMBER` | A pull request's base commit and number; defaults as above |
-| `AUGUST_LLM_API_KEY` | Your own Anthropic API key. With it the agent heals steps whose element moved and explores for new flows (`flows.explore`); without it, approved flows are replayed as they are. Only the run's LLM gateway container (`august gateway`) gets the key; the agent calls the gateway with a one-run token, and the app never sees either. |
+| `AUGUST_LLM_API_KEY` | Your own API key at the model provider ([AI models](#ai-models)). With a model the agent heals steps whose element moved and explores for new flows (`flows.explore`); without it, approved flows are replayed as they are. Only the run's LLM gateway container (`august gateway`) gets the key; the agent calls the gateway with a one-run token, and the app never sees either. |
 | `AUGUST_LLM_BUDGET_USD` | Most one run spends on model calls (default 5) |
 | `AUGUST_RUNNER_IMAGE`, `AUGUST_AGENT_IMAGE` | Other images than the release's, e.g. local builds from `scripts/release.sh images` |
 | `DOCKER_HOST` | The Docker daemon to use; the local socket by default |
 
 Secrets are read from the environment only, never from flags, so they stay out of process listings. A malformed `AUGUST_TOKEN` or `AUGUST_API_URL` is a usage error (exit 2) before anything is sent; no message repeats the token.
+
+### AI models
+August speaks one format, Anthropic's Messages API. Many providers and local servers accept it, so choosing another model is configuration only. The same variables configure `august run` and the control plane.
+
+| Variable | Meaning |
+|---|---|
+| `AUGUST_LLM_PROVIDER` | `anthropic` (default), `openrouter`, `deepseek`, `kimi`, `ollama`, or `custom` for any other server of the Messages API (LM Studio, vLLM, a proxy) |
+| `AUGUST_LLM_API_KEY` | Its key. `ollama` and `custom` need none. |
+| `AUGUST_LLM_MODEL` | The model for every task. `anthropic` and `deepseek` have defaults. |
+| `AUGUST_LLM_MODELS` | Other models for some tasks: `explore=…,heal=…,judge=…,triage=…,setup=…` |
+| `AUGUST_LLM_PRICES` | USD per million tokens, `model=input/output` or `model=input/cached/output`, comma-separated. Needed for `kimi`, `custom` and models August has no price for: the run's budget depends on it. `model=0/0` means free. |
+| `AUGUST_LLM_BASE_URL` | Another address; required for `custom` |
+
+```sh
+# Free models on OpenRouter (a small number of requests per day)
+export AUGUST_LLM_PROVIDER=openrouter AUGUST_LLM_API_KEY=… AUGUST_LLM_MODEL=z-ai/glm-5.3:free
+# DeepSeek: cheap, with defaults
+export AUGUST_LLM_PROVIDER=deepseek AUGUST_LLM_API_KEY=…
+# A local model
+export AUGUST_LLM_PROVIDER=ollama AUGUST_LLM_MODEL=qwen3.5:9b
+
+august models   # one small tool call to each model: does it work, what did it cost
+```
+
+- **The model must call tools.** The agent works through tool calls only; `august models` checks that. Passing it says nothing about how well the model tests an app: small local models get lost in long flows.
+- **Local servers in `august run`:** the model is called from a container, so the server must listen on Docker's address too, not only on `127.0.0.1`. For Ollama on Linux: `OLLAMA_HOST=172.17.0.1 ollama serve`, with `AUGUST_LLM_BASE_URL=http://host.docker.internal:11434`. Don't use `0.0.0.0` on a shared network: Ollama has no password. Name the host; an IP address other than loopback is refused.
+- **Where data goes:** page text, findings and, for setup proposals, manifest files are sent to the provider you choose. Free models may keep or train on what they get; read their terms before testing a private app.
+- **DeepSeek's prices** are counted at the peak rate, so off-peak runs cost less than August reports.
 
 ### The report
 Every run writes `<-out>/index.html` (default `august-report/index.html`): one self-contained page with the verdict, phases, findings (most severe first, with suggested fixes as text) and each flow's steps with their screenshots. It has no script and a Content-Security-Policy that blocks every load, so opening it makes no request; screenshots are inlined up to 2 MiB each and 40 MiB in all. Upload it as a CI artifact. Its verdict is judged on this machine alone; with a token, the dashboard's verdict also discounts findings the repository already had.

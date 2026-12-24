@@ -15,8 +15,6 @@ import (
 	"github.com/august-dev/august/backend/internal/orchestrator"
 	"github.com/august-dev/august/backend/internal/results"
 	"github.com/august-dev/august/backend/internal/store"
-
-	"github.com/august-dev/august/runner/llm"
 )
 
 // GetRunnerConfig tells the runner what to test and how to fetch it.
@@ -33,7 +31,7 @@ func (s *Server) GetRunnerConfig(ctx context.Context, _ GetRunnerConfigRequestOb
 	if err != nil {
 		return nil, err
 	}
-	m := llm.PurposeModels
+	m := s.LLM.Models()
 	cfg := RunnerConfig{
 		Run: toRun(store.GetRunViewRow{Run: run, RepoFullName: clone.Repo}), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: values, DryRunConfig: run.DryRunConfig,
 		LlmModels: LLMModels{

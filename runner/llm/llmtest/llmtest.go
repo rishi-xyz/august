@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"sync"
 	"testing"
+
+	"github.com/august-dev/august/runner/llm"
 )
 
 // Key is the provider key Fake accepts.
@@ -57,6 +59,21 @@ func New(t testing.TB) *Fake {
 	t.Cleanup(srv.Close)
 	f.URL, _ = url.Parse(srv.URL)
 	return f
+}
+
+// Provider is a provider with settings s whose address is f and whose key,
+// unless s has one, is the one f accepts.
+func (f *Fake) Provider(t testing.TB, s llm.Settings) *llm.Provider {
+	t.Helper()
+	s.BaseURL = f.URL.String()
+	if s.Key == "" {
+		s.Key = Key
+	}
+	p, err := llm.NewProvider(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 // Set makes later calls answer status with reply.

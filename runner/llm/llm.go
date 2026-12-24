@@ -1,7 +1,7 @@
 // Package llm is what every LLM gateway shares (checklist 4.1,
-// .docs/03-architecture/test-agent.md#llm-gateway): the models it offers
-// and their prices, the policy a request must pass, and forwarding to the
-// provider. The control plane's gateway adds the per-run budget kept in
+// .docs/03-architecture/test-agent.md#llm-gateway): the provider and models
+// it was configured with and their prices, the policy a request must pass,
+// and forwarding to the provider. The control plane's gateway adds the per-run budget kept in
 // Postgres; a self-hosted runner's gateway keeps it in memory.
 //
 // Requests and replies are the Messages API's own, forwarded as bytes, so
@@ -14,7 +14,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -48,18 +49,17 @@ func (e *Upstream) Error() string { return fmt.Sprintf("provider answered %d", e
 
 // Request is a checked Messages request.
 type Request struct {
-	// Model is the requested model's ID, a key of Models.
+	// Model is the requested model's ID, one of Provider.Models.
 	Model string
 	body  []byte
-	price Model
 }
 
-// Check parses body and refuses what a gateway does not forward: unpriced
-// models, streaming, oversized replies, and anything that runs on the
+// Check parses body and refuses what a gateway does not forward: models
+// other than p's, streaming, oversized replies, and anything that runs on the
 // provider's side (server tools such as web search or code execution, MCP
 // servers, containers), which would give a sandboxed agent a way out past
 // its egress allowlist.
-func Check(body []byte) (Request, error) {
+func (p *Provider) Check(body []byte) (Request, error) {
 	var r struct {
 		Model      string            `json:"model"`
 		MaxTokens  int64             `json:"max_tokens"`
@@ -71,9 +71,8 @@ func Check(body []byte) (Request, error) {
 	if err := json.Unmarshal(body, &r); err != nil {
 		return Request{}, fmt.Errorf("%w: the body is not a Messages request: %w", ErrInvalid, err)
 	}
-	m, ok := Models[r.Model]
 	switch {
-	case !ok:
+	case r.Model == "" || !slices.Contains(slices.Collect(maps.Values(p.Models)), r.Model):
 		return Request{}, fmt.Errorf("%w: model %q is not offered", ErrInvalid, r.Model)
 	case r.Stream:
 		return Request{}, fmt.Errorf("%w: streaming is not supported", ErrInvalid)
@@ -90,7 +89,7 @@ func Check(body []byte) (Request, error) {
 			return Request{}, fmt.Errorf("%w: tool %d: only the agent's own tools are allowed, not %q", ErrInvalid, i, tool.Type)
 		}
 	}
-	return Request{Model: r.Model, body: body, price: m}, nil
+	return Request{Model: r.Model, body: body}, nil
 }
 
 // present reports whether a JSON field was set to something other than null.
@@ -105,17 +104,22 @@ type Call struct {
 	Latency time.Duration
 }
 
-// Client forwards checked requests to Anthropic.
-type Client struct{ c anthropic.Client }
+// Client forwards checked requests to a provider.
+type Client struct {
+	c anthropic.Client
+	p *Provider
+}
 
-// NewClient returns a Client for apiKey; base, when set, replaces
-// Anthropic's address (tests, a corporate proxy).
-func NewClient(apiKey string, base *url.URL) *Client {
-	opts := []option.RequestOption{option.WithAPIKey(apiKey), option.WithRequestTimeout(timeout)}
-	if base != nil {
-		opts = append(opts, option.WithBaseURL(base.String()))
+// NewClient returns a Client for p; opts are extra SDK options.
+//
+// SECURITY: nothing is read from ANTHROPIC_* variables, whose credentials
+// or headers must not reach another provider.
+func NewClient(p *Provider, opts ...option.RequestOption) *Client {
+	base := []option.RequestOption{
+		option.WithoutEnvironmentDefaults(), option.WithAPIKey(p.key), option.WithBaseURL(p.BaseURL.String()),
+		option.WithRequestTimeout(timeout),
 	}
-	return &Client{c: anthropic.NewClient(opts...)}
+	return &Client{c: anthropic.NewClient(append(base, opts...)...), p: p}
 }
 
 // Forward sends r and prices the reply. A refusal or failure the provider
@@ -135,5 +139,20 @@ func (c *Client) Forward(ctx context.Context, r Request) (Call, error) {
 	if err := json.Unmarshal(reply, &resp); err != nil {
 		return Call{}, fmt.Errorf("read the provider's reply: %w", err)
 	}
-	return Call{Reply: reply, Usage: resp.Usage, Cost: r.price.Cost(resp.Usage), Latency: time.Since(start)}, nil
+	cost, err := c.p.cost(r.Model, resp.Usage)
+	if err != nil {
+		return Call{}, err
+	}
+	return Call{Reply: reply, Usage: resp.Usage, Cost: cost, Latency: time.Since(start)}, nil
+}
+
+// cost is what u cost on model: by its price, else as the provider reported.
+func (p *Provider) cost(model string, u Usage) (decimal.Decimal, error) {
+	if m, ok := p.prices[model]; ok {
+		return m.Cost(u), nil
+	}
+	if usd, ok := u.reported(); ok {
+		return usd, nil
+	}
+	return decimal.Zero, fmt.Errorf("%s did not say what %s cost: set its price", p.Name, model)
 }

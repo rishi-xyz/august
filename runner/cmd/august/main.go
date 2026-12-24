@@ -34,6 +34,7 @@ Usage:
 Commands:
   run       Boot the app in a sandbox on this machine and test it (self-hosted mode)
   validate  Check august.yml; -print shows the config a run would use
+  models    Check the configured AI models with one small call each
   version   Print the runner version
   help      Show this help
 
@@ -66,6 +67,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRun(args[1:], stdout, stderr)
 	case "validate":
 		return runValidate(args[1:], stdout, stderr)
+	case "models":
+		return runModels(args[1:], stdout, stderr)
 	case "job":
 		return runJob(args[1:], stdout, stderr)
 	case "egress":

@@ -59,7 +59,9 @@ Every action above is pinned by its full commit SHA, which a tag can't change un
 | `report-dir` | `august-report` | Where `run` writes the report |
 | `token` | – | An August org API token (`aug_…`, from **Settings → Runners**). With `api-url`, the run registers itself and uploads its results to the dashboard; without it, nothing leaves the runner. The CLI receives it as `AUGUST_TOKEN`. On a pull request the run is registered with the PR's head commit, read from GitHub's event payload. |
 | `api-url` | – | The August API's origin, as `AUGUST_API_URL`; required with `token`. No default, so the token only goes where you point it. `https://` only (`http://` to localhost). |
-| `llm-api-key` | – | Your own Anthropic API key, as `AUGUST_LLM_API_KEY`. With it the agent heals broken steps and explores for new flows, within `AUGUST_LLM_BUDGET_USD` (default 5) per run. Only the run's LLM gateway container gets the key; the agent and the app never see it. Without it, approved flows are replayed as they are. |
+| `llm-api-key` | – | Your own API key at `llm-provider`, as `AUGUST_LLM_API_KEY`. With it the agent heals broken steps and explores for new flows, within `AUGUST_LLM_BUDGET_USD` (default 5) per run. Only the run's LLM gateway container gets the key; the agent and the app never see it. Without it, approved flows are replayed as they are. |
+| `llm-provider` | `anthropic` | Whose models to use: `anthropic`, `openrouter`, `deepseek`, `kimi`, `ollama` or `custom`. The other `AUGUST_LLM_*` settings (per-task models, prices, address) go in the step's `env` ([AI models](../runner/README.md#ai-models)). |
+| `llm-model` | the provider's | The model for every task |
 | `cli-path` | – | Run this `august` binary instead of the pinned release. It is not checked against a checksum. Required until the first release is pinned. |
 
 `token` and `llm-api-key` are masked in the log (also when they don't come straight from `secrets`), reach the step only as environment variables, and never appear on a command line.

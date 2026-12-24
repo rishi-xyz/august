@@ -26,19 +26,23 @@ func runGateway(args []string, stderr io.Writer) int {
 		return exitUsage
 	}
 	usd, err := decimal.NewFromString(*budget)
-	key, token := os.Getenv(llm.GatewayKeyEnv), os.Getenv(llm.GatewayTokenEnv)
+	token := os.Getenv(llm.GatewayTokenEnv)
+	provider, perr := llm.FromEnv(os.Getenv)
 	switch {
 	case err != nil || !usd.IsPositive():
 		_, _ = fmt.Fprintln(stderr, "august gateway: -budget must be a positive amount, e.g. 5 or 2.50")
 		return exitUsage
-	case key == "" || token == "":
-		_, _ = fmt.Fprintf(stderr, "august gateway: %s and %s are required\n", llm.GatewayKeyEnv, llm.GatewayTokenEnv)
+	case perr != nil:
+		_, _ = fmt.Fprintln(stderr, "august gateway:", perr)
+		return exitUsage
+	case provider == nil || token == "":
+		_, _ = fmt.Fprintf(stderr, "august gateway: %s and %s are required\n", llm.EnvKey, llm.GatewayTokenEnv)
 		return exitUsage
 	}
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
-	g := llm.NewGateway(llm.NewClient(key, nil), token, usd, log)
+	g := llm.NewGateway(llm.NewClient(provider), token, usd, log)
 	srv := &http.Server{Addr: *listen, Handler: g.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	log.Info("LLM gateway listening", "addr", *listen, "budget_usd", usd.String())
+	log.Info("LLM gateway listening", "addr", *listen, "provider", provider.Name, "budget_usd", usd.String())
 	code := serve(srv, log, "LLM gateway")
 	log.Info("LLM gateway stopped", "spent_usd", g.Spent().StringFixed(4))
 	return code

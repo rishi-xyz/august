@@ -159,7 +159,7 @@ func (s *Service) conclude(ctx context.Context, run store.Run) (store.Run, error
 	return run, err
 }
 
-// suggest asks Claude for a fix for the most severe new findings that can
+// suggest asks the model for a fix for the most severe new findings that can
 // fail the run and have none. Failures only leave findings without one: no
 // gateway (self-hosted runs, or no key) or a spent budget skip the rest,
 // and a call or reply that fails skips that finding.
@@ -193,11 +193,11 @@ func (s *Service) suggest(ctx context.Context, run store.Run, findings []store.F
 
 // suggestOne asks for f's fix and stores it.
 func (s *Service) suggestOne(ctx context.Context, run store.Run, f store.Finding) error {
-	body, err := fixRequest(f)
+	p, err := fixPrompt(f)
 	if err != nil {
 		return err
 	}
-	reply, err := s.gateway.Call(ctx, run, store.LlmPurposeTriage, body)
+	reply, err := s.gateway.AskForRun(ctx, run, p)
 	if err != nil {
 		return err
 	}

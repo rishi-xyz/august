@@ -24,14 +24,10 @@ const DefaultRunBudgetUSD = "5"
 // for both gateways.
 const GatewayPath = "/v1/runner/runs/{run_id}/llm/v1/messages"
 
-// Environment of `august gateway`, set by the run pipeline (runner/flows)
-// on the gateway's container only: never the app's or the agent's.
-const (
-	// GatewayKeyEnv holds the customer's Anthropic key.
-	GatewayKeyEnv = "ANTHROPIC_API_KEY"
-	// GatewayTokenEnv holds the bearer the agent must send.
-	GatewayTokenEnv = "AUGUST_GATEWAY_TOKEN" //nolint:gosec // a variable's name, not a credential
-)
+// GatewayTokenEnv holds the bearer the agent must send to `august gateway`.
+// The run pipeline (runner/flows) sets it and the provider's settings
+// (Settings.Env) on the gateway's container only: never the app's or the agent's.
+const GatewayTokenEnv = "AUGUST_GATEWAY_TOKEN" //nolint:gosec // a variable's name, not a credential
 
 // ErrBudget means the run has spent its budget.
 var ErrBudget = errors.New("the run's LLM budget is spent")
@@ -87,7 +83,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) {
 		if up.Status == http.StatusUnauthorized || up.Status == http.StatusForbidden {
 			// The customer's key, not the agent's token: the agent cannot fix it.
 			g.log.ErrorContext(r.Context(), "the LLM provider refused the key", "status", up.Status)
-			problem(w, http.StatusBadGateway, "the LLM provider refused the key: check ANTHROPIC_API_KEY")
+			problem(w, http.StatusBadGateway, "the LLM provider refused the key: check "+EnvKey)
 			return
 		}
 		respond(w, up.Status, up.Body)
@@ -110,7 +106,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) {
 // Concurrent calls can each overshoot the budget by their own cost, as on
 // the control plane.
 func (g *Gateway) call(r *http.Request, body []byte) ([]byte, error) {
-	req, err := Check(body)
+	req, err := g.client.p.Check(body)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +142,3 @@ func respond(w http.ResponseWriter, status int, body []byte) {
 	// to the run's agent.
 	_, _ = w.Write(body) //nolint:gosec // see above
 }
-
-// AnthropicHost is the provider's API host: the one host a self-hosted
-// run's gateway must reach (sandbox.Spec.AgentEgress).
-const AnthropicHost = "api.anthropic.com"

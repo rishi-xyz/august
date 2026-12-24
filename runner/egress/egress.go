@@ -6,8 +6,7 @@
 // absolute URL, on ports 80 and 443 only. It resolves names itself and dials
 // only public addresses, so an allowed name that resolves to a private,
 // loopback or link-local address (the cloud metadata service, the host,
-// another sandbox) is refused too. The one exception is DevHost, for local
-// development only.
+// another sandbox) is refused too. The one exception is DevHost.
 package egress
 
 import (
@@ -113,9 +112,10 @@ type Proxy struct {
 	Ports []string
 	// DevHost ("host:port", CheckDevHost) is one destination dialed although
 	// it is private: the control plane's LLM gateway on a developer's
-	// machine (docker.Options.DevGateway). Loopback, link-local (the
-	// metadata service) and reserved addresses stay refused. Production
-	// never sets it.
+	// machine, or a self-hosted run's own model server
+	// (docker.Options.DevGateway). Loopback, link-local (the metadata
+	// service) and reserved addresses stay refused. August's cloud never
+	// sets it.
 	DevHost string
 
 	transport *http.Transport

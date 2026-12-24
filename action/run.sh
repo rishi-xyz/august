@@ -72,10 +72,16 @@ fi
 if [[ -n "$llm_key" ]]; then
   export AUGUST_LLM_API_KEY="$llm_key"
 fi
+if [[ -n "${INPUT_LLM_PROVIDER:-}" ]]; then
+  export AUGUST_LLM_PROVIDER="$INPUT_LLM_PROVIDER"
+fi
+if [[ -n "${INPUT_LLM_MODEL:-}" ]]; then
+  export AUGUST_LLM_MODEL="$INPUT_LLM_MODEL"
+fi
 if [[ -n "${INPUT_API_URL:-}" ]]; then
   export AUGUST_API_URL="$INPUT_API_URL"
 fi
-unset token llm_key INPUT_API_URL
+unset token llm_key INPUT_API_URL INPUT_LLM_PROVIDER INPUT_LLM_MODEL
 
 cmd="${INPUT_COMMAND:-run}"
 dir="${INPUT_WORKING_DIRECTORY:-.}"

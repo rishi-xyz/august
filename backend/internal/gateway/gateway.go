@@ -1,7 +1,7 @@
 // Package gateway is the control plane's LLM gateway (checklist 4.1,
 // .docs/03-architecture/test-agent.md#llm-gateway): a cloud run's agent
-// calls Claude through it, never with a provider key of its own. On top of
-// runner/llm's model list and request policy it refuses a run whose budget
+// calls its models through it, never with a provider key of its own. On top
+// of runner/llm's providers and request policy it refuses a run whose budget
 // is spent and logs every call's tokens and cost in llm_calls. The control
 // plane's own model calls go through it too.
 package gateway
@@ -33,18 +33,23 @@ var (
 
 // Service forwards cloud runs' model calls.
 type Service struct {
-	store  *store.Store
-	client *llm.Client // nil when disabled
-	budget decimal.Decimal
+	store    *store.Store
+	provider *llm.Provider // nil when disabled
+	budget   decimal.Decimal
 }
 
-// New returns a Service; without an API key every call fails with ErrDisabled.
+// New returns a Service; without a provider every call fails with ErrDisabled.
 func New(s *store.Store, c config.LLM) *Service {
-	g := &Service{store: s, budget: c.RunBudgetUSD}
-	if c.AnthropicAPIKey != "" {
-		g.client = llm.NewClient(c.AnthropicAPIKey, c.AnthropicBaseURL)
+	return &Service{store: s, provider: c.Provider, budget: c.RunBudgetUSD}
+}
+
+// Models is the model for each purpose, for a run's config. Without a
+// provider the calls fail, so the default names do no harm.
+func (g *Service) Models() map[string]string {
+	if g.provider == nil {
+		return llm.PurposeModels
 	}
-	return g
+	return g.provider.Models
 }
 
 // Call forwards one Messages request for run and returns the provider's
@@ -54,13 +59,13 @@ func (g *Service) Call(ctx context.Context, run store.Run, purpose store.LlmPurp
 	if run.Mode != store.RunModeCloud {
 		return nil, ErrSelfHosted
 	}
-	if g.client == nil {
+	if g.provider == nil {
 		return nil, ErrDisabled
 	}
-	if !purpose.Valid() || purpose == store.LlmPurposeSetup { // setup is CallForRepo's
+	if !purpose.Valid() || purpose == store.LlmPurposeSetup { // setup is AskForRepo's
 		return nil, fmt.Errorf("%w: purpose %q is not for runs", llm.ErrInvalid, purpose)
 	}
-	req, err := llm.Check(body)
+	req, err := g.provider.Check(body)
 	if err != nil {
 		return nil, err
 	}
@@ -74,23 +79,39 @@ func (g *Service) Call(ctx context.Context, run store.Run, purpose store.LlmPurp
 	return g.forward(ctx, req, store.RecordLLMCallParams{OrgID: run.OrgID, RunID: &run.ID, Purpose: purpose})
 }
 
-// CallForRepo forwards one of the control plane's own requests about a
-// repository outside any run (purpose setup) and logs its cost against the
-// repository. There is no run budget here: the caller limits how often it asks.
-func (g *Service) CallForRepo(ctx context.Context, orgID, repoID uuid.UUID, purpose store.LlmPurpose, body []byte) ([]byte, error) {
-	if g.client == nil {
+// AskForRun asks p about run, as Call does, and returns the reply for DecodeReply.
+func (g *Service) AskForRun(ctx context.Context, run store.Run, p Prompt) ([]byte, error) {
+	if g.provider == nil {
 		return nil, ErrDisabled
 	}
-	req, err := llm.Check(body)
+	body, err := p.Body(g.provider)
 	if err != nil {
 		return nil, err
 	}
-	return g.forward(ctx, req, store.RecordLLMCallParams{OrgID: orgID, RepoID: &repoID, Purpose: purpose})
+	return g.Call(ctx, run, p.Purpose, body)
+}
+
+// AskForRepo asks p about a repository outside any run (purpose setup) and
+// logs its cost against the repository. There is no run budget here: the
+// caller limits how often it asks.
+func (g *Service) AskForRepo(ctx context.Context, orgID, repoID uuid.UUID, p Prompt) ([]byte, error) {
+	if g.provider == nil {
+		return nil, ErrDisabled
+	}
+	body, err := p.Body(g.provider)
+	if err != nil {
+		return nil, err
+	}
+	req, err := g.provider.Check(body)
+	if err != nil {
+		return nil, err
+	}
+	return g.forward(ctx, req, store.RecordLLMCallParams{OrgID: orgID, RepoID: &repoID, Purpose: p.Purpose})
 }
 
 // forward sends req and logs the call; who names what it was made for.
 func (g *Service) forward(ctx context.Context, req llm.Request, who store.RecordLLMCallParams) ([]byte, error) {
-	call, err := g.client.Forward(ctx, req)
+	call, err := llm.NewClient(g.provider).Forward(ctx, req)
 	if err != nil {
 		return nil, err
 	}

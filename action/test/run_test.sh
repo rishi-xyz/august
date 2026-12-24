@@ -44,7 +44,7 @@ cp -r action/test/fixtures/. "$tmp/ws/"
 # A stand-in CLI that shows what run.sh passes on: arguments and environment.
 cat > "$tmp/fake-august" <<'EOF'
 #!/usr/bin/env bash
-echo "args=$* token=${AUGUST_TOKEN:-none} api=${AUGUST_API_URL:-none} llm=${AUGUST_LLM_API_KEY:-none} inputs=${INPUT_TOKEN:-}${INPUT_LLM_API_KEY:-}${INPUT_API_URL:-}"
+echo "args=$* token=${AUGUST_TOKEN:-none} api=${AUGUST_API_URL:-none} llm=${AUGUST_LLM_API_KEY:-none}${AUGUST_LLM_PROVIDER:+ via=$AUGUST_LLM_PROVIDER/${AUGUST_LLM_MODEL:-}} inputs=${INPUT_TOKEN:-}${INPUT_LLM_API_KEY:-}${INPUT_API_URL:-}"
 exit "${FAKE_EXIT:-0}"
 EOF
 chmod +x "$tmp/fake-august"
@@ -92,6 +92,8 @@ check "secrets are masked" unreleased 0 "::add-mask::llm%25key" \
 for line in "::add-mask::tok-1" "::add-mask::tok-2" "token=tok-1"$'\n'"tok-2 api=https://api.test llm=llm%key inputs="; do
   [[ "$last" == *"$line"* ]] || { echo "FAIL secrets: output lacks '$line'"; failures=$((failures + 1)); }
 done
+check "model provider" unreleased 0 "llm=k via=deepseek/m" \
+  INPUT_CLI_PATH="$tmp/fake-august" INPUT_LLM_API_KEY=k INPUT_LLM_PROVIDER=deepseek INPUT_LLM_MODEL=m
 check "the CLI checks the token" good 2 "AUGUST_TOKEN" \
   INPUT_COMMAND=run INPUT_WORKING_DIRECTORY=valid INPUT_TOKEN=not-a-token INPUT_API_URL=https://api.test
 [[ "$(grep -v '^::add-mask::' <<< "$last")" != *not-a-token* ]] || { echo "FAIL the token was printed"; failures=$((failures + 1)); }

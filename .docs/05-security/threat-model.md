@@ -16,7 +16,7 @@ Status: draft v1, 2026-12-12. Review before the first external design partner an
 | Customer test secrets | May unlock third-party test accounts |
 | Artifacts (screenshots, video, traces, HAR) | May show data, PII or secrets |
 | GitHub App private key | Lets you mint tokens for **every** installation |
-| LLM provider keys | Cost exposure; data path to the provider |
+| LLM provider keys | Cost exposure; data path to the provider. Only the chosen provider gets its key: `ANTHROPIC_*` variables are never read (`llm.NewClient`) |
 | User sessions and API tokens | Account takeover |
 | Our infrastructure | Abuse (crypto-mining), lateral movement |
 

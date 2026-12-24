@@ -36,7 +36,7 @@ func newEnv(t *testing.T, budget string) env {
 	fake.Set(http.StatusOK, testutil.AnthropicReply(`{"fix":"Check the checkout handler.","confidence":0.6}`))
 	cfg := config.LLM{}
 	if budget != "" {
-		cfg = fake.LLM(budget)
+		cfg = fake.LLM(t, budget)
 	}
 	log, _ := testutil.NewLogger()
 	svc := New(Options{Store: db, Jobs: q, Gateway: gateway.New(db, cfg), Log: log})

@@ -53,6 +53,8 @@ Built in 4.9 ([ADR-0011](../decisions/0011-cloud-job-containers.md)). With `AUGU
 4. Run the pipeline. **Impact mode** diffs against the base commit (`repo.Diff`). It replays every flow when impact is off, when there is no base, or when the diff fails.
 5. Agents call the **control plane's LLM gateway** with the run token. Their own proxy (`egress-agent`) allows the API's host.
 
+**A model server that is not public** (Ollama on the machine that runs `august run`) uses the same exception as local development below: the CLI names its one `host:port` to the agent proxy (`llm.Provider.ForSandbox`). The app never gets this proxy.
+
 **Local development:** the dev API listens on the developer's machine, which the agent proxy's "public addresses only" rule refuses. `AUGUST_DEV_GATEWAY` (for example `host.docker.internal:8080`) names **one** private `host:port` that agent proxies may dial, never loopback or link-local addresses. Those proxies also resolve `host.docker.internal` to the Docker host. The app's proxy never gets it, and the API's configuration refuses it outside `AUGUST_ENV=local`. `TestDevGateway` checks that the agent reaches it and the app does not.
 
 ## Host setup

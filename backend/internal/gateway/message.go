@@ -17,7 +17,7 @@ var ErrBadReply = errors.New("unusable reply")
 
 // Prompt is a single question whose answer is one JSON object.
 type Prompt struct {
-	// Purpose picks the model (llm.PurposeModels).
+	// Purpose picks the model (llm.Provider.Models).
 	Purpose store.LlmPurpose
 	System  string
 	User    string
@@ -28,8 +28,13 @@ type Prompt struct {
 	MaxTokens int
 }
 
-// Body is the Messages request asking p.
-func (p Prompt) Body() ([]byte, error) {
+// schemaPrompt asks for the answer's shape in words, for providers that do
+// not enforce output_config.format.
+const schemaPrompt = "\n\nAnswer with one JSON object and nothing else: no explanation and no Markdown. " +
+	"It must match this JSON Schema:\n"
+
+// Body is the Messages request asking to for p.
+func (p Prompt) Body(to *llm.Provider) ([]byte, error) {
 	type message struct {
 		Role    string `json:"role"`
 		Content string `json:"content"`
@@ -42,17 +47,22 @@ func (p Prompt) Body() ([]byte, error) {
 		Effort string `json:"effort"`
 		Format format `json:"format"`
 	}
-	body, err := json.Marshal(struct {
-		Model        string       `json:"model"`
-		MaxTokens    int          `json:"max_tokens"`
-		System       string       `json:"system"`
-		OutputConfig outputConfig `json:"output_config"`
-		Messages     []message    `json:"messages"`
+	req := struct {
+		Model        string        `json:"model"`
+		MaxTokens    int           `json:"max_tokens"`
+		System       string        `json:"system"`
+		OutputConfig *outputConfig `json:"output_config,omitempty"`
+		Messages     []message     `json:"messages"`
 	}{
-		Model: llm.PurposeModels[string(p.Purpose)], MaxTokens: p.MaxTokens, System: p.System,
-		OutputConfig: outputConfig{Effort: "medium", Format: format{Type: "json_schema", Schema: p.Schema}},
-		Messages:     []message{{Role: "user", Content: p.User}},
-	})
+		Model: to.Models[string(p.Purpose)], MaxTokens: p.MaxTokens, System: p.System,
+		Messages: []message{{Role: "user", Content: p.User}},
+	}
+	if to.Structured {
+		req.OutputConfig = &outputConfig{Effort: "medium", Format: format{Type: "json_schema", Schema: p.Schema}}
+	} else {
+		req.System += schemaPrompt + string(p.Schema)
+	}
+	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("encode the request: %w", err)
 	}
@@ -61,14 +71,16 @@ func (p Prompt) Body() ([]byte, error) {
 
 // DecodeReply reads the JSON object in a Messages reply into out. The reply
 // itself is read by field (the API may add fields); the model's JSON may
-// hold only out's fields and nothing may follow it. Anything else is
-// refused with ErrBadReply, never repaired.
+// hold only out's fields and nothing may follow it. One Markdown fence
+// around the whole answer is taken off, since models without structured
+// outputs often add it. Anything else is refused with ErrBadReply, never
+// repaired.
 func DecodeReply(reply []byte, out any) error {
 	text, err := replyText(reply)
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(strings.NewReader(text))
+	dec := json.NewDecoder(strings.NewReader(unfence(text)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadReply, err)
@@ -77,6 +89,19 @@ func DecodeReply(reply []byte, out any) error {
 		return fmt.Errorf("%w: text after the object", ErrBadReply)
 	}
 	return nil
+}
+
+// unfence is text without the ``` or ```json fence around all of it, if any.
+func unfence(text string) string {
+	text = strings.TrimSpace(text)
+	inner, ok := strings.CutPrefix(text, "```")
+	if !ok {
+		return text
+	}
+	if inner, ok = strings.CutSuffix(inner, "```"); !ok {
+		return text
+	}
+	return strings.TrimPrefix(inner, "json")
 }
 
 // replyText is the one text block of a reply that finished normally (not
