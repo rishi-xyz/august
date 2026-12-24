@@ -72,10 +72,10 @@ network: august-run-<id>   (internal, no default route)
   mailpit    SMTP catcher + API                     ← stub
   oidc       mock OpenID Connect provider            ← stub (services.oidc)
   egress     filtering proxy (allowlist only)        ← the ONLY way out
-  agent      Playwright + Chromium (our image)       ← talks to app via http://app:<port>
+  agent      Playwright + Chromium (our image)       ← talks to app via http://app.test:<port>
   tests-N    the repo's own test suites (app image)  ← untrusted; one at a time (test-phases.md)
   semgrep…   security scanners, one at a time         ← ours, pinned images (test-phases)
-  zap        passive DAST against http://app:<port> ← ours; target fixed in code
+  zap        passive DAST against http://app.test:<port> ← ours; target fixed in code
 ```
 
 ## Networking

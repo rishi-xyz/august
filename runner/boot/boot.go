@@ -112,7 +112,7 @@ func Boot(ctx context.Context, sb sandbox.Sandbox, req Request) (*Result, error)
 		return nil, err
 	}
 	req.step(result.StepHealth)
-	base := "http://" + plan.name + ":" + strconv.Itoa(c.App.Port)
+	base := "http://" + app.Host() + ":" + strconv.Itoa(c.App.Port)
 	if err := waitHealthy(ctx, sb, app, req.ToolImage, base+c.App.Health.Path, time.Duration(c.App.Health.Timeout)); err != nil {
 		return nil, err
 	}

@@ -134,10 +134,10 @@ func (s *box) releaseProxy(ctx context.Context, role sandbox.Role) {
 // containers already in the sandbox (and c itself) directly. Start
 // dependencies before the containers that call them. Values in c.Env win.
 func (s *box) proxyEnv(c sandbox.ContainerSpec, proxyName string) map[string]string {
-	direct := []string{"localhost", "127.0.0.1", "::1", c.Name}
+	direct := append([]string{"localhost", "127.0.0.1", "::1"}, hostNames(c.Name)...)
 	s.cmu.Lock()
 	for _, m := range s.containers {
-		direct = append(direct, m.name)
+		direct = append(direct, hostNames(m.name)...)
 	}
 	s.cmu.Unlock()
 	proxy := "http://" + proxyName + ":" + egressPort

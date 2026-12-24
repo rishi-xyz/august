@@ -87,6 +87,15 @@ type Container struct {
 	Name string
 }
 
+// Host is the name a browser reaches c by: see BrowserHost.
+func (c Container) Host() string { return BrowserHost(c.Name) }
+
+// BrowserHost is a container's second host name on the sandbox network.
+// Chromium turns http into https for whole top-level domains, "app", "web"
+// and "dev" among them, and so for containers with those names. It leaves
+// "test" alone, and no host outside can have a name in it (RFC 6761).
+func BrowserHost(name string) string { return name + ".test" }
+
 // ExecSpec is a command to run in a container.
 type ExecSpec struct {
 	Cmd     []string

@@ -76,7 +76,7 @@ func TestBoot(t *testing.T) {
 	if want := []result.Step{result.StepBuild, result.StepServices, result.StepSetup, result.StepStart, result.StepHealth}; !slices.Equal(steps, want) {
 		t.Errorf("steps = %v, want %v", steps, want)
 	}
-	if res.URL != "http://app:8080" || len(res.Users) != 1 || res.Users[0].Password != "pw" {
+	if res.URL != "http://app.test:8080" || len(res.Users) != 1 || res.Users[0].Password != "pw" {
 		t.Errorf("result = %+v", res)
 	}
 }
@@ -206,7 +206,7 @@ func TestBootCompose(t *testing.T) {
 		Root:   testbox.Checkout(t, map[string]string{"compose.yaml": composeFile, "web/Dockerfile": httpdDockerfile("")}),
 		Config: c, ToolImage: dockertest.RunnerImage(t),
 	})
-	if res.URL != "http://web:8080" {
+	if res.URL != "http://web.test:8080" {
 		t.Errorf("url = %s", res.URL)
 	}
 	// The sidecar was started: its name is taken.

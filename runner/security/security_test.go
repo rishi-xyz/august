@@ -264,7 +264,7 @@ func TestZAPTarget(t *testing.T) {
 	}
 	plan := sb.files["zap/plan.yaml"]
 	urls := strings.Count(plan, "http://")
-	if urls != 3 || strings.Count(plan, "http://app:3000") != urls {
+	if urls != 3 || strings.Count(plan, "http://app.test:3000") != urls {
 		t.Errorf("the plan names other targets:\n%s", plan)
 	}
 	if strings.Contains(plan, "activeScan") {

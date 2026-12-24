@@ -158,10 +158,11 @@ func testExecTimeout(t *testing.T, p sandbox.Provider) {
 	}
 }
 
-// testNetwork checks that containers reach each other by name.
+// testNetwork checks that containers reach each other by name, and by the
+// name browsers use.
 func testNetwork(t *testing.T, p sandbox.Provider) {
 	s := NewSandbox(t, p, sandbox.Spec{})
-	_, err := s.Start(t.Context(), sandbox.ContainerSpec{
+	web, err := s.Start(t.Context(), sandbox.ContainerSpec{
 		Name: "web", Role: sandbox.RoleApp, Image: Image,
 		Cmd: []string{"sh", "-c", "mkdir -p /www && echo hello > /www/index.html && httpd -f -p 8080 -h /www"},
 	})
@@ -179,6 +180,9 @@ func testNetwork(t *testing.T, p sandbox.Provider) {
 	}
 	if out != "hello\n" {
 		t.Errorf("agent fetched %q from web, want hello", out)
+	}
+	if _, out, _ = Sh(t, s, agent, "wget -q -T 5 -O - http://"+web.Host()+":8080/"); out != "hello\n" {
+		t.Errorf("agent fetched %q from %s, want hello", out, web.Host())
 	}
 }
 

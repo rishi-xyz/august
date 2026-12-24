@@ -8,7 +8,7 @@
 | 2 | **Existing tests** | the repo's own commands from `august.yml` `tests:` ([below](#existing-tests-phase-2-runnersuites)) | JUnit/TAP → per-test results; failures become `bug` findings with logs | on if configured |
 | 3 | **Flows** | agent: replay → heal → explore ([test-agent](test-agent.md)) | flow runs, steps, artifacts; failures become `bug` findings | on (impact mode) |
 | 4 | **Static security** | Semgrep (SAST), osv-scanner (SCA), gitleaks (secrets) | SARIF; only findings **new in the diff** become `security` findings | on |
-| 5 | **Dynamic security** | OWASP ZAP baseline against `http://app:<port>` **only** | SARIF-like alerts → `security` findings | on (passive) |
+| 5 | **Dynamic security** | OWASP ZAP baseline against `http://app.test:<port>` **only** | SARIF-like alerts → `security` findings | on (passive) |
 | 6 | **Quality** | axe-core during flows (a11y); Lighthouse on key pages (web vitals) | `info` / `quality` findings with thresholds | on, non-blocking |
 | 7 | **Triage** | worker (`run.triage`): dedupe, reproduce, suppressions, severity, LLM text fix ([rules](#triage-rules)) | final findings, run conclusion | always |
 

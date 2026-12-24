@@ -121,6 +121,9 @@ type Result struct {
 	// Uploaded is what the control plane made of the results; nil when
 	// nothing was sent.
 	Uploaded *client.RunnerOutcome
+	// Notes say what the run could not do, though it did not fail for it,
+	// such as exploring with a model that did not answer.
+	Notes []string
 }
 
 // ErrRegister means the control plane refused or could not take the run;
@@ -309,13 +312,24 @@ func (r *run) progress(ctx context.Context, e client.RunnerEvent) {
 	}
 }
 
+// notes are the flow phase's own remarks among the findings.
+func notes(findings []result.Finding) []string {
+	var out []string
+	for _, f := range findings {
+		if f.Phase == client.PhaseFlows && f.Kind == client.FindingKindInfo && f.Detail != nil {
+			out = append(out, f.Title+": "+*f.Detail)
+		}
+	}
+	return out
+}
+
 // finish writes the report and sends the results.
 func (r *run) finish(ctx context.Context) (*Result, error) {
 	r.out.FinishedAt = r.o.Now()
 	for i := range r.out.Findings {
 		r.redact.Finding(&r.out.Findings[i].NewFinding)
 	}
-	res := &Result{Status: StatusPassed, Blocker: r.blocker}
+	res := &Result{Status: StatusPassed, Blocker: r.blocker, Notes: notes(r.out.Findings)}
 	if r.out.Status() != client.RunStatusPassed {
 		res.Status = StatusFailed
 	}

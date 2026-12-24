@@ -99,7 +99,7 @@ func TestZAP(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(r.SARIF) == 0 || !slices.ContainsFunc(r.Findings, func(f client.NewFinding) bool {
-		return f.Kind == client.FindingKindSecurity && f.Location != nil && f.Location.Url != nil && strings.HasPrefix(*f.Location.Url, "http://app:3000/")
+		return f.Kind == client.FindingKindSecurity && f.Location != nil && f.Location.Url != nil && strings.HasPrefix(*f.Location.Url, "http://app.test:3000/")
 	}) {
 		t.Errorf("findings: %+v", r.Findings)
 		for _, f := range r.Findings {

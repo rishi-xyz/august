@@ -188,7 +188,7 @@ func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.L
 			LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "10m", "max-file": "1"}},
 		},
 		NetworkingConfig: &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{
-			at.networks[0]: {Aliases: []string{c.Name}},
+			at.networks[0]: {Aliases: hostNames(c.Name)},
 		}},
 	})
 	if err != nil {
@@ -201,11 +201,14 @@ func (s *box) create(ctx context.Context, c sandbox.ContainerSpec, lim sandbox.L
 	return res.ID, nil
 }
 
+// hostNames are the names a container answers to on its networks.
+func hostNames(name string) []string { return []string{name, sandbox.BrowserHost(name)} }
+
 // start joins the container to more networks, then starts it.
 func (s *box) start(ctx context.Context, id, name string, more []string) error {
 	for _, n := range more {
 		if _, err := s.p.api.NetworkConnect(ctx, n, client.NetworkConnectOptions{
-			Container: id, EndpointConfig: &network.EndpointSettings{Aliases: []string{name}},
+			Container: id, EndpointConfig: &network.EndpointSettings{Aliases: hostNames(name)},
 		}); err != nil {
 			return err
 		}

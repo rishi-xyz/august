@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/august-dev/august/runner/egress"
@@ -126,6 +127,10 @@ func reportResult(stdout, stderr io.Writer, rf repoFlags, res *pipeline.Result) 
 		// The exit code is this machine's verdict, the stricter one: the
 		// dashboard's discounts findings the repository already had.
 		_, _ = fmt.Fprintf(stdout, "dashboard: %s (%d findings, %d new)\n", u.Status, u.Findings, u.NewFindings)
+	}
+	for _, n := range res.Notes {
+		// One line each, never at a line's start: the text may be the app's.
+		_, _ = fmt.Fprintln(stderr, "august: note:", strings.Join(strings.Fields(n), " "))
 	}
 	if res.Status == pipeline.StatusPassed {
 		_, _ = fmt.Fprintln(stdout, "august: passed")

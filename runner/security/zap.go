@@ -39,8 +39,8 @@ type Target struct {
 }
 
 // url is the target's address on the sandbox network. Container names are
-// single DNS labels, with no dots, so they resolve only to containers of
-// the sandbox, never to a host outside it.
+// single DNS labels, with no dots, and Host puts them under "test", which no
+// host outside can use, so they resolve only to containers of the sandbox.
 func (t Target) url() (string, error) {
 	// SECURITY: the scan's only target. A dotted or otherwise invalid name
 	// could be an outside host, so it is refused, not cleaned.
@@ -50,7 +50,7 @@ func (t Target) url() (string, error) {
 	if t.Port < 1 || t.Port > 65535 {
 		return "", fmt.Errorf("security: ZAP target port %d", t.Port)
 	}
-	return "http://" + t.App.Name + ":" + strconv.Itoa(t.Port), nil
+	return "http://" + t.App.Host() + ":" + strconv.Itoa(t.Port), nil
 }
 
 // Dynamic runs ZAP's passive scan against the booted app: the spider

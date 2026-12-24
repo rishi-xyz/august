@@ -21,7 +21,7 @@ var repo = map[string]string{
 	// unit.sh fails one test, and another when the environment is wrong.
 	"unit.sh": `mkdir -p reports
 env=""
-[ "$AUGUST_APP_URL" = http://app:8080 ] && [ "$CI" = true ] && [ "$GREETING" = hi ] && wget -q -O- "$AUGUST_APP_URL/health" || env='<failure message="environment"/>'
+[ "$AUGUST_APP_URL" = http://app.test:8080 ] && [ "$CI" = true ] && [ "$GREETING" = hi ] && wget -q -O- "$AUGUST_APP_URL/health" || env='<failure message="environment"/>'
 cat > reports/unit.xml <<EOF
 <testsuite name="unit"><testcase classname="cart" name="adds"/><testcase classname="cart" name="env">$env</testcase>
 <testcase classname="cart" name="removes"><failure message="want 0">cart_test.go:42</failure></testcase></testsuite>

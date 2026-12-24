@@ -2,7 +2,7 @@
 
 The `august` CLI (Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE)) boots an app from its repository in a throwaway sandbox and tests it end to end. August's cloud runs it; you can run it on your own machine or CI runner, so your code and secrets never leave it. Design: [sandbox](../.docs/03-architecture/sandbox.md), [test phases](../.docs/03-architecture/test-phases.md), [`august.yml`](../.docs/03-architecture/config-spec.md).
 
-> **Status:** `august validate` works. `august run` has its final command surface, but the run pipeline behind it (boot → tests → flows → security → report) lands as checklist 4.9; until then it checks `august.yml` and exits with code 4. To run it in GitHub Actions, use the [August Action](../action/README.md).
+> **Status:** `august run` runs the whole pipeline (boot → tests → flows → security → report). There is no release yet: [build it from source](#run-it-from-source). To run it in GitHub Actions, use the [August Action](../action/README.md).
 
 ## Install
 Each [release](https://github.com/august-dev/august/releases) has static binaries for Linux (amd64, arm64) and a `checksums.txt`. The repository and image names are placeholders until the product is named.
@@ -17,6 +17,17 @@ install -m 0755 "august_linux_$arch" /usr/local/bin/august
 august version
 ```
 From source (Go, see `go.mod`): `go -C runner build -o "$PWD/august" ./cmd/august`.
+
+### Run it from source
+Until there is a release, build the CLI and its images from this repository (about a minute; the agent image takes 1.3 GB):
+
+```sh
+export TARGETS=linux/amd64   # or linux/arm64
+scripts/release.sh build v0.0.1-dev && scripts/release.sh images v0.0.1-dev
+export AUGUST_RUNNER_IMAGE=ghcr.io/august-dev/august-runner:v0.0.1-dev-amd64
+export AUGUST_AGENT_IMAGE=ghcr.io/august-dev/august-agent:v0.0.1-dev-amd64
+dist/august_linux_amd64 run -dir /path/to/your/app
+```
 
 `august run` needs Docker on the machine. It pulls two images of the same version: `ghcr.io/august-dev/august-runner` (the CLI itself, used inside the sandbox for the egress proxy, health probe and mock sign-in) and `ghcr.io/august-dev/august-agent` (the test agent with Playwright's Chromium headless shell).
 

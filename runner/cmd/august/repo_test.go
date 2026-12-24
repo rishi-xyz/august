@@ -100,6 +100,7 @@ func TestReportResult(t *testing.T) {
 		wantStderr string
 	}{
 		{name: "passed", res: pipeline.Result{Status: pipeline.StatusPassed, Report: "august-report/index.html"}, wantCode: 0, wantStdout: "report: august-report/index.html"},
+		{name: "passed with a note", res: pipeline.Result{Status: pipeline.StatusPassed, Notes: []string{"Exploring stopped early: no\n::answer"}}, wantCode: 0, wantStderr: "august: note: Exploring stopped early: no ::answer\n"},
 		{name: "blocked", res: pipeline.Result{Status: pipeline.StatusFailed, Blocker: blocker}, wantCode: 1, wantStderr: "blocked at health: The app never answered"},
 		{name: "blocked, annotated", annotate: "github", res: pipeline.Result{Status: pipeline.StatusFailed, Blocker: blocker}, wantCode: 1, wantStdout: "::error file=.,title=August%3A The app never answered::no answer%0Aon /%0A%0ASuggested fix: Check `app.port`."},
 		{name: "failed by findings", res: pipeline.Result{Status: pipeline.StatusFailed}, wantCode: 1, wantStderr: "august: failed"},
