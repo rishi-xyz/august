@@ -89,7 +89,7 @@ august models   # one small tool call to each model: does it work, what did it c
 ```
 
 - **The model must call tools.** The agent works through tool calls only; `august models` checks that. Passing it says nothing about how well the model tests an app: small local models get lost in long flows.
-- **Local servers in `august run`:** the model is called from a container, so the server must listen on Docker's address too, not only on `127.0.0.1`. For Ollama on Linux: `OLLAMA_HOST=172.17.0.1 ollama serve`, with `AUGUST_LLM_BASE_URL=http://host.docker.internal:11434`. Don't use `0.0.0.0` on a shared network: Ollama has no password. Name the host; an IP address other than loopback is refused.
+- **Local servers in `august run`:** the model is called from a container, so the server must listen on Docker's address too, not only on `127.0.0.1`. For Ollama on Linux: `OLLAMA_HOST=172.17.0.1 OLLAMA_CONTEXT_LENGTH=16384 ollama serve` (its default of 4096 tokens on a small GPU is too short for a flow), with `AUGUST_LLM_BASE_URL=http://host.docker.internal:11434`. `august models` calls it from the machine itself, where that name may not exist: use `http://172.17.0.1:11434` for that one command. Don't use `0.0.0.0` on a shared network: Ollama has no password. Name the host; an IP address other than loopback is refused.
 - **Where data goes:** page text, findings and, for setup proposals, manifest files are sent to the provider you choose. Free models may keep or train on what they get; read their terms before testing a private app.
 - **DeepSeek's prices** are counted at the peak rate, so off-peak runs cost less than August reports.
 
