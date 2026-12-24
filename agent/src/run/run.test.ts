@@ -28,6 +28,23 @@ async function textOf(path: string): Promise<string> {
 const status = { kind: "role" as const, value: "status" };
 
 describe("runFlow", () => {
+  it("uses a page that holds the pointer and draws slowly, as a 3D view does", async () => {
+    const r = await runFlow({
+      browser: env.browser,
+      baseURL: env.app.url,
+      steps: [
+        { action: "goto", url: "/view" },
+        { action: "click", target: { kind: "css", value: "canvas" } },
+        { action: "click", target: { kind: "role", value: "button", name: "Menu" } },
+        { action: "assert_text", target: status, text: "Menu open" },
+      ],
+      vars: {},
+      timeout: 150,
+      outDir: join(env.dir, "view"),
+    });
+    expect(r.steps.map((s) => s.error ?? s.status)).toEqual(Array(4).fill("passed"));
+  });
+
   it("captures every artifact without the test user's secrets", async () => {
     const steps: Step[] = [
       { action: "goto", url: "/login" },

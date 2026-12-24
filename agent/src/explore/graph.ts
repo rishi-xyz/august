@@ -18,7 +18,8 @@ export interface FlowGraph {
   edges: Edge[];
 }
 
-const ID_SEGMENT =
+/** What looks like a record ID: a number, a UUID or long hex. */
+export const ID_SEGMENT =
   /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})$/i;
 
 /**
@@ -32,6 +33,15 @@ export function pageKey(url: string): string {
     .map((seg) => (ID_SEGMENT.test(seg) ? ":id" : seg))
     .join("/");
   return path === "" ? "/" : path;
+}
+
+/** A path pattern as a regular expression: "**" matches anything, "*" one segment. */
+export function globRe(glob: string): RegExp {
+  const parts = glob.split(/(\*\*|\*)/).map((p) => {
+    if (p === "**") return ".*";
+    return p === "*" ? "[^/]*" : p.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  });
+  return new RegExp(`^${parts.join("")}$`);
 }
 
 /** Builds a FlowGraph without duplicate pages or edges. */

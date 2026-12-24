@@ -16,15 +16,16 @@ import (
 // Tar streams the checkout in root as a tar archive under prefix, for
 // copying into a sandbox: every file except .git, symlinks kept as links,
 // all owned by uid:gid, plus the extra files (name → content), which
-// replace checkout files of the same name. Reading through root keeps
-// symlinks from leading outside the checkout.
-func Tar(root *os.Root, prefix string, uid, gid int, extra map[string]string) io.ReadCloser {
+// replace checkout files of the same name. What ignore names is left out;
+// nil keeps everything. Reading through root keeps symlinks from leading
+// outside the checkout.
+func Tar(root *os.Root, prefix string, uid, gid int, extra map[string]string, ignore Ignore) io.ReadCloser {
 	pr, pw := io.Pipe()
-	go func() { pw.CloseWithError(writeTar(root, pw, prefix, uid, gid, extra)) }()
+	go func() { pw.CloseWithError(writeTar(root, pw, prefix, uid, gid, extra, ignore)) }()
 	return pr
 }
 
-func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int, extra map[string]string) error {
+func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int, extra map[string]string, ignore Ignore) error {
 	tw := tar.NewWriter(w)
 	if err := writeExtra(tw, prefix, uid, gid, extra); err != nil {
 		return err
@@ -34,8 +35,8 @@ func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int, extra map
 		if err != nil {
 			return err
 		}
-		if name == ".git" && d.IsDir() {
-			return fs.SkipDir
+		if name == ".git" && d.IsDir() || ignore != nil && ignore(name, d.IsDir()) {
+			return leaveOut(d)
 		}
 		if _, ok := extra[name]; ok {
 			return nil
@@ -44,23 +45,11 @@ func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int, extra map
 		if err != nil {
 			return err
 		}
-		h := &tar.Header{
-			Name: path.Join(prefix, name), Mode: int64(info.Mode().Perm()), Uid: uid, Gid: gid, ModTime: info.ModTime(),
+		h, err := header(root, name, path.Join(prefix, name), info)
+		if err != nil || h == nil {
+			return err
 		}
-		switch {
-		case d.IsDir():
-			h.Typeflag, h.Name = tar.TypeDir, h.Name+"/"
-		case info.Mode()&fs.ModeSymlink != 0:
-			target, err := root.Readlink(name)
-			if err != nil {
-				return err
-			}
-			h.Typeflag, h.Linkname = tar.TypeSymlink, target
-		case info.Mode().IsRegular():
-			h.Typeflag, h.Size = tar.TypeReg, info.Size()
-		default:
-			return nil // devices, sockets and pipes have no place in a build
-		}
+		h.Uid, h.Gid = uid, gid
 		if err := tw.WriteHeader(h); err != nil {
 			return err
 		}
@@ -73,6 +62,35 @@ func writeTar(root *os.Root, w io.Writer, prefix string, uid, gid int, extra map
 		return fmt.Errorf("tar checkout: %w", err)
 	}
 	return tw.Close()
+}
+
+// leaveOut skips the file, or the directory with everything in it.
+func leaveOut(d fs.DirEntry) error {
+	if d.IsDir() {
+		return fs.SkipDir
+	}
+	return nil
+}
+
+// header describes the checkout's file name, stored as to; nil for devices,
+// sockets and pipes, which have no place in a build.
+func header(root *os.Root, name, to string, info fs.FileInfo) (*tar.Header, error) {
+	h := &tar.Header{Name: to, Mode: int64(info.Mode().Perm()), ModTime: info.ModTime()}
+	switch {
+	case info.IsDir():
+		h.Typeflag, h.Name = tar.TypeDir, to+"/"
+	case info.Mode()&fs.ModeSymlink != 0:
+		target, err := root.Readlink(name)
+		if err != nil {
+			return nil, err
+		}
+		h.Typeflag, h.Linkname = tar.TypeSymlink, target
+	case info.Mode().IsRegular():
+		h.Typeflag, h.Size = tar.TypeReg, info.Size()
+	default:
+		return nil, nil
+	}
+	return h, nil
 }
 
 // Files is a tar archive of files (name → content) under prefix, owned by

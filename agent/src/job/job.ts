@@ -2,7 +2,8 @@
  * One run's browser work, as the runner hands it to the agent's container
  * (checklist 4.9, .docs/03-architecture/test-agent.md, "Agent job"): replay
  * the approved flows, healing a step whose target no longer matches, then
- * explore for new flows. The runner writes the job as JSON, runs the agent
+ * try every control (the crawl), explore for new flows, and last check the
+ * backend with what the pages asked of it, since that may stop the app. The runner writes the job as JSON, runs the agent
  * (`main.ts`) and reads `result.json` back with every artifact; it uploads
  * them and the reports, so the agent never talks to the control plane
  * except for model calls through the LLM gateway.
@@ -11,12 +12,22 @@
  * explored flows are proposals for a person to review.
  */
 import { rm } from "node:fs/promises";
+import { join } from "node:path";
 
 import type { components } from "@august/shared";
 import type { Browser } from "playwright";
 import { z } from "zod";
 
-import { explore, type FlowDraft, type Issue, type StopReason } from "../explore/explore";
+import { type ApiResult, checkApi } from "../api/check";
+import { Traffic } from "../api/traffic";
+import { crawl, type CrawlIssue, type CrawlResult } from "../crawl/crawl";
+import {
+  explore,
+  type ExploreResult,
+  type FlowDraft,
+  type Issue,
+  type StopReason,
+} from "../explore/explore";
 import { hideVars, type Step, StepArgs } from "../explore/steps";
 import type { LLM } from "../llm/gateway";
 import {
@@ -67,7 +78,7 @@ export const Job = z
     mask_selectors: z.array(z.string()).default([]),
     /** How long a step waits for its element; absent: the agent's default. */
     step_timeout_ms: z.int().min(100).max(120_000).optional(),
-    /** How long the job may take; exploring, which comes last, stops itself in time to be saved. */
+    /** How long the job may take; crawling and exploring, which come last, stop themselves in time to be saved. */
     time_limit_ms: z.int().min(1).optional(),
     /** The gateway, without its token (from the environment); absent: no model. */
     llm: z
@@ -87,10 +98,16 @@ export const Job = z
     heal: z.boolean().default(true),
     /** Record which sources each replay executed, for impact mode (4.5). */
     coverage: z.boolean().default(false),
+    /** Try every control the app shows; no model needed. */
+    crawl: z.boolean().default(false),
+    /** Check the backend with what crawling and exploring made the pages ask of it. */
+    api: z.boolean().default(false),
     /** Explore for new flows (needs llm); absent: no exploring. */
     explore: z
       .object({ max_flows: z.int().min(1).max(50), known: z.array(z.string()).default([]) })
       .optional(),
+    /** Paths crawling and exploring leave alone. */
+    ignore_paths: z.array(z.string()).default([]),
   })
   .strict();
 /** A parsed job. */
@@ -142,6 +159,10 @@ export interface ExploreOutcome {
 /** The result file. */
 export interface JobResult {
   replays: ReplayOutcome[];
+  /** What trying every control found; an issue's `screenshot` is a path relative to out_dir. */
+  crawl?: CrawlResult;
+  /** What checking the backend found. */
+  api?: ApiResult;
   explore?: ExploreOutcome;
 }
 
@@ -150,9 +171,16 @@ export interface JobDeps {
   browser: Browser;
   /** The gateway's client, when the job has llm. */
   llm?: LLM;
+  /** Saves the result so far, after each part: a job that is killed keeps what it did. */
+  save?: (soFar: JobResult) => Promise<void>;
 }
 
-/** Runs a job: replays its flows (healing them) and explores. */
+/** Crawling's share of the time left when exploring comes after it. */
+const CRAWL_SHARE = 0.4;
+/** What crawling and exploring may take of the time left when the backend is checked after them. */
+const BEFORE_API = 0.85;
+
+/** Runs a job: replays its flows (healing them), tries every control and explores. */
 export async function runJob(job: Job, deps: JobDeps): Promise<JobResult> {
   const start = Date.now();
   const replays: ReplayOutcome[] = [];
@@ -160,13 +188,34 @@ export async function runJob(job: Job, deps: JobDeps): Promise<JobResult> {
     replays.push(await replay(job, deps, flow, `replay-${String(i + 1).padStart(3, "0")}`));
   }
   const result: JobResult = { replays };
-  if (job.explore !== undefined && deps.llm !== undefined) {
-    result.explore = await exploreApp(job, deps.llm, deps.browser, {
-      ...job.explore,
-      ...(job.time_limit_ms !== undefined && {
-        timeLimitMs: Math.max(1, job.time_limit_ms - (Date.now() - start)),
-      }),
+  await deps.save?.(result);
+  /** The time limit of a part that may take share of what is left. */
+  const left = () => (job.time_limit_ms ?? Infinity) - (Date.now() - start);
+  const limit = (share: number) =>
+    job.time_limit_ms === undefined ? {} : { timeLimitMs: Math.max(1, left() * share) };
+  const { llm } = deps;
+  const exploring = llm !== undefined && job.explore !== undefined;
+  const pages = job.api ? BEFORE_API : 1;
+  const traffic = new Traffic(job.base_url);
+  if (job.crawl) {
+    result.crawl = await crawlApp(job, deps.browser, {
+      traffic,
+      ...limit(exploring ? CRAWL_SHARE : pages),
     });
+    await deps.save?.(result);
+  }
+  if (llm !== undefined && job.explore !== undefined) {
+    const o = { ...job.explore, traffic, ...limit(pages) };
+    result.explore = await exploreApp(job, llm, deps.browser, o, async (soFar) => {
+      result.explore = soFar;
+      await deps.save?.(result);
+    });
+    await deps.save?.(result);
+    if (await checkDrafts(job, deps.browser, result.explore, left)) await deps.save?.(result);
+  }
+  if (job.api) {
+    const o = { traffic, baseURL: job.base_url, vars: job.vars, ignorePaths: job.ignore_paths };
+    result.api = await checkApi({ ...o, ...limit(1) });
   }
   return result;
 }
@@ -237,43 +286,105 @@ function jobArtifacts(job: Job, r: FlowRunResult): JobArtifact[] {
   }));
 }
 
-/** Explores the app, recording each flow. */
+/** What a crawl and an exploration are both told about the app. */
+function appOptions(job: Job, browser: Browser) {
+  return {
+    browser,
+    baseURL: job.base_url,
+    maskSelectors: job.mask_selectors,
+    outDir: job.out_dir,
+    vars: job.vars,
+    ignorePaths: job.ignore_paths,
+    ...(job.step_timeout_ms !== undefined && { timeout: job.step_timeout_ms }),
+  };
+}
+
+/** issue with its screenshot relative to out_dir. */
+function jobIssue<T extends Issue>(job: Job, { screenshot, ...issue }: T) {
+  return { ...issue, ...(screenshot !== undefined && { screenshot: rel(job, screenshot) }) };
+}
+
+/** Tries every control of the app. */
+async function crawlApp(
+  job: Job,
+  browser: Browser,
+  more: { timeLimitMs?: number; traffic: Traffic },
+): Promise<CrawlResult> {
+  try {
+    const r = await crawl({ ...appOptions(job, browser), ...more });
+    return { ...r, issues: r.issues.map((i): CrawlIssue => jobIssue(job, i)) };
+  } catch (err) {
+    const error = hideVars(errorText(err), job.vars);
+    return { controls: [], pages: [], issues: [], stop: "done", error };
+  }
+}
+
+/** Explores the app, recording each flow; onFlow is told what was found after each one. */
 async function exploreApp(
   job: Job,
   llm: LLM,
   browser: Browser,
-  o: NonNullable<Job["explore"]> & { timeLimitMs?: number },
+  o: NonNullable<Job["explore"]> & { timeLimitMs?: number; traffic: Traffic },
+  onFlow: (soFar: ExploreOutcome) => Promise<void>,
 ): Promise<ExploreOutcome> {
   try {
     const r = await explore({
-      browser,
-      baseURL: job.base_url,
-      maskSelectors: job.mask_selectors,
-      outDir: job.out_dir,
+      ...appOptions(job, browser),
       llm,
-      vars: job.vars,
+      traffic: o.traffic,
+      onFlow: (soFar) => onFlow(exploreOutcome(job, soFar)),
       known: o.known,
       maxFlows: o.max_flows,
       ...(o.timeLimitMs !== undefined && { timeLimitMs: o.timeLimitMs }),
-      ...(job.step_timeout_ms !== undefined && { timeout: job.step_timeout_ms }),
     });
-    return {
-      drafts: r.flows.map((f) => f.draft),
-      runs: r.flows.map(({ run }) => ({
-        report: runReport("explore", run, shotPaths(job, run)),
-        artifacts: jobArtifacts(job, run),
-      })),
-      issues: r.issues.map(({ screenshot, ...issue }) => ({
-        ...issue,
-        ...(screenshot !== undefined && { screenshot: rel(job, screenshot) }),
-      })),
-      stop: r.stop,
-      ...(r.error !== undefined && { error: r.error }),
-    };
+    return exploreOutcome(job, r);
   } catch (err) {
     const error = hideVars(errorText(err), job.vars);
     return { drafts: [], runs: [], issues: [], stop: "llm_error", error };
   }
+}
+
+/** The time a draft's second run may take; with less left it is not started. */
+const CHECK_MS = 60_000;
+
+/**
+ * Replays each draft once, as an approved flow is: one that checks a value
+ * the app made up for that visit works while exploring and never again. The
+ * draft says so to the person who reviews it. Returns whether one did not.
+ */
+async function checkDrafts(
+  job: Job,
+  browser: Browser,
+  e: ExploreOutcome,
+  left: () => number,
+): Promise<boolean> {
+  let changed = false;
+  for (const d of e.drafts) {
+    if (left() < CHECK_MS) break;
+    const outDir = join(job.out_dir, "draft-check");
+    const o = { ...appOptions(job, browser), steps: d.steps, outDir };
+    const r = await runFlow(o).catch(() => undefined);
+    await rm(outDir, { recursive: true, force: true });
+    if (r?.status !== "failed") continue;
+    const step = r.steps.findIndex((s) => s.status === "failed") + 1;
+    d.description += ` Careful: this flow did not work when August replayed it a second time, at step ${String(step)}. It may check something that changes on every visit, or need a fresh start.`;
+    changed = true;
+  }
+  return changed;
+}
+
+/** What exploring found, as the result file holds it. */
+function exploreOutcome(job: Job, r: ExploreResult): ExploreOutcome {
+  return {
+    drafts: r.flows.map((f) => f.draft),
+    runs: r.flows.map(({ run }) => ({
+      report: runReport("explore", run, shotPaths(job, run)),
+      artifacts: jobArtifacts(job, run),
+    })),
+    issues: r.issues.map((i) => jobIssue(job, i)),
+    stop: r.stop,
+    ...(r.error !== undefined && { error: r.error }),
+  };
 }
 
 /** An error's first line. */

@@ -1,12 +1,19 @@
 /**
- * A scripted model for tests: answers in order with tool calls, "DONE" (a
+ * A scripted model for tests: answers in order with tool calls
+ * (a list: several in one reply), "DONE" (a
  * text reply), "HANG" (no answer until given up on), or "BUDGET" (the gateway's 403), behind the real gateway
  * client, and keeps every request body.
  */
 import { gatewayLLM, type LLM } from "./gateway";
 
+/** One tool call. */
+interface ToolCall {
+  tool: string;
+  input: unknown;
+}
+
 /** One scripted answer. */
-export type Reply = { tool: string; input: unknown } | "DONE" | "HANG" | "BUDGET";
+export type Reply = ToolCall | ToolCall[] | "DONE" | "HANG" | "BUDGET";
 
 /**
  * A model that answers with replies in order, behind the real gateway
@@ -32,7 +39,12 @@ export function scripted(replies: Reply[]): { llm: LLM; requests: Record<string,
     const content =
       r === "DONE"
         ? [{ type: "text", text: "DONE" }]
-        : [{ type: "tool_use", id: `toolu_${String(n)}`, name: r.tool, input: r.input }];
+        : [r].flat().map((c, i) => ({
+            type: "tool_use",
+            id: `toolu_${String(n)}_${String(i)}`,
+            name: c.tool,
+            input: c.input,
+          }));
     const stop = r === "DONE" ? "end_turn" : "tool_use";
     const usage = { input_tokens: 1, output_tokens: 1 };
     const msg = {

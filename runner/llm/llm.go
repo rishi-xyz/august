@@ -93,7 +93,26 @@ func (p *Provider) Check(body []byte) (Request, error) {
 			return Request{}, fmt.Errorf("%w: tool %d: only the agent's own tools are allowed, not %q", ErrInvalid, i, tool.Type)
 		}
 	}
+	if p.quick {
+		var err error
+		if body, err = withoutThinking(body); err != nil {
+			return Request{}, err
+		}
+	}
 	return Request{Model: r.Model, body: body}, nil
+}
+
+// withoutThinking is a Messages request with thinking off, unless it says.
+func withoutThinking(body []byte) ([]byte, error) {
+	var req map[string]json.RawMessage
+	if err := json.Unmarshal(body, &req); err != nil {
+		return nil, fmt.Errorf("%w: the body is not a Messages request: %w", ErrInvalid, err)
+	}
+	if present(req["thinking"]) {
+		return body, nil
+	}
+	req["thinking"] = json.RawMessage(`{"type":"disabled"}`)
+	return json.Marshal(req)
 }
 
 // present reports whether a JSON field was set to something other than null.

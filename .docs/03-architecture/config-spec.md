@@ -51,10 +51,14 @@ tests:                            # existing suites
 flows:
   impact: true                    # impact mode (default true)
   smoke: [sign-in, create-project, checkout]
+  crawl:
+    enabled: true                 # try every button, link and field; needs no model (default true)
+  api:
+    enabled: true                 # send the pages' requests again with bad input; needs no model (default true)
   explore:
     enabled: true
     max_flows: 8
-    ignore_paths: ["/admin/debug/**"]
+    ignore_paths: ["/admin/debug/**"]   # left alone by the crawl and by exploring
   mask_selectors: ["[data-sensitive]"]   # redacted in screenshots and video
 
 security:

@@ -7,7 +7,7 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
 
 import { hideVars, type StepContext } from "../explore/steps";
 
@@ -95,12 +95,14 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 /** Scrubs every UTF-8 text entry of a zip file (a Playwright trace) in place. */
 export async function scrubZip(path: string, vars: Vars): Promise<void> {
-  const entries = unzipSync(new Uint8Array(await readFile(path)));
-  for (const [name, data] of Object.entries(entries)) {
+  const entries: Zippable = {};
+  for (const [name, data] of Object.entries(unzipSync(new Uint8Array(await readFile(path))))) {
     try {
       UTF8.decode(data);
     } catch {
-      continue; // binary: images and the like
+      // Binary: images, compressed already. Doing it again took minutes for a long trace.
+      entries[name] = [data, { level: 0 }];
+      continue;
     }
     entries[name] = strToU8(scrubText(strFromU8(data), vars));
   }

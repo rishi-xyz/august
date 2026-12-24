@@ -43,6 +43,9 @@ const (
 	builder    = "builder"
 )
 
+// diskFull is how the system words a write to a full disk (ENOSPC).
+const diskFull = "no space left on device"
+
 // Request is one image to build.
 type Request struct {
 	// Context is a tar stream of the repository, as repo.Tar makes it,
@@ -70,7 +73,7 @@ func (e *Error) Error() string { return "build: " + e.Reason }
 
 // Blocker explains the failure as the finding that stops the run.
 func (e *Error) Blocker(dockerfile string) result.Blocker {
-	return result.Blocker{
+	b := result.Blocker{
 		Step:   result.StepBuild,
 		Title:  "The app image did not build",
 		Detail: "Building " + result.CodeSpan(dockerfile, 200) + " failed: " + result.CodeSpan(e.Reason, 300) + ".",
@@ -78,6 +81,12 @@ func (e *Error) Blocker(dockerfile string) result.Blocker {
 		SuggestedFix: "Check that the Dockerfile builds with `docker build` from the repository root. " +
 			"During the build only package and image registries are reachable, plus the hosts in `network.allow`.",
 	}
+	if strings.Contains(e.Reason, diskFull) {
+		b.Title = "The disk filled up while the app image was being built"
+		b.SuggestedFix = "Free some disk space where Docker keeps its data on the machine that runs August, then run again. " +
+			"The build needs room for the base image and about twice the size of the finished image."
+	}
+	return b
 }
 
 // Dockerfile builds req in sb and returns the image to start the app from.

@@ -5,13 +5,13 @@
  * Exit codes: 0 done (whatever the flows' verdicts), 2 a bad job file,
  * 3 the agent failed.
  */
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, rename, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { chromium } from "playwright";
 
 import { gatewayLLM } from "../llm/gateway";
-import { Job, runJob } from "./job";
+import { Job, type JobResult, runJob } from "./job";
 
 /** The environment variable holding the gateway's token. */
 export const TOKEN_ENV = "AUGUST_LLM_TOKEN";
@@ -38,11 +38,16 @@ export async function main(path: string | undefined): Promise<number> {
           models: job.llm.models,
         })
       : undefined;
+  // Whole or not at all: the runner may read the file after killing the agent.
+  const file = join(job.out_dir, "result.json");
+  const save = async (r: JobResult) => {
+    await mkdir(job.out_dir, { recursive: true });
+    await writeFile(`${file}.tmp`, JSON.stringify(r));
+    await rename(`${file}.tmp`, file);
+  };
   const browser = await chromium.launch();
   try {
-    const result = await runJob(job, { browser, ...(llm && { llm }) });
-    await mkdir(job.out_dir, { recursive: true });
-    await writeFile(join(job.out_dir, "result.json"), JSON.stringify(result));
+    await save(await runJob(job, { browser, save, ...(llm && { llm }) }));
   } finally {
     await browser.close();
   }

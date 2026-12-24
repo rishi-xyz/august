@@ -21,7 +21,7 @@ th { color: var(--muted); font-weight: 600; font-size: .85rem; }
 .card { border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1rem; margin: .75rem 0; background: var(--card); }
 .badge { display: inline-block; padding: 0 .45rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff; background: var(--info); }
 .critical { background: var(--critical); } .high { background: var(--high); } .medium { background: var(--medium); } .low { background: var(--low); }
-.passed { background: var(--pass); } .failed, .blocked { background: var(--fail); } .skipped, .pending, .running { background: var(--info); }
+.passed, .worked, .held { background: var(--pass); } .failed, .blocked { background: var(--fail); } .skipped, .pending, .running { background: var(--info); }
 .verdict { font-size: 1rem; padding: .1rem .7rem; }
 img.shot { display: block; max-width: 100%; max-height: 28rem; border: 1px solid var(--line); border-radius: 4px; margin-top: .4rem; }
 details > summary { cursor: pointer; } .note { color: var(--muted); font-style: italic; } .empty { color: var(--muted); }
@@ -40,7 +40,7 @@ details > summary { cursor: pointer; } .note { color: var(--muted); font-style: 
 <thead><tr><th>Phase</th><th>Status</th><th>Summary</th></tr></thead>
 <tbody>
 {{- range .Run.Phases}}
-<tr><td>{{.Phase}}</td><td><span class="badge {{.Status}}">{{.Status}}</span></td><td>{{with .Summary}}{{range $k, $v := .}}{{$k}}: {{$v}}<br>{{end}}{{end}}</td></tr>
+<tr><td>{{.Phase}}</td><td><span class="badge {{.Status}}">{{.Status}}</span></td><td>{{with .Summary}}{{range $k, $v := counts .}}{{$k}}: {{$v}}<br>{{end}}{{end}}</td></tr>
 {{- end}}
 </tbody>
 </table>
@@ -70,6 +70,36 @@ details > summary { cursor: pointer; } .note { color: var(--muted); font-style: 
 </section>
 {{- else}}
 <p class="empty">No findings.</p>
+{{- end}}
+
+{{- with .Run.Controls}}
+<h2>Controls ({{tried .}} of {{len .}} tried)</h2>
+<details class="card">
+<summary>Every link, button and field August found</summary>
+<table>
+<thead><tr><th>Control</th><th>Page</th><th>Result</th></tr></thead>
+<tbody>
+{{- range .}}
+<tr><td>{{.Name}} <span class="meta">{{.Role}}</span></td><td><code>{{.Page}}</code></td><td><span class="badge {{.Outcome}}">{{.Outcome}}</span>{{with .Note}} {{.}}{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</details>
+{{- end}}
+
+{{- with .Run.Routes}}
+<h2>Backend ({{len .}} requests and messages)</h2>
+<details class="card">
+<summary>What your pages sent, sent again with bad input</summary>
+<table>
+<thead><tr><th>Request or message</th><th>Tries</th><th>Result</th></tr></thead>
+<tbody>
+{{- range .}}
+<tr><td><code>{{.Route}}</code> <span class="meta">{{.Kind}}</span></td><td>{{.Tried}}</td><td><span class="badge {{.Outcome}}">{{.Outcome}}</span>{{with .Note}} {{.}}{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</details>
 {{- end}}
 
 <h2>Flows ({{len .Flows}})</h2>

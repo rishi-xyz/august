@@ -14,11 +14,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Severity } from "@august/shared";
 import { z } from "zod";
 
+import type { Traffic } from "../api/traffic";
 import type { LLM } from "../llm/gateway";
 import { observe, prompt, text, toolFor } from "../llm/model";
 import { type Capture, capture, type CaptureOptions } from "../run/capture";
 import { flowRunOf, type FlowRunResult, type StepResult, stepShot } from "../run/run";
-import { GraphBuilder, pageKey, type FlowGraph } from "./graph";
+import { GraphBuilder, globRe, pageKey, type FlowGraph } from "./graph";
 import {
   type Action,
   flowScript,
@@ -89,6 +90,9 @@ export const TOOLS: Anthropic.Tool[] = (Object.keys(ARGS) as ToolName[]).map((na
   toolFor(name, DESCRIPTIONS[name], ARGS[name]),
 );
 
+/** How often a flow without an assertion is sent back; a model that cannot add one still shows what it did. */
+const MAX_UNPROVEN = 2;
+
 const PROMPT = prompt("explore");
 
 /** A recorded flow, pending review (status draft). */
@@ -140,6 +144,12 @@ export interface ExploreOptions
   known?: string[];
   maxSteps?: number;
   maxFlows?: number;
+  /** Paths left alone (august.yml flows.explore.ignore_paths); "**" matches anything. */
+  ignorePaths?: readonly string[];
+  /** Records what the pages ask the backend. */
+  traffic?: Traffic;
+  /** Told what exploring found so far, after each flow. */
+  onFlow?: (soFar: ExploreResult) => Promise<void>;
   /** Exploring stops by itself after this long, a model call under way included. */
   timeLimitMs?: number;
 }
@@ -158,9 +168,18 @@ export async function explore(o: ExploreOptions): Promise<ExploreResult> {
   const maxFlows = o.maxFlows ?? MAX_FLOWS;
   let stop: StopReason = "flow_cap";
   let error: string | undefined;
+  const found = (): ExploreResult => ({
+    flows: s.flows,
+    issues: s.issues,
+    graph: s.graph.graph(),
+    stop,
+    ...(error && { error }),
+  });
   try {
     for (let i = 0; i < maxFlows; i++) {
-      if ((await exploreFlow(s, i + 1)) === "done") {
+      const end = await exploreFlow(s, i + 1);
+      await o.onFlow?.(found());
+      if (end === "done") {
         stop = "done";
         break;
       }
@@ -174,13 +193,7 @@ export async function explore(o: ExploreOptions): Promise<ExploreResult> {
     stop = err instanceof Anthropic.PermissionDeniedError ? "budget" : "llm_error";
     error = err.message;
   }
-  return {
-    flows: s.flows,
-    issues: s.issues,
-    graph: s.graph.graph(),
-    stop,
-    ...(error && { error }),
-  };
+  return found();
 }
 
 /** State shared by one explore run's flows. */
@@ -203,6 +216,8 @@ interface Flow {
   /** Opening the app, which happens before the model's first step. */
   opening: Taken;
   steps: Taken[];
+  /** How often finish_flow came without an assertion at the end. */
+  unproven: number;
   /** Set by finish_flow. */
   named?: Pick<FlowDraft, "name" | "description">;
 }
@@ -256,6 +271,7 @@ async function converse(
   c: Capture,
   dir: string,
 ): Promise<{ f: Flow; end: "done" | "next" | "cut" }> {
+  s.o.traffic?.watch(c.page);
   const path = new URL(s.ctx.baseURL).pathname;
   const opening = await take(s, c, dir, 0, { action: "goto", url: path });
   const f: Flow = {
@@ -264,6 +280,7 @@ async function converse(
     messages: [{ role: "user", content: [text(await observe(c.page, s.ctx))] }],
     opening,
     steps: [],
+    unproven: 0,
   };
   for (let turn = 0; turn < (s.o.maxSteps ?? MAX_STEPS) && f.named === undefined; turn++) {
     const reply = await nextTurn(s, f);
@@ -273,11 +290,23 @@ async function converse(
     if (uses.length === 0)
       return { f, end: reply.stop_reason === "end_turn" && f.steps.length === 0 ? "done" : "next" };
     const results: Anthropic.ToolResultBlockParam[] = [];
-    for (const use of uses) results.push(await runTool(s, f, use));
+    for (const use of uses) {
+      // The steps after one that failed were meant for a page that never came.
+      const failed = results.at(-1)?.is_error === true;
+      results.push(failed ? NOT_RUN(use.id) : await runTool(s, f, use));
+    }
     f.messages.push({ role: "user", content: [...results, text(await observe(c.page, s.ctx))] });
   }
   return { f, end: f.named === undefined ? "cut" : "next" };
 }
+
+/** The result of a tool call after one that failed in the same reply. */
+const NOT_RUN = (id: string): Anthropic.ToolResultBlockParam => ({
+  type: "tool_result",
+  tool_use_id: id,
+  content: "not run: the step before it failed",
+  is_error: true,
+});
 
 /** The model's next turn in f; undefined when exploring's time is up. */
 async function nextTurn(s: Session, f: Flow): Promise<Anthropic.Message | undefined> {
@@ -356,6 +385,11 @@ async function runTool(
   if (name === "finish_flow") {
     const args = parsed.data as z.infer<typeof ControlArgs.finish_flow>;
     if (f.steps.length === 0) return result("the flow has no steps yet", true);
+    if (!f.steps.at(-1)?.step.action.startsWith("assert_") && f.unproven++ < MAX_UNPROVEN)
+      return result(
+        "not finished: end with assert_visible or assert_text on something that is there only because the flow worked",
+        true,
+      );
     f.named = args;
     return result(`recorded "${args.name}" with ${String(f.steps.length)} steps`);
   }
@@ -374,7 +408,13 @@ async function runTool(
     });
     return result("reported");
   }
-  return act(s, f, { action: name, ...parsed.data } as Step, result);
+  const step = { action: name, ...parsed.data } as Step;
+  if (step.action === "goto" && URL.canParse(step.url, s.ctx.baseURL)) {
+    const path = pageKey(new URL(step.url, s.ctx.baseURL).href);
+    if (s.o.ignorePaths?.some((p) => globRe(p).test(path)))
+      return result(`${path} must be left alone`, true);
+  }
+  return act(s, f, step, result);
 }
 
 /**

@@ -47,7 +47,12 @@ func sampleRun(t *testing.T, dir string) result.Run {
 		StartedAt: start, FinishedAt: start.Add(3 * time.Minute),
 		Phases: []client.RunnerEvent{
 			{Phase: client.PhaseBoot, Status: client.PhaseStatusPassed, Summary: &map[string]any{"seconds": 12}},
-			{Phase: client.PhaseFlows, Status: client.PhaseStatusFailed},
+			{Phase: client.PhaseFlows, Status: client.PhaseStatusFailed, Summary: &map[string]any{"control_results": []result.Control{{Name: "Only in the table"}}}},
+		},
+		Routes: []result.Route{{Route: "POST /api/orders", Kind: "request", Tried: 9, Outcome: result.RouteHeld}},
+		Controls: []result.Control{
+			{Name: "Pay", Role: "button", Page: "/cart", Outcome: result.ControlWorked},
+			{Name: "Partner", Role: "link", Page: "/cart", Outcome: result.ControlSkipped, Note: "leads outside the app"},
 		},
 		Findings: []result.Finding{
 			{NewFinding: client.NewFinding{
@@ -95,6 +100,9 @@ func TestReport(t *testing.T) {
 		`<strong>Checkout</strong> <span class="meta">· 1 steps · 4.2s</span>`,
 		`<code>await page.getByRole(&#34;button&#34;, { name: &#34;Pay&#34; }).click();</code><pre class="error">Timeout 5000ms</pre><img class="shot" alt="Screenshot after step" src="data:image/png;base64,`,
 		`<tr><td>video</td><td><code>checkout.webm</code></td></tr>`,
+		`<h2>Controls (1 of 2 tried)</h2>`,
+		`<span class="badge skipped">skipped</span> leads outside the app`,
+		`<td><code>POST /api/orders</code> <span class="meta">request</span></td><td>9</td>`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q", want)

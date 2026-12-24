@@ -21,6 +21,11 @@ import (
 //     that passed the second time flaky.
 //   - A bug the model reports while exploring is a bug at the model's
 //     severity with confidence 0.5: a lead for a person, not a verdict.
+//   - What broke while the agent tried every control (the crawl) was seen by
+//     fixed rules, not judged by a model: a bug with confidence 0.9 when it
+//     happened again on a second try, 0.5 when it did not. The same goes for
+//     the backend checks; what only the owner can judge (is this route meant
+//     to be public?) stays at 0.5.
 //   - A flow the agent could not run, exploring that stopped on an error,
 //     and an agent that did not finish are info: August's problem, not
 //     the repository's.
@@ -33,6 +38,10 @@ import (
 const (
 	// MaxIssues is the most explore issues reported, in the agent's order.
 	MaxIssues = 20
+	// maxControls bounds the controls reported (the agent tries at most 300).
+	maxControls = 500
+	// maxRoutes bounds the backend routes reported.
+	maxRoutes = 500
 	// maxDrafts bounds the drafts kept (the job's own cap is at most 50).
 	maxDrafts     = 50
 	maxTitleRunes = 64
@@ -51,6 +60,10 @@ type Outcome struct {
 	// Flows are the replayed flows, then the drafts as they went while
 	// exploring, for the report, screenshots as local paths.
 	Flows []result.Flow
+	// Controls are what the app offers a user, and how trying each went.
+	Controls []result.Control
+	// Routes are the app's backend routes, and how checking each went.
+	Routes []result.Route
 	// Files are the agent's artifacts: videos, traces, HARs, console logs
 	// and step screenshots.
 	Files []result.File
@@ -117,7 +130,22 @@ func (r Replay) Report(ids map[string]uuid.UUID, coverageFiles []string) client.
 // agentResult is result.json (agent/src/job/job.ts JobResult).
 type agentResult struct {
 	Replays []agentReplay `json:"replays"`
+	Crawl   *agentCrawl   `json:"crawl"`
+	API     *agentAPI     `json:"api"`
 	Explore *agentExplore `json:"explore"`
+}
+
+type agentAPI struct {
+	Routes []result.Route `json:"routes"`
+	Issues []agentIssue   `json:"issues"`
+	Stop   string         `json:"stop"`
+}
+
+type agentCrawl struct {
+	Controls []result.Control `json:"controls"`
+	Issues   []agentIssue     `json:"issues"`
+	Stop     string           `json:"stop"`
+	Error    string           `json:"error"`
 }
 
 type agentReplay struct {
@@ -171,6 +199,10 @@ type agentIssue struct {
 	Steps    []client.Step   `json:"steps"`
 	// Screenshot is a path relative to the output.
 	Screenshot string `json:"screenshot"`
+	// Reproduction is set when the crawl or a backend check tried once more.
+	Reproduction *client.Reproduction `json:"reproduction"`
+	// Confidence is set by a backend check that is sure without that.
+	Confidence float32 `json:"confidence"`
 }
 
 // contentTypes are the artifact kinds the agent writes, with the type
@@ -194,15 +226,94 @@ func outcome(r agentResult, dir string, req Request) *Outcome {
 	for _, ar := range r.Replays {
 		addReplay(o, ar, dir, known, counts)
 	}
+	if r.Crawl != nil {
+		addCrawl(o, r.Crawl, dir, counts)
+	}
 	if e := r.Explore; e != nil {
 		addExplore(o, e, dir, req, counts)
+	}
+	if r.API != nil {
+		addAPI(o, r.API, dir, counts)
 	}
 	status := client.PhaseStatusPassed
 	if slices.ContainsFunc(o.Findings, func(f result.Finding) bool { return f.Kind == client.FindingKindBug }) {
 		status = client.PhaseStatusFailed
 	}
 	o.Event = result.Event(client.PhaseFlows, status, counts)
+	if len(o.Controls) > 0 {
+		(*o.Event.Summary)[ControlsKey] = o.Controls
+	}
+	if len(o.Routes) > 0 {
+		(*o.Event.Summary)[RoutesKey] = o.Routes
+	}
 	return o
+}
+
+// Where the phase's summary lists the controls and the backend routes, which
+// the dashboard reads (apps/web/src/lib/tried.ts).
+const (
+	ControlsKey = "control_results"
+	RoutesKey   = "route_results"
+)
+
+// source is the part of the agent's job that found an issue.
+type source string
+
+// The parts of the agent's job that find issues.
+const (
+	fromExplore source = "explore"
+	fromCrawl   source = "crawl"
+	fromAPI     source = "api"
+)
+
+// addAPI adds what checking the backend found.
+func addAPI(o *Outcome, a *agentAPI, dir string, counts map[string]int) {
+	for _, rt := range a.Routes[:min(len(a.Routes), maxRoutes)] {
+		if !rt.Outcome.Valid() || (rt.Kind != "request" && rt.Kind != "message") {
+			continue
+		}
+		rt.Route, rt.Note = result.Truncate(rt.Route, maxCodeRunes), result.Truncate(rt.Note, maxCodeRunes)
+		o.Routes = append(o.Routes, rt)
+		if rt.Outcome != result.RouteSkipped {
+			counts["routes_checked"]++
+		}
+	}
+	addIssues(o, fromAPI, a.Issues, dir, counts)
+}
+
+// addCrawl adds what trying every control found.
+func addCrawl(o *Outcome, c *agentCrawl, dir string, counts map[string]int) {
+	for _, ct := range c.Controls[:min(len(c.Controls), maxControls)] {
+		if !ct.Outcome.Valid() {
+			continue
+		}
+		ct.Name, ct.Role = result.Truncate(ct.Name, maxTitleRunes*2), result.Truncate(ct.Role, maxTitleRunes)
+		ct.Page, ct.Note = result.Truncate(ct.Page, maxCodeRunes), result.Truncate(ct.Note, maxCodeRunes)
+		o.Controls = append(o.Controls, ct)
+	}
+	counts["controls_found"], counts["controls_tried"] = len(o.Controls), result.Tried(o.Controls)
+	addIssues(o, fromCrawl, c.Issues, dir, counts)
+	if c.Error != "" {
+		o.Findings = append(o.Findings, info("The controls were not tried",
+			"August's test agent could not try the app's controls: "+result.CodeSpan(c.Error, maxTextRunes)+". The next run tries again.",
+			"flows", "crawl", "error"))
+	}
+}
+
+// addIssues adds what the agent reported as broken, at most MaxIssues of
+// each part of its job.
+func addIssues(o *Outcome, from source, issues []agentIssue, dir string, counts map[string]int) {
+	issues = issues[:min(len(issues), MaxIssues)]
+	counts["issues"] += len(issues)
+	for _, is := range issues {
+		f := issue(is, from)
+		if shot := image(dir, is.Screenshot); shot != "" {
+			ct, _ := result.ImageType(shot) // image has read it
+			o.Files = append(o.Files, result.File{Kind: client.ArtifactKindScreenshot, Path: shot, ContentType: ct})
+			f.EvidenceFiles = []string{shot}
+		}
+		o.Findings = append(o.Findings, f)
+	}
 }
 
 // addReplay adds one replayed flow, if it is one the run asked for.
@@ -362,16 +473,7 @@ func addExplore(o *Outcome, e *agentExplore, dir string, req Request, counts map
 		o.Drafts = append(o.Drafts, draft)
 	}
 	counts["drafts"] = len(o.Drafts)
-	counts["issues"] = min(len(e.Issues), MaxIssues)
-	for _, is := range e.Issues[:counts["issues"]] {
-		f := issue(is)
-		if shot := image(dir, is.Screenshot); shot != "" {
-			ct, _ := result.ImageType(shot) // image has read it
-			o.Files = append(o.Files, result.File{Kind: client.ArtifactKindScreenshot, Path: shot, ContentType: ct})
-			f.EvidenceFiles = []string{shot}
-		}
-		o.Findings = append(o.Findings, f)
-	}
+	addIssues(o, fromExplore, e.Issues, dir, counts)
 	if e.Error != "" {
 		o.Findings = append(o.Findings, info("Exploring stopped early",
 			"August's test agent stopped exploring the app on an error: "+result.CodeSpan(e.Error, maxTextRunes)+
@@ -386,8 +488,30 @@ func addExplore(o *Outcome, e *agentExplore, dir string, req Request, counts map
 	}
 }
 
-// issue is a bug the model reported while exploring.
-func issue(is agentIssue) result.Finding {
+// sureness is how sure an issue is, and the words that say so.
+func sureness(is agentIssue, from source) (confidence float32, words string) {
+	where := "Seen on " + result.CodeSpan(is.URL, 200) + " while trying every control"
+	switch from {
+	case fromExplore:
+		return 0.5, "Reported by August's test agent while exploring " + result.CodeSpan(is.URL, 200) + "; check it before acting on it."
+	case fromAPI:
+		where = "Seen while checking the backend with changed requests"
+	case fromCrawl:
+	}
+	switch rp := is.Reproduction; {
+	case rp == nil && is.Confidence > 0.5:
+		return 0.9, where + "."
+	case rp == nil:
+		return 0.5, where + "; check it before acting on it."
+	case rp.Failures > 0:
+		return 0.9, where + ", and again on a second try."
+	}
+	return 0.5, where + ". It did not happen again on a second try."
+}
+
+// issue is a bug the model reported while exploring, or one the crawl or a
+// backend check saw.
+func issue(is agentIssue, from source) result.Finding {
 	sev := is.Severity
 	if !slices.Contains(result.Severities(), sev) {
 		sev = client.SeverityMedium
@@ -396,8 +520,8 @@ func issue(is agentIssue) result.Finding {
 	if title == "" {
 		title = "Issue found while exploring"
 	}
-	detail := result.Truncate(is.Detail, maxTextRunes) + "\n\nReported by August's test agent while exploring " +
-		result.CodeSpan(is.URL, 200) + "; check it before acting on it."
+	confidence, by := sureness(is, from)
+	detail := result.Truncate(is.Detail, maxTextRunes) + "\n\n" + by
 	steps := make([]string, 0, len(is.Steps))
 	for _, st := range is.Steps[:min(len(is.Steps), 30)] {
 		if b, err := json.Marshal(st); err == nil {
@@ -410,9 +534,9 @@ func issue(is agentIssue) result.Finding {
 		loc.Url = &u
 	}
 	return result.Finding{NewFinding: client.NewFinding{
-		Phase: client.PhaseFlows, Kind: client.FindingKindBug, Severity: sev, Confidence: 0.5,
+		Phase: client.PhaseFlows, Kind: client.FindingKindBug, Severity: sev, Confidence: confidence, Reproduction: is.Reproduction,
 		Title: result.Truncate(title, maxTitleRunes), Detail: &detail, ReproSteps: &steps, Location: loc,
-		Fingerprint: result.Fingerprint("flows", "explore", strings.ToLower(title), urlPath(is.URL)),
+		Fingerprint: result.Fingerprint("flows", string(from), strings.ToLower(title), urlPath(is.URL)),
 	}}
 }
 

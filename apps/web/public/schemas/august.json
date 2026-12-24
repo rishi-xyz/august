@@ -173,6 +173,34 @@
         "^x-": {}
       },
       "properties": {
+        "api": {
+          "additionalProperties": false,
+          "description": "API checks the backend with changed copies of what the pages asked of it.",
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "enabled": {
+              "description": "Enabled turns it on (default true).",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "crawl": {
+          "additionalProperties": false,
+          "description": "Crawl tries every control the app shows.",
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "enabled": {
+              "description": "Enabled turns it on (default true).",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
         "explore": {
           "additionalProperties": false,
           "description": "Explore configures exploration beyond known flows.",
@@ -184,6 +212,7 @@
               "type": "boolean"
             },
             "ignore_paths": {
+              "description": "IgnorePaths are left alone, by the crawl too; ** matches anything.",
               "items": {
                 "pattern": "^/([^/]|$)",
                 "type": "string"

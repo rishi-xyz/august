@@ -24,6 +24,10 @@ type Run struct {
 	Findings []Finding
 	// Flows are the browser flows the run replayed or explored.
 	Flows []Flow
+	// Controls are the app's links, buttons and fields, and how trying each went.
+	Controls []Control
+	// Routes are the app's backend routes, and how checking each went.
+	Routes []Route
 	// Files are the run's other artifacts: videos, traces, HARs, logs, SARIF.
 	Files []File
 	// FailOn is the least severe finding that fails the run; empty means

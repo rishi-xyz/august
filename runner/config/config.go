@@ -101,8 +101,12 @@ type Report struct {
 // Flows configures the AI test agent.
 type Flows struct {
 	// Impact tests the flows a change touches (default true).
-	Impact        *bool    `yaml:"impact"`
-	Smoke         []string `yaml:"smoke"`
+	Impact *bool    `yaml:"impact"`
+	Smoke  []string `yaml:"smoke"`
+	// Crawl tries every control the app shows.
+	Crawl Switch `yaml:"crawl"`
+	// API checks the backend with changed copies of what the pages asked of it.
+	API           Switch   `yaml:"api"`
 	Explore       Explore  `yaml:"explore"`
 	MaskSelectors []string `yaml:"mask_selectors"`
 }
@@ -111,10 +115,20 @@ type Flows struct {
 // touches; it does unless flows.impact is false.
 func (f Flows) ImpactEnabled() bool { return f.Impact == nil || *f.Impact }
 
+// Switch turns on a part of the flows phase that needs no model.
+type Switch struct {
+	// Enabled turns it on (default true).
+	Enabled *bool `yaml:"enabled"`
+}
+
+// On reports whether it is on: always, unless enabled is false.
+func (s Switch) On() bool { return s.Enabled == nil || *s.Enabled }
+
 // Explore configures exploration beyond known flows.
 type Explore struct {
-	Enabled     *bool    `yaml:"enabled"`
-	MaxFlows    int      `yaml:"max_flows"`
+	Enabled  *bool `yaml:"enabled"`
+	MaxFlows int   `yaml:"max_flows"`
+	// IgnorePaths are left alone, by the crawl too; ** matches anything.
 	IgnorePaths []string `yaml:"ignore_paths"`
 }
 

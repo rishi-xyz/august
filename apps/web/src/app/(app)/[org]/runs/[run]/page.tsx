@@ -9,6 +9,7 @@ import { PhaseWaterfall } from "@/components/runs/phase-waterfall";
 import { RunFacts } from "@/components/runs/run-facts";
 import { RunFindings } from "@/components/runs/run-findings";
 import { RunFlows } from "@/components/runs/run-flows";
+import { RunControls, RunRoutes } from "@/components/runs/run-tried";
 import { StopRunButton } from "@/components/runs/stop-run-button";
 import { runStatusLook } from "@/components/status-pill";
 import { toneClassName } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ import { isUnresolved } from "@/lib/findings";
 import { can } from "@/lib/rbac";
 import { canStop, flowsToShow, isLive, runRef, runVerdict, serverNow } from "@/lib/runs";
 import { isId } from "@/lib/search-params";
+import { triedControls, triedRoutes } from "@/lib/tried";
 
 /** Page title. */
 export const metadata: Metadata = { title: "Run" };
@@ -95,11 +97,13 @@ async function RunPage({ params }: Props) {
           <RunFlows runHref={runHref} flows={flows} />
         </Panel>
       ) : null}
+      <RunControls controls={triedControls(phases)} />
+      <RunRoutes routes={triedRoutes(phases)} />
     </>
   );
 }
 
-/** `/[org]/runs/[run]`: one run, updating live: how it went, the screenshots behind that, findings, timeline and flows. */
+/** `/[org]/runs/[run]`: one run, updating live: how it went, the screenshots behind that, findings, timeline, flows, controls and backend routes. */
 export default function RunDetailPage({ params }: Props) {
   return (
     <Suspense fallback={<PageSkeleton />}>

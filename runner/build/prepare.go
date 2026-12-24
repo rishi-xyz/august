@@ -18,14 +18,16 @@ func Prepare(root *os.Root, c config.Config) (Request, error) {
 	b := c.App.Build
 	switch {
 	case b.Dockerfile != "":
-		return Request{Context: repo.Tar(root, "ctx", builderUID, builderUID, nil), Dockerfile: b.Dockerfile}, nil
+		return Request{Context: repo.Tar(root, "ctx", builderUID, builderUID, nil, repo.DockerIgnore(root, "", b.Dockerfile)), Dockerfile: b.Dockerfile}, nil
 	case b.Preset != "":
 		file, err := detect.Dockerfile(root.FS(), c)
 		if err != nil {
 			return Request{}, &Error{Reason: err.Error()}
 		}
 		extra := map[string]string{detect.PresetDockerfile: file}
-		return Request{Context: repo.Tar(root, "ctx", builderUID, builderUID, extra), Dockerfile: detect.PresetDockerfile}, nil
+		// Presets install packages themselves; those of this machine may not even run in the image.
+		ignore := repo.DockerIgnore(root, "", detect.PresetDockerfile, "**/node_modules")
+		return Request{Context: repo.Tar(root, "ctx", builderUID, builderUID, extra, ignore), Dockerfile: detect.PresetDockerfile}, nil
 	case b.Compose != "":
 		return Request{}, errors.New("build: a compose app is built per service (ForService)")
 	}
@@ -35,8 +37,9 @@ func Prepare(root *os.Root, c config.Config) (Request, error) {
 // ForService makes the build request for a compose service built from the
 // repository. The caller closes Context.
 func ForService(root *os.Root, b compose.Build) Request {
+	file := path.Join(b.Context, b.Dockerfile)
 	return Request{
-		Context:    repo.Tar(root, "ctx", builderUID, builderUID, nil),
-		Dockerfile: path.Join(b.Context, b.Dockerfile), Dir: b.Context, Args: b.Args,
+		Context:    repo.Tar(root, "ctx", builderUID, builderUID, nil, repo.DockerIgnore(root, b.Context, file)),
+		Dockerfile: file, Dir: b.Context, Args: b.Args,
 	}
 }

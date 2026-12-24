@@ -41,7 +41,11 @@ func origin(t *testing.T) (url, first, second string) {
 
 func write(t *testing.T, dir, name, body string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -113,7 +117,7 @@ func TestTar(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	got := headers(t, Tar(root, "ctx", 1000, 1000, map[string]string{"app.txt": "replaced", ".august.Dockerfile": "FROM x"}))
+	got := headers(t, Tar(root, "ctx", 1000, 1000, map[string]string{"app.txt": "replaced", ".august.Dockerfile": "FROM x"}, nil))
 	if h := got["ctx/.august.Dockerfile"]; h == nil || h.Uid != 1000 {
 		t.Errorf("extra file = %+v", h)
 	}

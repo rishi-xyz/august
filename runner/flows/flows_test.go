@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -33,6 +34,7 @@ type fakeSandbox struct {
 	job             []byte
 	exec            sandbox.ExecSpec
 	exit            int
+	timedOut        bool
 	out             []byte
 }
 
@@ -56,7 +58,7 @@ func (f *fakeSandbox) CopyIn(_ context.Context, _ sandbox.Container, _ string, r
 func (f *fakeSandbox) Exec(_ context.Context, _ sandbox.Container, e sandbox.ExecSpec) (sandbox.ExecResult, error) {
 	f.exec = e
 	_, _ = io.WriteString(e.Stdout, "agent log line\n")
-	return sandbox.ExecResult{ExitCode: f.exit}, nil
+	return sandbox.ExecResult{ExitCode: f.exit, TimedOut: f.timedOut}, nil
 }
 
 func (f *fakeSandbox) CopyOut(context.Context, sandbox.Container, string) (io.ReadCloser, error) {
@@ -320,6 +322,80 @@ func runExplore(t *testing.T) (*fakeSandbox, *Outcome) {
 		t.Fatalf("started %+v; want the gateway, then the agent", sb.started)
 	}
 	return sb, o
+}
+
+// TestRunCrawl checks that the controls the agent tried and what broke
+// reach the outcome without a model, bounded, and that an agent killed
+// halfway keeps what it had saved.
+func TestRunCrawl(t *testing.T) {
+	t.Parallel()
+	issue := func(title string, failures int) map[string]any {
+		return map[string]any{
+			"title": title, "severity": "high", "detail": "It broke.", "url": "http://app:3000/a", "steps": []any{},
+			"reproduction": map[string]any{"attempts": 1, "failures": failures},
+		}
+	}
+	sb := &fakeSandbox{timedOut: true, out: outTar(t, map[string]any{
+		"replays": []any{},
+		"crawl": map[string]any{
+			"controls": []any{
+				map[string]any{"name": "Save", "role": "button", "page": "/a", "outcome": "worked"},
+				map[string]any{"name": "Docs", "role": "link", "page": "/a", "outcome": "skipped", "note": "leads outside the app"},
+				map[string]any{"name": "Forged", "role": "button", "page": "/a", "outcome": "<b>"},
+			},
+			"issues": []any{issue("POST /save answered 500", 1), issue("Uncaught error: once", 0)},
+			"stop":   "done",
+		},
+		"api": map[string]any{
+			"routes": []any{
+				map[string]any{"route": "POST /api/save", "kind": "request", "tried": 9, "outcome": "failed"},
+				map[string]any{"route": "say", "kind": "message", "tried": 0, "outcome": "skipped", "note": "time ran out"},
+				map[string]any{"route": "forged", "kind": "<b>", "outcome": "held"},
+			},
+			"issues": []any{
+				map[string]any{"title": "DELETE /a works without signing in", "severity": "medium", "url": "http://app:3000/a"},
+				map[string]any{"title": "move can stop the whole app", "severity": "high", "url": "http://app:3000", "confidence": 1},
+			},
+			"stop": "stopped",
+		},
+	})}
+	o, err := Run(t.Context(), sb, Request{
+		AgentImage: "agent:test", AppURL: "http://app:3000", OutDir: t.TempDir(), Crawl: true, API: true, IgnorePaths: []string{"/admin/**"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var j job
+	if err := json.Unmarshal(sb.job, &j); err != nil || !j.Crawl || !j.API || len(j.IgnorePaths) != 1 {
+		t.Errorf("job = %s (%v); want a crawl that leaves /admin alone", sb.job, err)
+	}
+	checkTried(t, o)
+	var got []string
+	for _, f := range o.Findings {
+		got = append(got, fmt.Sprintf("%s %.1f", f.Title, f.Confidence))
+	}
+	if want := []string{
+		"POST /save answered 500 0.9", "Uncaught error: once 0.5",
+		"DELETE /a works without signing in 0.5", "move can stop the whole app 0.9", "The test agent did not finish 1.0",
+	}; !slices.Equal(got, want) {
+		t.Errorf("findings = %q; want %q", got, want)
+	}
+}
+
+// checkTried checks the controls and routes of TestRunCrawl's outcome: those
+// with an unknown outcome or kind are gone, the rest is counted.
+func checkTried(t *testing.T, o *Outcome) {
+	t.Helper()
+	if len(o.Controls) != 2 || result.Tried(o.Controls) != 1 {
+		t.Errorf("controls = %+v; want the two with a known outcome, one tried", o.Controls)
+	}
+	if len(o.Routes) != 2 {
+		t.Errorf("routes = %+v; want the two of a known kind", o.Routes)
+	}
+	sum := *o.Event.Summary
+	if sum["controls_found"] != 2 || sum["controls_tried"] != 1 || sum[ControlsKey] == nil || sum[RoutesKey] == nil || sum["routes_checked"] != 1 || o.Event.Status != client.PhaseStatusFailed {
+		t.Errorf("event = %+v", o.Event)
+	}
 }
 
 // TestRunOutOfTime checks that the agent is told to stop before it would be

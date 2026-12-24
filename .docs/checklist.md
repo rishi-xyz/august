@@ -70,6 +70,10 @@
 - [x] 4.10 Selectable model providers (free, cheap, local; [ADR-0012](decisions/0012-model-providers.md)): (a) control plane, CLI and Action ✓ · (b) per-org settings API ✓ · (c) settings page ✓
 - [x] 4.11 See a first run: exploring is captured like a replay (screenshots, video, trace, logs) and attached to its draft; `make dev` starts everything locally ✓
 - [x] 4.12 First run on a real app: builds that install packages work (E-028), and exploring that runs out of time keeps its work and says so (E-029) ✓
+- [x] 4.13 Crawl: every button, link and field is tried without a model; what broke becomes findings, and the run page lists what was and was not tried ([test-agent](03-architecture/test-agent.md#crawl)) ✓
+- [x] 4.14 Backend checks: what the pages ask of the backend is sent again with bad input, signed out and as another user, Socket.IO messages included ([test-agent](03-architecture/test-agent.md#backend-checks)) ✓
+- [x] 4.15 Faster, more honest exploring: several steps per reply, no thinking on local models, a flow needs an assertion and is replayed before it is proposed ✓
+- [x] 4.16 First run on a normal web app (sign-in, database, API routes): the crawl waits for slow answers and leaves closed drawers alone, no false alarms about sign-in routes or preloaded pages, builds follow `.dockerignore` ✓
 
 ## Phase 5: Dashboard and landing page
 - [x] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)

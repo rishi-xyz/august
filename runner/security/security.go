@@ -148,7 +148,7 @@ func (t tool) run(ctx context.Context, sb sandbox.Sandbox, root *os.Root) (Resul
 // copyIn gives the scanner the checkout, under srcDir, and its own files.
 func (t tool) copyIn(ctx context.Context, sb sandbox.Sandbox, c sandbox.Container, root *os.Root) error {
 	if t.checkout {
-		src := repo.Tar(root, strings.TrimPrefix(srcDir, workDir+"/"), scanUID, scanUID, nil)
+		src := repo.Tar(root, strings.TrimPrefix(srcDir, workDir+"/"), scanUID, scanUID, nil, nil)
 		err := sb.CopyIn(ctx, c, workDir, src)
 		_ = src.Close()
 		if err != nil {

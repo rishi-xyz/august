@@ -42,7 +42,8 @@ func app(t *testing.T) *os.Root {
 }
 
 // cfg tests app with its suite and no scanners (their images are large;
-// runner/security tests them).
+// runner/security tests them), and no crawl: it needs the agent's image,
+// and runner/flows tests it.
 func cfg() config.Config {
 	off := false
 	return config.Config{
@@ -52,6 +53,7 @@ func cfg() config.Config {
 			Health: config.Health{Path: "/health", Timeout: config.Duration(time.Minute)},
 		},
 		Tests:    []config.Suite{{Name: "unit", Run: "echo '" + junit + "' > report.xml", Report: config.Report{Format: "junit", Path: "report.xml"}}},
+		Flows:    config.Flows{Crawl: config.Switch{Enabled: &off}, API: config.Switch{Enabled: &off}},
 		Security: config.Security{Static: &off, Dynamic: config.DynamicOff},
 	}
 }

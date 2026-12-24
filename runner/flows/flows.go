@@ -1,7 +1,7 @@
 // Package flows is the flows phase of a run (phase 3,
 // .docs/03-architecture/test-phases.md): it starts August's test agent in
 // the run's sandbox, hands it a job (replay the approved flows with
-// healing, then explore), and turns what it wrote back into findings, flow
+// healing, try every control, then explore), and turns what it wrote back into findings, flow
 // runs, healed versions and drafts. Healed versions and drafts are
 // proposals: they wait for a person's review, and nothing here approves
 // them. The agent acts only on the browser inside the sandbox; its model
@@ -108,9 +108,15 @@ type Request struct {
 	// Coverage records which sources each replay executed (Replay.Coverage),
 	// for impact mode.
 	Coverage bool
+	// Crawl tries every control the app shows; it needs no LLM.
+	Crawl bool
+	// API checks the backend with what the pages asked of it; it needs no LLM.
+	API bool
 	// Explore, when set, explores for new flows (needs LLM).
 	Explore *Explore
-	LLM     *LLM
+	// IgnorePaths are left alone by crawling and exploring.
+	IgnorePaths []string
+	LLM         *LLM
 	// OutDir is the local directory the agent's files are copied to.
 	OutDir string
 	// Redact removes the run's secrets from the agent's files. The agent
@@ -128,7 +134,7 @@ type Request struct {
 // key, the gateway), runs the job and reads the result. A job that fails
 // becomes an info finding; errors are the sandbox's.
 func Run(ctx context.Context, sb sandbox.Sandbox, req Request) (*Outcome, error) {
-	if len(req.Replay) == 0 && (req.Explore == nil || req.LLM == nil) {
+	if len(req.Replay) == 0 && !req.Crawl && (req.Explore == nil || req.LLM == nil) {
 		return skipped(), nil
 	}
 	gw, stop, err := startGateway(ctx, sb, req)
@@ -168,15 +174,27 @@ func Run(ctx context.Context, sb sandbox.Sandbox, req Request) (*Outcome, error)
 	case err != nil:
 		return nil, fmt.Errorf("run the agent: %w", err)
 	case res.TimedOut:
-		return failed(fmt.Sprintf("it took longer than %s", timeout), log.String()), nil
+		return salvage(ctx, sb, agent, req, failed(fmt.Sprintf("it took longer than %s", timeout), log.String())), nil
 	case res.ExitCode != 0:
-		return failed(fmt.Sprintf("it exited with code %d", res.ExitCode), log.String()), nil
+		return salvage(ctx, sb, agent, req, failed(fmt.Sprintf("it exited with code %d", res.ExitCode), log.String())), nil
 	}
 	out, err := copyOut(ctx, sb, agent, req)
 	if err != nil {
 		return failed(err.Error(), log.String()), nil
 	}
 	return out, nil
+}
+
+// salvage is what an agent that did not finish had saved by then, with the
+// finding of why it ended; just the latter when it had saved nothing.
+func salvage(ctx context.Context, sb sandbox.Sandbox, agent sandbox.Container, req Request, why *Outcome) *Outcome {
+	out, err := copyOut(ctx, sb, agent, req)
+	if err != nil {
+		return why
+	}
+	out.Findings = append(out.Findings, why.Findings...)
+	out.Event.Status = why.Event.Status
+	return out
 }
 
 // timeLimit is when the agent must stop exploring by itself, for a job killed
@@ -230,7 +248,10 @@ type job struct {
 	Replay        []client.ReplayFlow `json:"replay"`
 	Heal          bool                `json:"heal"`
 	Coverage      bool                `json:"coverage"`
+	Crawl         bool                `json:"crawl"`
+	API           bool                `json:"api"`
 	Explore       *jobExplore         `json:"explore,omitempty"`
+	IgnorePaths   []string            `json:"ignore_paths"`
 }
 
 type jobLLM struct {
@@ -248,6 +269,7 @@ func newJob(req Request, g *gateway, limit time.Duration) job {
 	j := job{
 		BaseURL: req.AppURL, OutDir: outDir, Vars: Vars(req.Users), MaskSelectors: nonNil(req.MaskSelectors),
 		StepTimeoutMs: req.StepTimeout.Milliseconds(), TimeLimitMs: limit.Milliseconds(), Replay: nonNil(req.Replay), Heal: req.Heal && g != nil, Coverage: req.Coverage,
+		Crawl: req.Crawl, API: req.API, IgnorePaths: nonNil(req.IgnorePaths),
 	}
 	if g != nil {
 		j.LLM = &jobLLM{APIURL: g.url, RunID: g.runID, Models: g.models}

@@ -47,8 +47,9 @@ func (r *run) tests(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 // self-hosted run does not have.
 const noImpact = "self-hosted run: every approved flow"
 
-// flows replays the approved flows and explores (phase 3). Only a run
-// that uploads has approved flows; only one with a model (the control
+// flows replays the approved flows, tries every control and explores
+// (phase 3). Only a run that uploads has approved flows; only one with a
+// model (the control
 // plane's gateway, or the customer's key) heals and explores.
 func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result) error {
 	r.begin(ctx, client.PhaseFlows)
@@ -68,6 +69,7 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 		AgentImage: r.o.AgentImage, ToolImage: r.o.RunnerImage, AppURL: booted.URL, Users: booted.Users,
 		MaskSelectors: cfg.MaskSelectors, Heal: true, Coverage: r.sess != nil,
 		OutDir: filepath.Join(r.o.OutDir, flowsDir), Redact: r.redact,
+		Crawl: cfg.Crawl.On(), API: cfg.API.On(), IgnorePaths: cfg.Explore.IgnorePaths,
 	}
 	known := make([]string, 0, len(approved))
 	for _, p := range sel.Run {
@@ -91,6 +93,8 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 	}
 	r.out.Findings = append(r.out.Findings, out.Findings...)
 	r.out.Flows = append(r.out.Flows, out.Flows...)
+	r.out.Controls = append(r.out.Controls, out.Controls...)
+	r.out.Routes = append(r.out.Routes, out.Routes...)
 	r.out.Files = append(r.out.Files, out.Files...)
 	r.phase(ctx, out.Event)
 	if r.sess != nil {

@@ -121,11 +121,13 @@ export async function runStep(page: Page, step: Step, ctx: StepContext): Promise
     await page.goto(url.href);
     return { ...step, url: url.pathname + url.search + url.hash };
   }
-  const target = await resolve(page, step.target, ctx.timeout, ctx.lenient);
+  const timeout = await patience(page, ctx.timeout);
+  const target = await resolve(page, step.target, timeout, ctx.lenient);
   const loc = locate(page, target);
-  const opts = { timeout: ctx.timeout };
+  const opts = { timeout };
   switch (step.action) {
     case "click":
+      await freePointer(page);
       await loc.click(opts);
       break;
     case "fill":
@@ -142,10 +144,47 @@ export async function runStep(page: Page, step: Step, ctx: StepContext): Promise
       await loc.waitFor({ state: "visible", ...opts });
       break;
     case "assert_text":
-      await assertText(loc, step.text, ctx.timeout);
+      await assertText(loc, step.text, timeout);
       break;
   }
   return { ...step, target };
+}
+
+/** How many frames a click may take: Playwright waits for the page to draw at every stage of it. */
+const CLICK_FRAMES = 25;
+/** The longest wait for one step on a page that draws slowly. */
+const MAX_PATIENCE = 15_000;
+
+/**
+ * How long a step may take on page: ms, or longer when the page draws slowly.
+ * A sandbox has no graphics card, so a 3D page may draw 2 frames a second,
+ * and a click that works there takes several seconds.
+ */
+async function patience(page: Page, ms: number): Promise<number> {
+  const frame = await page
+    .evaluate<number>(
+      `new Promise((ok) => {
+        const start = performance.now();
+        let left = 3;
+        const next = () => (--left > 0 ? requestAnimationFrame(next) : ok((performance.now() - start) / 3));
+        requestAnimationFrame(next);
+        setTimeout(() => ok(0), 3000);
+      })`,
+    )
+    .catch(() => 0);
+  return Math.max(ms, Math.min(Math.round(frame * CLICK_FRAMES), MAX_PATIENCE));
+}
+
+/**
+ * Releases the pointer when the page locked it, as a person does with Esc:
+ * while a 3D view holds it, every click lands on that view.
+ */
+async function freePointer(page: Page): Promise<void> {
+  await page.evaluate(`document.pointerLockElement && new Promise((ok) => {
+    document.addEventListener("pointerlockchange", ok, { once: true });
+    document.exitPointerLock();
+    setTimeout(ok, 500);
+  })`);
 }
 
 /** Waits up to timeout ms for loc's text to contain want. */

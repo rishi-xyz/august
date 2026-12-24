@@ -55,6 +55,10 @@ type preset struct {
 	// structured means the provider enforces output_config.format. The
 	// others ignore it, so the schema goes into the prompt (Provider.Structured).
 	structured bool
+	// quick turns the model's thinking off unless a request asks for it. On
+	// one laptop's graphics card it was most of every step's time: 23 to 35
+	// seconds with it, 4 to 5 without.
+	quick bool
 }
 
 // noKey is sent to servers that need no key: the SDK requires one.
@@ -65,7 +69,7 @@ var presets = map[string]preset{
 	ProviderOpenRouter: {baseURL: "https://openrouter.ai/api", reportsCost: true},
 	ProviderDeepSeek:   {baseURL: "https://api.deepseek.com/anthropic", models: deepSeekModels, prices: deepSeekPrices},
 	ProviderKimi:       {baseURL: "https://api.moonshot.ai/anthropic"},
-	ProviderOllama:     {baseURL: "http://localhost:11434", key: noKey, free: true},
+	ProviderOllama:     {baseURL: "http://localhost:11434", key: noKey, free: true, quick: true},
 	ProviderCustom:     {key: noKey},
 }
 
@@ -117,7 +121,8 @@ type Provider struct {
 	// Structured means replies follow output_config.format.
 	Structured bool
 
-	key string
+	quick bool
+	key   string
 	// prices holds each of Models; a missing one is priced by the reply.
 	prices   map[string]Model
 	settings Settings
@@ -133,7 +138,7 @@ func NewProvider(s Settings) (*Provider, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: provider %q is not one of %s", ErrSettings, s.Provider, strings.Join(ProviderNames(), ", "))
 	}
-	p := &Provider{Name: s.Provider, Structured: pre.structured, key: s.Key, settings: s}
+	p := &Provider{Name: s.Provider, Structured: pre.structured, quick: pre.quick, key: s.Key, settings: s}
 	if p.key == "" {
 		p.key = pre.key
 	}

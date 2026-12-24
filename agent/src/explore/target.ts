@@ -92,15 +92,23 @@ function nearly(page: Page, t: Target): Locator | undefined {
   return t.kind === "text" ? page.getByText(want) : undefined;
 }
 
+/** The role and accessible name of loc's element, as its line of the page snapshot says: `- button "🎨 Create a room"`. */
+export async function roleAndName(loc: Locator): Promise<{ role: string; name?: string }> {
+  let line = ((await loc.ariaSnapshot()).split("\n")[0] ?? "").replace(/^- /, "");
+  // YAML quotes a line with special characters whole.
+  if (line.startsWith("'")) line = line.replace(/^'|':?$/g, "").replaceAll("''", "'");
+  const [, role = "", name] = /^([\w-]+)(?: ("(?:[^"\\]|\\.)*"))?/.exec(line) ?? [];
+  return { role, ...(name !== undefined && { name: JSON.parse(name) as string }) };
+}
+
 /** t with the real name or text of loc's element; undefined unless that names exactly one. */
 async function corrected(page: Page, t: Target, loc: Locator): Promise<Target | undefined> {
   if ((await loc.count()) !== 1) return undefined;
   let real: Target;
   if (t.kind === "role") {
-    // The element's line of the snapshot: `- button "🎨 Create a room"`.
-    const name = /"(?:[^"\\]|\\.)*"/.exec((await loc.ariaSnapshot()).split("\n")[0] ?? "")?.[0];
-    if (name === undefined) return undefined;
-    real = { ...t, name: JSON.parse(name) as string };
+    const { name } = await roleAndName(loc);
+    if (!name) return undefined;
+    real = { ...t, name };
   } else {
     real = { ...t, value: (await loc.innerText()).replace(/\s+/g, " ").trim() };
   }

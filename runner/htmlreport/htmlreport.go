@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"time"
 
@@ -56,7 +57,21 @@ var page = template.Must(template.New("report").Funcs(template.FuncMap{
 	"when":     when,
 	"base":     filepath.Base,
 	"mul100":   func(f float32) float32 { return f * 100 },
+	"tried":    result.Tried,
+	"counts":   counts,
 }).Parse(pageSource))
+
+// counts are the plain values of a phase's summary; the lists in it, such
+// as the controls, have their own place in the report.
+func counts(summary *map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range *summary {
+		if reflect.ValueOf(v).Kind() != reflect.Slice {
+			out[k] = v
+		}
+	}
+	return out
+}
 
 // view is what the template renders.
 type view struct {

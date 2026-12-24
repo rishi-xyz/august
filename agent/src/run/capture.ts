@@ -62,12 +62,25 @@ export function blurScript(selectors: readonly string[]): string {
 });`;
 }
 
+/** Takes masked screenshots of page: password fields and selectors are covered. False when it could not be shot. */
+export function shooter(
+  page: Page,
+  selectors: readonly string[],
+  timeout: number,
+): (path: string) => Promise<boolean> {
+  const mask = [...ALWAYS_MASKED, ...selectors].map((m) => page.locator(m));
+  return (path) =>
+    page
+      .screenshot({ path, mask, timeout })
+      .then(() => true)
+      .catch(() => false);
+}
+
 /** Runs work in a fresh browser context, recording it into o.outDir. */
 export async function capture<T>(
   o: CaptureOptions,
   work: (c: Capture) => Promise<T>,
 ): Promise<Captured<T>> {
-  const masked = [...ALWAYS_MASKED, ...(o.maskSelectors ?? [])];
   const file = (name: string) => join(o.outDir, name);
   await mkdir(o.outDir, { recursive: true });
 
@@ -82,11 +95,7 @@ export async function capture<T>(
   const consoleLines: string[] = [];
   page.on("console", (m) => consoleLines.push(`[${m.type()}] ${m.text()}`));
   page.on("pageerror", (e) => consoleLines.push(`[pageerror] ${e.message}`));
-  const shoot = (path: string) =>
-    page
-      .screenshot({ path, mask: masked.map((m) => page.locator(m)), timeout: o.timeout })
-      .then(() => true)
-      .catch(() => false);
+  const shoot = shooter(page, o.maskSelectors ?? [], o.timeout);
 
   const start = Date.now();
   let value: T;

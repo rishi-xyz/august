@@ -21,7 +21,34 @@ const at = (dir: string) => ({
 
 const role = (value: string, name: string) => ({ kind: "role", value, name });
 
+/** finish_flow until it is taken without an assertion at the end, which these flows are not about. */
+const insist = (input: { name: string; description: string }) =>
+  Array.from({ length: 3 }, () => ({ tool: "finish_flow", input }));
+
 describe("explore", () => {
+  it("does several steps of one reply, up to one that fails, and asks for a check at the end", async () => {
+    const seen = (name: string) => ({
+      tool: "assert_visible",
+      input: { target: role("heading", name) },
+    });
+    const finish = { tool: "finish_flow", input: { name: "Open projects", description: "d" } };
+    const open = { tool: "click", input: { target: role("link", "Projects") } };
+    const { llm, requests } = scripted([
+      [open, finish],
+      [seen("Nowhere"), { tool: "goto", input: { url: "/" } }],
+      [seen("Projects"), finish],
+      "DONE",
+    ]);
+    const { flows } = await explore({ ...at("batch"), llm, timeout: 300 });
+    expect(flows[0]?.draft.steps.map((s) => s.action)).toEqual(["goto", "click", "assert_visible"]);
+    const results = (i: number) =>
+      lastUserBlocks(requests[i] ?? {}).flatMap((b) =>
+        b.content === undefined ? [] : [b.content],
+      );
+    expect(results(1)[1]).toContain("not finished: end with assert_visible");
+    expect(results(2)[1]).toBe("not run: the step before it failed");
+  });
+
   it("records a flow, its script and its graph", async () => {
     const { llm, requests } = scripted([
       { tool: "click", input: { target: role("link", "Projects") } },
@@ -110,7 +137,7 @@ describe("explore", () => {
       press(role("button", "delete 42")),
       press({ kind: "text", value: "Delete 42" }),
       press(role("button", "Delete")), // part of the name: refused
-      { tool: "finish_flow", input: { name: "Delete", description: "d" } },
+      ...insist({ name: "Delete", description: "d" }),
       "DONE",
     ]);
     const { flows } = await explore({ ...at("symbols"), llm, timeout: 500 });
@@ -136,7 +163,7 @@ describe("explore", () => {
       },
       { tool: "click", input: { target: role("button", "Sign in") } },
       { tool: "wait_for", input: { target: { kind: "role", value: "status" } } },
-      { tool: "finish_flow", input: { name: "Sign in", description: "An admin signs in." } },
+      ...insist({ name: "Sign in", description: "An admin signs in." }),
       "DONE",
     ]);
 
@@ -156,7 +183,7 @@ describe("explore", () => {
     const { llm } = scripted([
       { tool: "click", input: { target: role("link", "Projects") } },
       { tool: "goto", input: { url: `${env.app.url}/projects?tab=1` } },
-      { tool: "finish_flow", input: { name: "Open projects", description: "d" } },
+      ...insist({ name: "Open projects", description: "d" }),
       "DONE",
     ]);
     const { flows } = await explore({ ...at("replayed"), llm });
@@ -181,7 +208,7 @@ describe("explore", () => {
       "DONE", // mid-flow: this flow is dropped
       { tool: "click", input: { target: role("link", "Nowhere") } },
       projects,
-      { tool: "finish_flow", input: { name: "Open projects", description: "d" } },
+      ...insist({ name: "Open projects", description: "d" }),
       "DONE",
     ]);
     const { outDir } = at("captured");
@@ -214,7 +241,7 @@ describe("explore", () => {
         input: { target: { kind: "label", value: "Password" }, value: "x" },
       },
       { tool: "click", input: { target: role("button", "Sign in") } },
-      { tool: "finish_flow", input: { name: "Sign in", description: "d" } },
+      ...insist({ name: "Sign in", description: "d" }),
     ];
     const { llm } = scripted([...signIn, "DONE"]);
     const cookies: number[] = [];
@@ -247,12 +274,12 @@ describe("explore", () => {
       ["goto", true],
       ["click", true],
     ]);
-  }, 20_000);
+  });
 
   it("stops at the caps and when the budget is spent, keeping what it found", async () => {
     const click = { tool: "click", input: { target: role("link", "Projects") } };
     const back = { tool: "goto", input: { url: "/" } };
-    const finish = { tool: "finish_flow", input: { name: "Open projects", description: "d" } };
+    const finish = insist({ name: "Open projects", description: "d" });
     const issue = {
       tool: "report_issue",
       input: { title: "Broken", severity: "high", detail: "It broke." },
@@ -269,7 +296,7 @@ describe("explore", () => {
       flows: [{ draft: { name: "Unfinished flow 1" } }],
     });
 
-    const { llm } = scripted([click, issue, finish, "BUDGET"]);
+    const { llm } = scripted([click, issue, ...finish, "BUDGET"]);
     const spent = await explore({ ...at("spent"), llm });
     expect(spent.stop).toBe("budget");
     expect(spent.flows.map((f) => f.draft.name)).toEqual(["Open projects"]);

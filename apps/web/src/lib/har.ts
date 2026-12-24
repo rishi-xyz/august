@@ -1,3 +1,5 @@
+import { prop } from "./loose";
+
 /** One request of a network log. */
 export interface HarRequest {
   method: string;
@@ -6,12 +8,6 @@ export interface HarRequest {
   status: number;
   /** How long it took, in milliseconds. */
   time: number;
-}
-
-type Loose = Record<string, unknown>;
-
-function prop(value: unknown, key: string): unknown {
-  return typeof value === "object" && value !== null ? (value as Loose)[key] : undefined;
 }
 
 function num(value: unknown): number {

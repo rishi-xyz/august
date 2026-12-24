@@ -10,6 +10,7 @@ import { PhaseWaterfall } from "./phase-waterfall";
 import { RunFacts } from "./run-facts";
 import { RunFindings } from "./run-findings";
 import { RunFlows } from "./run-flows";
+import { RunControls, RunRoutes } from "./run-tried";
 import { RunsTable } from "./runs-table";
 
 const now = runStart + 60_000;
@@ -130,6 +131,34 @@ describe("RunFindings", () => {
     ]) {
       expect(html).toContain(text);
     }
+  });
+});
+
+describe("RunControls", () => {
+  it("counts what was tried and shows what needs a look before what worked", () => {
+    const base = { kind: "textbox", page: "/cart" };
+    const html = renderToStaticMarkup(
+      <RunControls
+        controls={[
+          { ...base, name: "Coupon", outcome: "failed", note: "something covers it" },
+          { ...base, name: "Partner", outcome: "skipped" },
+          { ...base, name: "Pay", outcome: "worked" },
+        ]}
+      />,
+    );
+    expect(html).toContain("tried 2 of the 3 it found, without AI. 1 worked.");
+    expect(html).toContain("something covers it");
+    expect(html).toContain("text field");
+    expect(html.indexOf("Partner")).toBeLessThan(html.indexOf("<details"));
+    expect(html.indexOf(">Pay<")).toBeGreaterThan(html.indexOf("<details"));
+    expect(renderToStaticMarkup(<RunControls controls={[]} />)).toBe("");
+
+    const backend = renderToStaticMarkup(
+      <RunRoutes routes={[{ name: "POST /api/orders", kind: "request", outcome: "failed" }]} />,
+    );
+    expect(backend).toContain("Problem found");
+    expect(backend).toContain("sent 1 of your");
+    expect(backend).not.toContain("<details");
   });
 });
 

@@ -89,6 +89,15 @@ func TestDockerfileFailure(t *testing.T) {
 	}
 }
 
+// TestBlockerDiskFull: a full disk is not blamed on the Dockerfile.
+func TestBlockerDiskFull(t *testing.T) {
+	t.Parallel()
+	b := (&Error{Reason: "failed to solve: mkdir /home/user/new-1: no space left on device"}).Blocker("Dockerfile")
+	if !strings.Contains(b.Title, "disk filled up") || strings.Contains(b.SuggestedFix, "Dockerfile") {
+		t.Errorf("blocker = %+v", b)
+	}
+}
+
 // TestPull pulls an image through the builder: it runs under the sandbox's
 // own name, and a reference that could inject build steps is refused.
 func TestPull(t *testing.T) {

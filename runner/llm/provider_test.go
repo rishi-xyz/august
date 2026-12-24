@@ -2,8 +2,10 @@ package llm_test
 
 import (
 	"errors"
+	"io"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -179,6 +181,39 @@ func TestCheckOffersOnlyConfiguredModels(t *testing.T) {
 	for _, model := range []string{"claude-sonnet-5-5", "deepseek-v4-pro", ""} {
 		if _, err := p.Check([]byte(strings.Replace(request, "claude-sonnet-5-5", model, 1))); !errors.Is(err, llm.ErrInvalid) {
 			t.Errorf("%q: %v", model, err)
+		}
+	}
+}
+
+// TestCheckTurnsThinkingOff checks that a local model answers without
+// thinking first, unless asked to, and that no other provider's request is
+// touched.
+func TestCheckTurnsThinkingOff(t *testing.T) {
+	t.Parallel()
+	const plain, thinks = `{"model":"m","max_tokens":9}`, `{"model":"m","max_tokens":9,"thinking":{"type":"enabled","budget_tokens":5}}`
+	for _, tc := range []struct{ provider, body, want string }{
+		{llm.ProviderOllama, plain, `{"max_tokens":9,"model":"m","thinking":{"type":"disabled"}}`},
+		{llm.ProviderOllama, thinks, thinks},
+		{llm.ProviderCustom, plain, plain},
+	} {
+		var sent string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			sent = string(b)
+			w.WriteHeader(http.StatusBadRequest)
+		}))
+		p, err := llm.NewProvider(llm.Settings{Provider: tc.provider, BaseURL: srv.URL, Model: "m", Prices: map[string]llm.TokenPrice{"m": {}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := p.Check([]byte(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = llm.NewClient(p).Forward(t.Context(), req)
+		srv.Close()
+		if sent != tc.want {
+			t.Errorf("%s forwards %s; want %s", tc.provider, sent, tc.want)
 		}
 	}
 }

@@ -27,6 +27,7 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "prettier": "catalog:",
+    "socket.io": "4.8.4",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

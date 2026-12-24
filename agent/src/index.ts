@@ -21,6 +21,24 @@ export {
   type Purpose,
 } from "./llm/gateway";
 export {
+  checkApi,
+  type ApiIssue,
+  type ApiOptions,
+  type ApiResult,
+  type RouteResult,
+} from "./api/check";
+export { Traffic } from "./api/traffic";
+export {
+  crawl,
+  MAX_CONTROLS,
+  type ControlOutcome,
+  type ControlResult,
+  type CrawlIssue,
+  type CrawlOptions,
+  type CrawlResult,
+  type CrawlStop,
+} from "./crawl/crawl";
+export {
   explore,
   MAX_FLOWS,
   MAX_STEPS,

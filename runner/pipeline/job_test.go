@@ -21,7 +21,7 @@ import (
 	"github.com/august-dev/august/runner/testbox"
 )
 
-// appYAML is cfg() as august.yml, with explore off (there is no model).
+// appYAML is cfg() as august.yml, with explore off too (there is no model).
 // Its suite prints the secret STRIPE_KEY and puts it in its report.
 const appYAML = `version: 1
 app:
@@ -36,6 +36,8 @@ tests:
       echo '` + junit + `' | sed "s/got 1/got $STRIPE_KEY/" > report.xml
     report: {format: junit, path: report.xml}
 flows:
+  crawl: {enabled: false}
+  api: {enabled: false}
   explore: {enabled: false}
 security: {static: false, dynamic: off}
 `
