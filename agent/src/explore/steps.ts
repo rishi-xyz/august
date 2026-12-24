@@ -59,6 +59,8 @@ export interface StepContext {
   vars: Readonly<Record<string, string>>;
   /** How long a step waits for its element, in ms. */
   timeout: number;
+  /** Correct a target whose name is wrong only in symbols or case. For exploring; a replay must notice a renamed element. */
+  lenient?: boolean;
 }
 
 /** A step that could not run; its message is for the model. */
@@ -119,7 +121,7 @@ export async function runStep(page: Page, step: Step, ctx: StepContext): Promise
     await page.goto(url.href);
     return { ...step, url: url.pathname + url.search + url.hash };
   }
-  const target = await resolve(page, step.target, ctx.timeout);
+  const target = await resolve(page, step.target, ctx.timeout, ctx.lenient);
   const loc = locate(page, target);
   const opts = { timeout: ctx.timeout };
   switch (step.action) {

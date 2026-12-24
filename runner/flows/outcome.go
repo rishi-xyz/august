@@ -378,6 +378,12 @@ func addExplore(o *Outcome, e *agentExplore, dir string, req Request, counts map
 				". Flows it recorded before are kept; the next run explores again.",
 			"flows", "explore", "error"))
 	}
+	if e.Stop == "time" {
+		o.Findings = append(o.Findings, info("Exploring ran out of time",
+			"August's test agent was still exploring the app when its time was up, so parts of the app were not tried. "+
+				"What it recorded is kept. A faster model gets further.",
+			"flows", "explore", "time"))
+	}
 }
 
 // issue is a bug the model reported while exploring.

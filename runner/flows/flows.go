@@ -33,7 +33,8 @@ import (
 
 // Limits of the phase.
 const (
-	// DefaultTimeout bounds the agent's whole job.
+	// DefaultTimeout bounds the agent's whole job. Exploring stops itself
+	// a little earlier (timeLimit), so what it found is saved.
 	DefaultTimeout = 15 * time.Minute
 	// MaxOutputBytes caps what the agent may write (videos, traces, HARs,
 	// screenshots); a larger output is refused, not cut.
@@ -143,7 +144,11 @@ func Run(ctx context.Context, sb sandbox.Sandbox, req Request) (*Outcome, error)
 		return nil, fmt.Errorf("start the agent: %w", err)
 	}
 	defer func() { _ = sb.Remove(context.WithoutCancel(ctx), agent) }()
-	job, err := json.Marshal(newJob(req, gw))
+	timeout := req.Timeout
+	if timeout == 0 {
+		timeout = DefaultTimeout
+	}
+	job, err := json.Marshal(newJob(req, gw, timeLimit(timeout)))
 	if err != nil {
 		return nil, fmt.Errorf("encode the agent's job: %w", err)
 	}
@@ -151,10 +156,6 @@ func Run(ctx context.Context, sb sandbox.Sandbox, req Request) (*Outcome, error)
 		return nil, fmt.Errorf("copy the job into the agent: %w", err)
 	}
 	var log result.LogTail
-	timeout := req.Timeout
-	if timeout == 0 {
-		timeout = DefaultTimeout
-	}
 	env := map[string]string{"NODE_USE_ENV_PROXY": "1"}
 	if gw != nil {
 		env[tokenEnv] = gw.token
@@ -177,6 +178,10 @@ func Run(ctx context.Context, sb sandbox.Sandbox, req Request) (*Outcome, error)
 	}
 	return out, nil
 }
+
+// timeLimit is when the agent must stop exploring by itself, for a job killed
+// after timeout: a fifteenth is left to write its recordings.
+func timeLimit(timeout time.Duration) time.Duration { return timeout - timeout/15 }
 
 // gateway is where the agent sends model calls.
 type gateway struct {
@@ -220,6 +225,7 @@ type job struct {
 	Vars          map[string]string   `json:"vars"`
 	MaskSelectors []string            `json:"mask_selectors"`
 	StepTimeoutMs int64               `json:"step_timeout_ms,omitempty"`
+	TimeLimitMs   int64               `json:"time_limit_ms"`
 	LLM           *jobLLM             `json:"llm,omitempty"`
 	Replay        []client.ReplayFlow `json:"replay"`
 	Heal          bool                `json:"heal"`
@@ -238,10 +244,10 @@ type jobExplore struct {
 	Known    []string `json:"known"`
 }
 
-func newJob(req Request, g *gateway) job {
+func newJob(req Request, g *gateway, limit time.Duration) job {
 	j := job{
 		BaseURL: req.AppURL, OutDir: outDir, Vars: Vars(req.Users), MaskSelectors: nonNil(req.MaskSelectors),
-		StepTimeoutMs: req.StepTimeout.Milliseconds(), Replay: nonNil(req.Replay), Heal: req.Heal && g != nil, Coverage: req.Coverage,
+		StepTimeoutMs: req.StepTimeout.Milliseconds(), TimeLimitMs: limit.Milliseconds(), Replay: nonNil(req.Replay), Heal: req.Heal && g != nil, Coverage: req.Coverage,
 	}
 	if g != nil {
 		j.LLM = &jobLLM{APIURL: g.url, RunID: g.runID, Models: g.models}

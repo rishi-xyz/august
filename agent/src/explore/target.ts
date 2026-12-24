@@ -72,21 +72,67 @@ export function targetCode(t: Target): string {
   }
 }
 
+/**
+ * A pattern for want that ignores case and everything but letters and
+ * digits: models drop the emoji and symbols of a name ("🎨 Create a room").
+ * Undefined when want has neither.
+ */
+function loosely(want: string): RegExp | undefined {
+  const words = want.match(/[\p{L}\p{N}]+/gu);
+  if (words === null) return undefined;
+  const other = "[^\\p{L}\\p{N}]";
+  return new RegExp(`^${other}*${words.join(`${other}+`)}${other}*$`, "iu");
+}
+
+/** What finds t's element by a name or text that is only nearly right, for the kinds a person reads. */
+function nearly(page: Page, t: Target): Locator | undefined {
+  const want = loosely(t.kind === "role" ? (t.name ?? "") : t.value);
+  if (want === undefined) return undefined;
+  if (t.kind === "role") return page.getByRole(t.value as Role, { name: want });
+  return t.kind === "text" ? page.getByText(want) : undefined;
+}
+
+/** t with the real name or text of loc's element; undefined unless that names exactly one. */
+async function corrected(page: Page, t: Target, loc: Locator): Promise<Target | undefined> {
+  if ((await loc.count()) !== 1) return undefined;
+  let real: Target;
+  if (t.kind === "role") {
+    // The element's line of the snapshot: `- button "🎨 Create a room"`.
+    const name = /"(?:[^"\\]|\\.)*"/.exec((await loc.ariaSnapshot()).split("\n")[0] ?? "")?.[0];
+    if (name === undefined) return undefined;
+    real = { ...t, name: JSON.parse(name) as string };
+  } else {
+    real = { ...t, value: (await loc.innerText()).replace(/\s+/g, " ").trim() };
+  }
+  return (await locate(page, real).count()) === 1 ? real : undefined;
+}
+
 /** A target that matched no element or several. */
 export class AmbiguousTarget extends Error {}
 
 /**
  * Waits up to timeout ms for t to match, then requires exactly one element,
  * and returns the most stable unique target for it: t itself, or the
- * element's test ID when t ranks below one (text or CSS).
+ * element's test ID when t ranks below one (text or CSS). With lenient, a
+ * name wrong only in its symbols or case is corrected when one element fits.
  */
-export async function resolve(page: Page, t: Target, timeout: number): Promise<Target> {
+export async function resolve(
+  page: Page,
+  t: Target,
+  timeout: number,
+  lenient = false,
+): Promise<Target> {
   const loc = locate(page, t);
-  await loc
+  const near = lenient ? nearly(page, t) : undefined;
+  await (near ? loc.or(near) : loc)
     .first()
     .waitFor({ state: "attached", timeout })
     .catch(() => undefined);
   const count = await loc.count();
+  if (count === 0 && near !== undefined) {
+    const real = await corrected(page, t, near);
+    if (real !== undefined) return resolve(page, real, timeout);
+  }
   if (count !== 1) {
     throw new AmbiguousTarget(
       `${targetCode(t)} matches ${String(count)} elements; name exactly one (add a role name, or use a label or test ID)`,

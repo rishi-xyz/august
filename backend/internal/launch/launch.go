@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
@@ -93,11 +94,36 @@ func (d *Docker) Close() error { return d.api.Close() }
 // Name is run's job container.
 func Name(run store.Run) string { return "august-job-" + run.ID.String() }
 
+// removeTimeout bounds how long Launch waits for an earlier job to be gone.
+const removeTimeout = 30 * time.Second
+
+// remove removes the container called name, if there is one. A job that is
+// ending removes itself, and the daemon refuses a second removal until that
+// is done, so remove waits for it.
+func (d *Docker) remove(ctx context.Context, name string) error {
+	ctx, cancel := context.WithTimeout(ctx, removeTimeout)
+	defer cancel()
+	for {
+		_, err := d.api.ContainerRemove(ctx, name, client.ContainerRemoveOptions{Force: true})
+		if err == nil || cerrdefs.IsNotFound(err) {
+			return nil
+		}
+		if !cerrdefs.IsConflict(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // Launch starts run's job with token. A job left from an earlier launch of
 // the run is removed first: its token was replaced.
 func (d *Docker) Launch(ctx context.Context, run store.Run, token string) error {
 	name := Name(run)
-	if _, err := d.api.ContainerRemove(ctx, name, client.ContainerRemoveOptions{Force: true}); err != nil && !cerrdefs.IsNotFound(err) {
+	if err := d.remove(ctx, name); err != nil {
 		return fmt.Errorf("remove the earlier job: %w", err)
 	}
 	if err := docker.EnsureImage(ctx, d.api, d.cfg.JobImage); err != nil {

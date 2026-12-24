@@ -67,6 +67,8 @@ export const Job = z
     mask_selectors: z.array(z.string()).default([]),
     /** How long a step waits for its element; absent: the agent's default. */
     step_timeout_ms: z.int().min(100).max(120_000).optional(),
+    /** How long the job may take; exploring, which comes last, stops itself in time to be saved. */
+    time_limit_ms: z.int().min(1).optional(),
     /** The gateway, without its token (from the environment); absent: no model. */
     llm: z
       .object({
@@ -152,13 +154,19 @@ export interface JobDeps {
 
 /** Runs a job: replays its flows (healing them) and explores. */
 export async function runJob(job: Job, deps: JobDeps): Promise<JobResult> {
+  const start = Date.now();
   const replays: ReplayOutcome[] = [];
   for (const [i, flow] of job.replay.entries()) {
     replays.push(await replay(job, deps, flow, `replay-${String(i + 1).padStart(3, "0")}`));
   }
   const result: JobResult = { replays };
   if (job.explore !== undefined && deps.llm !== undefined) {
-    result.explore = await exploreApp(job, deps.llm, deps.browser, job.explore);
+    result.explore = await exploreApp(job, deps.llm, deps.browser, {
+      ...job.explore,
+      ...(job.time_limit_ms !== undefined && {
+        timeLimitMs: Math.max(1, job.time_limit_ms - (Date.now() - start)),
+      }),
+    });
   }
   return result;
 }
@@ -234,7 +242,7 @@ async function exploreApp(
   job: Job,
   llm: LLM,
   browser: Browser,
-  o: NonNullable<Job["explore"]>,
+  o: NonNullable<Job["explore"]> & { timeLimitMs?: number },
 ): Promise<ExploreOutcome> {
   try {
     const r = await explore({
@@ -246,6 +254,7 @@ async function exploreApp(
       vars: job.vars,
       known: o.known,
       maxFlows: o.max_flows,
+      ...(o.timeLimitMs !== undefined && { timeLimitMs: o.timeLimitMs }),
       ...(job.step_timeout_ms !== undefined && { timeout: job.step_timeout_ms }),
     });
     return {

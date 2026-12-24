@@ -27,8 +27,12 @@ export type MessageParams = Omit<Anthropic.MessageCreateParamsNonStreaming, "mod
 
 /** Sends the agent's model calls. */
 export interface LLM {
-  /** Sends one Messages request with the model for purpose. */
-  message(purpose: Purpose, params: MessageParams): Promise<Anthropic.Message>;
+  /** Sends one Messages request with the model for purpose; signal gives it up with an APIUserAbortError. */
+  message(
+    purpose: Purpose,
+    params: MessageParams,
+    signal?: AbortSignal,
+  ): Promise<Anthropic.Message>;
 }
 
 /** Where the gateway is and how to reach it. */
@@ -57,10 +61,10 @@ export function gatewayLLM(o: GatewayOptions): LLM {
     ...(o.fetch && { fetch: o.fetch }),
   });
   return {
-    message: (purpose, params) =>
+    message: (purpose, params, signal) =>
       client.messages.create(
         { ...params, model: o.models[purpose] },
-        { headers: { [PURPOSE_HEADER]: purpose } },
+        { headers: { [PURPOSE_HEADER]: purpose }, ...(signal && { signal }) },
       ),
   };
 }

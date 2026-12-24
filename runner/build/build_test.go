@@ -57,12 +57,13 @@ func TestDockerfile(t *testing.T) {
 	req := checkout(t, map[string]string{
 		"msg.txt": "built in the sandbox\n",
 		"Dockerfile": "FROM busybox:1.37.0\nCOPY msg.txt /msg\n" +
-			"RUN ! wget -q -T 5 -O /dev/null http://example.org/ && echo blocked > /egress\n" +
+			"RUN wget -q -T 20 -O /dev/null http://dl-cdn.alpinelinux.org/alpine/ && echo registry > /egress\n" +
+			"RUN ! wget -T 5 -O /dev/null http://example.org/ 2> /log && grep -q ' 403 ' /log && echo blocked >> /egress\n" +
 			"CMD [\"sleep\", \"3600\"]\n",
 	}, nil)
 	app := buildAndStart(t, s, req)
-	if code, out, _ := sandboxtest.Sh(t, s, app, "cat /msg /egress"); code != 0 || out != "built in the sandbox\nblocked\n" {
-		t.Errorf("built image: %d %q; want the copied file and a build step that could not reach example.org", code, out)
+	if code, out, _ := sandboxtest.Sh(t, s, app, "cat /msg /egress"); code != 0 || out != "built in the sandbox\nregistry\nblocked\n" {
+		t.Errorf("built image: %d %q; want the copied file, a build step that reached a registry, and one the proxy kept from example.org", code, out)
 	}
 	if code, _, _ := sandboxtest.Sh(t, s, app, "wget -q -T 5 -O /dev/null http://registry-1.docker.io/v2/"); code == 0 {
 		t.Error("the app reached a registry after the build")

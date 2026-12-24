@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
+	"net/netip"
 	"path"
 	"regexp"
 	"slices"
@@ -150,7 +152,10 @@ func run(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container, file, dir
 	// Build steps get the build proxy. A build argument naming another
 	// proxy changes nothing: the builder is on the internal network and can
 	// reach the build proxy only.
-	proxy := "http://egress-build:3128"
+	proxy, err := proxyURL(ctx, sb, b)
+	if err != nil {
+		return err
+	}
 	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
 		args = append(args, "--opt", "build-arg:"+k+"="+proxy)
 	}
@@ -166,6 +171,23 @@ func run(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container, file, dir
 		return &Error{Reason: failure(log.String()), Log: log.String()}
 	}
 	return nil
+}
+
+// proxyURL is the build proxy by address. BuildKit gives build steps public
+// name servers in place of the sandbox's, so they cannot look up its name.
+func proxyURL(ctx context.Context, sb sandbox.Sandbox, b sandbox.Container) (string, error) {
+	const name = "egress-build"
+	var out bytes.Buffer
+	res, err := sb.Exec(ctx, b, sandbox.ExecSpec{Cmd: []string{"getent", "hosts", name}, Stdout: &out, Timeout: 10 * time.Second})
+	if err != nil {
+		return "", fmt.Errorf("look up the build proxy: %w", err)
+	}
+	addr, _, _ := strings.Cut(strings.TrimSpace(out.String()), " ")
+	ip, err := netip.ParseAddr(addr)
+	if res.ExitCode != 0 || err != nil {
+		return "", fmt.Errorf("look up the build proxy: %s has no address in the sandbox", name)
+	}
+	return "http://" + net.JoinHostPort(ip.String(), "3128"), nil
 }
 
 // failure picks BuildKit's error line out of the log.

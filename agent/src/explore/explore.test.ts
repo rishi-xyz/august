@@ -103,6 +103,30 @@ describe("explore", () => {
     expect(r.stop).toBe("done");
   });
 
+  it("corrects a name wrong only in its symbols, and replays the real one strictly", async () => {
+    const press = (target: object) => ({ tool: "click", input: { target } });
+    const { llm } = scripted([
+      { tool: "goto", input: { url: "/projects/42" } },
+      press(role("button", "delete 42")),
+      press({ kind: "text", value: "Delete 42" }),
+      press(role("button", "Delete")), // part of the name: refused
+      { tool: "finish_flow", input: { name: "Delete", description: "d" } },
+      "DONE",
+    ]);
+    const { flows } = await explore({ ...at("symbols"), llm, timeout: 500 });
+    const real = '🗑 Delete "42"';
+    const steps = flows[0]?.draft.steps ?? [];
+    expect(steps.slice(1)).toEqual([
+      { action: "click", target: role("button", real) },
+      { action: "click", target: { kind: "text", value: real } },
+    ]);
+    const replays = (s: typeof steps) =>
+      runFlow({ ...at("symbols-replay"), steps: s, timeout: 500 });
+    expect((await replays(steps)).status).toBe("passed");
+    const renamed = { kind: "role", value: "button", name: "Delete 42" } as const;
+    expect((await replays([...steps, { action: "click", target: renamed }])).status).toBe("failed");
+  });
+
   it("never shows the model a variable's value", async () => {
     const { llm, requests } = scripted([
       { tool: "goto", input: { url: "/login" } },
@@ -208,6 +232,23 @@ describe("explore", () => {
     expect(cookies.slice(-2)).toEqual([1, 0]);
   });
 
+  it("keeps the steps so far, with their screenshots, when time runs out during a model call", async () => {
+    const click = { tool: "click", input: { target: role("link", "Projects") } };
+    const late = await explore({
+      ...at("late"),
+      llm: scripted([click, "HANG"]).llm,
+      timeLimitMs: 3_000,
+    });
+    expect(late).toMatchObject({
+      stop: "time",
+      flows: [{ draft: { name: "Unfinished flow 1" }, run: { status: "passed" } }],
+    });
+    expect(late.flows[0]?.run.steps.map((s) => [s.action, s.screenshot !== undefined])).toEqual([
+      ["goto", true],
+      ["click", true],
+    ]);
+  }, 20_000);
+
   it("stops at the caps and when the budget is spent, keeping what it found", async () => {
     const click = { tool: "click", input: { target: role("link", "Projects") } };
     const back = { tool: "goto", input: { url: "/" } };
@@ -223,7 +264,10 @@ describe("explore", () => {
       maxSteps: 2,
       maxFlows: 1,
     });
-    expect(capped).toMatchObject({ stop: "flow_cap", flows: [] });
+    expect(capped).toMatchObject({
+      stop: "flow_cap",
+      flows: [{ draft: { name: "Unfinished flow 1" } }],
+    });
 
     const { llm } = scripted([click, issue, finish, "BUDGET"]);
     const spent = await explore({ ...at("spent"), llm });

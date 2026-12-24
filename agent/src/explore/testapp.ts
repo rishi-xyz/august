@@ -17,7 +17,7 @@ import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll } from "vitest";
 
 const page = (title: string, body: string) =>
-  `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
+  `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
 
 const PAGES: Record<string, string> = {
   "/": page("Home", `<h1>Home</h1><nav><a href="/projects">Projects</a></nav>`),
@@ -39,7 +39,7 @@ const PAGES: Record<string, string> = {
       });
     </script>`,
   ),
-  "/projects/42": page("Project 42", `<h1>Project 42</h1>`),
+  "/projects/42": page("Project 42", `<h1>Project 42</h1><button>🗑 Delete "42"</button>`),
   "/bundle": page("Bundle", `<h1>Bundle</h1><script src="/app.js"></script>`),
   "/login": page(
     "Sign in",

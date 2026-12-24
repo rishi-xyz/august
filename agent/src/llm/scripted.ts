@@ -1,12 +1,12 @@
 /**
  * A scripted model for tests: answers in order with tool calls, "DONE" (a
- * text reply), or "BUDGET" (the gateway's 403), behind the real gateway
+ * text reply), "HANG" (no answer until given up on), or "BUDGET" (the gateway's 403), behind the real gateway
  * client, and keeps every request body.
  */
 import { gatewayLLM, type LLM } from "./gateway";
 
 /** One scripted answer. */
-export type Reply = { tool: string; input: unknown } | "DONE" | "BUDGET";
+export type Reply = { tool: string; input: unknown } | "DONE" | "HANG" | "BUDGET";
 
 /**
  * A model that answers with replies in order, behind the real gateway
@@ -19,6 +19,13 @@ export function scripted(replies: Reply[]): { llm: LLM; requests: Record<string,
   const fetch = (_: string | URL | Request, init?: RequestInit) => {
     requests.push(JSON.parse(init?.body as string) as Record<string, unknown>);
     const r = replies[n++] ?? "DONE";
+    if (r === "HANG") {
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    }
     if (r === "BUDGET") {
       return Promise.resolve(Response.json({ detail: "budget spent" }, { status: 403 }));
     }

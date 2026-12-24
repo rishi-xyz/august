@@ -12,12 +12,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/august-dev/august/runner/boot"
 	"github.com/august-dev/august/runner/client"
 	"github.com/august-dev/august/runner/llm"
+	"github.com/august-dev/august/runner/result"
 	"github.com/august-dev/august/runner/sandbox"
 )
 
@@ -295,7 +297,7 @@ func runExplore(t *testing.T) (*fakeSandbox, *Outcome) {
 				},
 			}},
 			"issues": []any{map[string]any{"title": "Broken  link", "severity": "nonsense", "detail": "404", "url": "http://app:3000/a?b=1", "steps": []any{}, "screenshot": "issue-001.png"}},
-			"stop":   "done",
+			"stop":   "time",
 		},
 	},
 		entry{name: "explore-001/step-000.png", body: png},
@@ -318,6 +320,26 @@ func runExplore(t *testing.T) (*fakeSandbox, *Outcome) {
 		t.Fatalf("started %+v; want the gateway, then the agent", sb.started)
 	}
 	return sb, o
+}
+
+// TestRunOutOfTime checks that the agent is told to stop before it would be
+// killed, and that a run it could not finish says so.
+func TestRunOutOfTime(t *testing.T) {
+	t.Parallel()
+	sb, o := runExplore(t)
+	var j job
+	if err := json.Unmarshal(sb.job, &j); err != nil {
+		t.Fatal(err)
+	}
+	if limit := time.Duration(j.TimeLimitMs) * time.Millisecond; limit != 14*time.Minute || limit >= sb.exec.Timeout {
+		t.Errorf("time limit = %s of %s; want 14m0s, before the agent is killed", limit, sb.exec.Timeout)
+	}
+	if !slices.ContainsFunc(o.Findings, func(f result.Finding) bool { return f.Title == "Exploring ran out of time" }) {
+		t.Errorf("findings = %+v; want one saying time ran out", o.Findings)
+	}
+	if len(o.Drafts) != 1 {
+		t.Errorf("%d drafts; want what was recorded kept", len(o.Drafts))
+	}
 }
 
 func TestRunSelfHostedGateway(t *testing.T) {
@@ -343,7 +365,7 @@ func TestRunSelfHostedGateway(t *testing.T) {
 func TestRunExploreOutcome(t *testing.T) {
 	t.Parallel()
 	_, o := runExplore(t)
-	if len(o.Drafts) != 1 || len(o.Findings) != 1 {
+	if len(o.Drafts) != 1 || len(o.Findings) != 2 {
 		t.Fatalf("drafts %v, findings %+v", o.Drafts, o.Findings)
 	}
 	f := o.Findings[0]

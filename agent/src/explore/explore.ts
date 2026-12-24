@@ -3,8 +3,8 @@
  * "Explore loop"): observe the page, let the model pick the next step from
  * a fixed tool set, validate it, run it with Playwright, and record it.
  * Each conversation records one flow; exploring stops when the model has
- * nothing new to record, a cap is reached, or the run's LLM budget is spent,
- * always returning what was recorded so far. Each flow is captured while it
+ * nothing new to record, a cap is reached, or the run's time or LLM budget is
+ * spent, always returning what was recorded so far. Each flow is captured while it
  * is explored, so a person reviewing the draft sees what the model saw.
  */
 import { mkdir, rm } from "node:fs/promises";
@@ -120,7 +120,7 @@ export interface Issue {
 }
 
 /** Why exploring stopped. */
-export type StopReason = "done" | "flow_cap" | "budget" | "llm_error";
+export type StopReason = "done" | "flow_cap" | "time" | "budget" | "llm_error";
 
 /** What exploring found. */
 export interface ExploreResult {
@@ -140,12 +140,20 @@ export interface ExploreOptions
   known?: string[];
   maxSteps?: number;
   maxFlows?: number;
+  /** Exploring stops by itself after this long, a model call under way included. */
+  timeLimitMs?: number;
 }
 
 /** Explores the app and returns the flows, issues and graph it found. */
 export async function explore(o: ExploreOptions): Promise<ExploreResult> {
-  const ctx: StepContext = { baseURL: o.baseURL, vars: o.vars ?? {}, timeout: o.timeout ?? 5_000 };
+  const ctx: StepContext = {
+    baseURL: o.baseURL,
+    vars: o.vars ?? {},
+    timeout: o.timeout ?? 5_000,
+    lenient: true,
+  };
   const s: Session = { o, ctx, graph: new GraphBuilder(), flows: [], issues: [] };
+  if (o.timeLimitMs !== undefined) s.timeUp = AbortSignal.timeout(o.timeLimitMs);
   await mkdir(o.outDir, { recursive: true });
   const maxFlows = o.maxFlows ?? MAX_FLOWS;
   let stop: StopReason = "flow_cap";
@@ -154,6 +162,10 @@ export async function explore(o: ExploreOptions): Promise<ExploreResult> {
     for (let i = 0; i < maxFlows; i++) {
       if ((await exploreFlow(s, i + 1)) === "done") {
         stop = "done";
+        break;
+      }
+      if (s.timeUp?.aborted) {
+        stop = "time";
         break;
       }
     }
@@ -178,6 +190,8 @@ interface Session {
   graph: GraphBuilder;
   flows: Explored[];
   issues: Issue[];
+  /** Fires when exploring must stop. */
+  timeUp?: AbortSignal;
 }
 
 /** One flow's conversation. */
@@ -202,8 +216,9 @@ interface Taken {
 /**
  * Records at most one flow, the nth, in a fresh conversation and a fresh
  * browser context: replay starts signed out too. Returns "done" when the
- * model has nothing new to record, "next" otherwise (including a flow that
- * hit the step cap, which is dropped with its recording).
+ * model has nothing new to record, "next" otherwise. A flow cut off by a cap
+ * is kept under a name that says so: its recording shows what was tried.
+ * One the model gave up on is dropped with its recording.
  */
 async function exploreFlow(s: Session, n: number): Promise<"done" | "next"> {
   const dir = join(s.o.outDir, `explore-${String(n).padStart(3, "0")}`);
@@ -211,6 +226,12 @@ async function exploreFlow(s: Session, n: number): Promise<"done" | "next"> {
   try {
     const captured = await capture({ ...s.o, ...s.ctx, outDir: dir }, (c) => converse(s, c, dir));
     const { f, end } = captured.value;
+    if (end === "cut" && f.steps.length > 0) {
+      f.named ??= {
+        name: `Unfinished flow ${String(n)}`,
+        description: `Exploring was cut off after ${String(f.steps.length)} steps, so this flow may stop short of a result.`,
+      };
+    }
     if (f.named !== undefined) {
       const taken = fromStart(f);
       const steps = taken.map((t) => t.step);
@@ -223,18 +244,18 @@ async function exploreFlow(s: Session, n: number): Promise<"done" | "next"> {
       });
       kept = true;
     }
-    return end;
+    return end === "done" ? "done" : "next";
   } finally {
     if (!kept) await rm(dir, { recursive: true, force: true });
   }
 }
 
-/** One flow's conversation, up to its end. */
+/** One flow's conversation, up to its end: "cut" when a cap ended it before the model did. */
 async function converse(
   s: Session,
   c: Capture,
   dir: string,
-): Promise<{ f: Flow; end: "done" | "next" }> {
+): Promise<{ f: Flow; end: "done" | "next" | "cut" }> {
   const path = new URL(s.ctx.baseURL).pathname;
   const opening = await take(s, c, dir, 0, { action: "goto", url: path });
   const f: Flow = {
@@ -245,12 +266,8 @@ async function converse(
     steps: [],
   };
   for (let turn = 0; turn < (s.o.maxSteps ?? MAX_STEPS) && f.named === undefined; turn++) {
-    const reply = await s.o.llm.message("explore", {
-      system: [{ type: "text", text: systemPrompt(s), cache_control: { type: "ephemeral" } }],
-      tools: TOOLS,
-      max_tokens: MAX_TOKENS,
-      messages: withCacheBreakpoint(f.messages),
-    });
+    const reply = await nextTurn(s, f);
+    if (reply === undefined) break;
     f.messages.push({ role: "assistant", content: reply.content });
     const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     if (uses.length === 0)
@@ -259,7 +276,27 @@ async function converse(
     for (const use of uses) results.push(await runTool(s, f, use));
     f.messages.push({ role: "user", content: [...results, text(await observe(c.page, s.ctx))] });
   }
-  return { f, end: "next" };
+  return { f, end: f.named === undefined ? "cut" : "next" };
+}
+
+/** The model's next turn in f; undefined when exploring's time is up. */
+async function nextTurn(s: Session, f: Flow): Promise<Anthropic.Message | undefined> {
+  if (s.timeUp?.aborted) return undefined;
+  try {
+    return await s.o.llm.message(
+      "explore",
+      {
+        system: [{ type: "text", text: systemPrompt(s), cache_control: { type: "ephemeral" } }],
+        tools: TOOLS,
+        max_tokens: MAX_TOKENS,
+        messages: withCacheBreakpoint(f.messages),
+      },
+      s.timeUp,
+    );
+  } catch (err) {
+    if (err instanceof Anthropic.APIUserAbortError) return undefined;
+    throw err;
+  }
 }
 
 /** The system prompt with this run's origin, variables and known flows. */
