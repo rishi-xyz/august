@@ -263,16 +263,26 @@ async function runTool(
   if (name === "finish_flow") {
     const args = parsed.data as z.infer<typeof ControlArgs.finish_flow>;
     if (f.steps.length === 0) return result("the flow has no steps yet", true);
-    s.flows.push({ ...args, steps: f.steps, script: flowScript(args.name, f.steps) });
+    const steps = fromStart(f.steps, s.ctx.baseURL);
+    s.flows.push({ ...args, steps, script: flowScript(args.name, steps) });
     f.finished = true;
     return result(`recorded "${args.name}" with ${String(f.steps.length)} steps`);
   }
   if (name === "report_issue") {
     const args = parsed.data as z.infer<typeof ControlArgs.report_issue>;
-    s.issues.push({ ...args, url: s.o.page.url(), steps: [...f.steps] });
+    s.issues.push({ ...args, url: s.o.page.url(), steps: fromStart(f.steps, s.ctx.baseURL) });
     return result("reported");
   }
   return act(s, f, { action: name, ...parsed.data } as Step, result);
+}
+
+/**
+ * steps as they run in a fresh browser, which starts on a blank page:
+ * exploring opened the app before the model's first step, so that comes first.
+ */
+function fromStart(steps: readonly Step[], baseURL: string): Step[] {
+  if (steps[0]?.action === "goto") return [...steps];
+  return [{ action: "goto", url: new URL(baseURL).pathname }, ...steps];
 }
 
 /** Runs one step and records it and its graph edge when it succeeds. */

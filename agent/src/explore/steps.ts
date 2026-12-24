@@ -110,12 +110,14 @@ function appURL(url: string, baseURL: string): string {
 
 /**
  * Runs step on page. Returns the step as it should be recorded: with each
- * target replaced by the most stable unique one for its element.
+ * target replaced by the most stable unique one for its element, and a URL
+ * by its path, because the app has another address in the next run.
  */
 export async function runStep(page: Page, step: Step, ctx: StepContext): Promise<Step> {
   if (step.action === "goto") {
-    await page.goto(appURL(step.url, ctx.baseURL));
-    return step;
+    const url = new URL(appURL(step.url, ctx.baseURL));
+    await page.goto(url.href);
+    return { ...step, url: url.pathname + url.search + url.hash };
   }
   const target = await resolve(page, step.target, ctx.timeout);
   const loc = locate(page, target);

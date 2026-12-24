@@ -29,13 +29,15 @@ services:
       S3_ACCESS_KEY: ${AUGUST_S3_ACCESS_KEY:?}
       S3_SECRET_KEY: ${AUGUST_S3_SECRET_KEY:?}
     # The S3 identity file is written from the environment, so `.env` stays the only source.
+    # -volume.max=0 makes as many volumes as fit the free disk, and a bucket needs
+    # several: small volumes keep uploads working when little disk is free.
     entrypoint: [/bin/sh, -c]
     command:
       - |
         printf '{"identities":[{"name":"august","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' \
           "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
         exec weed server -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0 -volume.max=0 \
-          -master.volumeSizeLimitMB=1024 -s3 -s3.config=/tmp/s3.json
+          -master.volumeSizeLimitMB=64 -s3 -s3.config=/tmp/s3.json
     ports:
       - 127.0.0.1:${AUGUST_S3_PORT:?}:8333
     volumes:

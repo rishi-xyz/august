@@ -166,6 +166,7 @@ func runReplays(t *testing.T) replayed {
 			"artifacts": []any{
 				map[string]any{"kind": "trace", "path": "replay-002/trace.zip"},
 				map[string]any{"kind": "log", "path": "../../etc/passwd"},           // outside the output
+				map[string]any{"kind": "log", "path": "replay-002/console.log"},     // empty
 				map[string]any{"kind": "report", "path": "replay-002/trace.zip"},    // not a kind the agent writes
 				map[string]any{"kind": "screenshot", "path": "replay-002/fake.png"}, // not an image
 			},
@@ -177,6 +178,7 @@ func runReplays(t *testing.T) replayed {
 		entry{name: "replay-001/video.webm", body: []byte("webm")},
 		entry{name: "replay-002/step-002.png", body: png},
 		entry{name: "replay-002/trace.zip", body: []byte("zip")},
+		entry{name: "replay-002/console.log"},
 		entry{name: "replay-002/fake.png", body: []byte("<html>")},
 	)}
 	dir := t.TempDir()

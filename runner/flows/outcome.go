@@ -392,8 +392,9 @@ func artifact(dir string, a agentArtifact) (result.File, bool) {
 	return result.File{Kind: kind, Path: p, ContentType: ct}, ok
 }
 
-// localFile is rel inside dir as a path, if it names a regular file
-// there; "" otherwise.
+// localFile is rel inside dir as a path, if it names a regular file there
+// that is not empty; "" otherwise. A quiet app logs nothing to the console,
+// and the control plane takes no empty artifact.
 func localFile(dir, rel string) string {
 	if rel == "" || !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return ""
@@ -404,7 +405,7 @@ func localFile(dir, rel string) string {
 	}
 	defer func() { _ = root.Close() }()
 	fi, err := root.Lstat(filepath.FromSlash(rel))
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
 		return ""
 	}
 	return filepath.Join(dir, filepath.FromSlash(rel))

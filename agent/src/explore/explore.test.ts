@@ -1,9 +1,13 @@
+import { mkdtemp, rm } from "node:fs/promises";
 import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "playwright";
 
 import { lastUserBlocks, scripted } from "../llm/scripted";
+import { runFlow } from "../run/run";
 import { explore, TOOLS } from "./explore";
 import { pageKey } from "./graph";
 import { flowScript } from "./steps";
@@ -56,8 +60,15 @@ describe("explore", () => {
     expect(flow?.name).toBe("Create a project");
     // The text target was upgraded to the element's test ID; the invalid
     // assertion (empty role name) was refused and not recorded.
-    expect(flow?.steps.map((s) => s.action)).toEqual(["click", "fill", "click", "assert_text"]);
-    expect(flow?.steps[2]).toEqual({
+    expect(flow?.steps.map((s) => s.action)).toEqual([
+      "goto",
+      "click",
+      "fill",
+      "click",
+      "assert_text",
+    ]);
+    expect(flow?.steps[0]).toEqual({ action: "goto", url: "/" });
+    expect(flow?.steps[3]).toEqual({
       action: "click",
       target: { kind: "testId", value: "create-project" },
     });
@@ -126,6 +137,33 @@ describe("explore", () => {
     expect(JSON.stringify(requests)).not.toContain("hunter2-secret");
     expect(JSON.stringify(requests)).toContain("Signed in with {{admin_password}}");
     expect(r.flows[0]?.script).toContain('.fill(vars["admin_password"]);');
+  });
+
+  it("records flows that replay in a fresh browser", async () => {
+    const { llm } = scripted([
+      { tool: "click", input: { target: role("link", "Projects") } },
+      { tool: "goto", input: { url: `${app.url}/projects?tab=1` } },
+      { tool: "finish_flow", input: { name: "Open projects", description: "d" } },
+      "DONE",
+    ]);
+    const { flows } = await explore({ page, baseURL: app.url, llm });
+    const browser = page.context().browser();
+    const steps = flows[0]?.steps;
+    if (!browser || !steps) throw new Error("nothing to replay");
+
+    const outDir = await mkdtemp(join(tmpdir(), "august-explore-"));
+    try {
+      const r = await runFlow({ browser, baseURL: app.url, steps, outDir, timeout: 2_000 });
+      expect(r.steps.map((s) => [s.action, s.status])).toEqual([
+        ["goto", "passed"],
+        ["click", "passed"],
+        ["goto", "passed"],
+      ]);
+      // A path, not this run's address: the next run's app has another one.
+      expect(steps[2]).toEqual({ action: "goto", url: "/projects?tab=1" });
+    } finally {
+      await rm(outDir, { recursive: true });
+    }
   });
 
   it("stops at the caps and when the budget is spent, keeping what it found", async () => {
