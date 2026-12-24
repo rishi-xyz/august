@@ -21,6 +21,7 @@
 - **Built in 5.9:** `/[org]/flows` (flows with the version runs replay, what waits for review and the last result; filter by repository) and `/[org]/flows/[flow]` (one version at a time, `?version=`: its script compared with the version it healed or would replace, covered files, approve for `triage`, export). The flow viewer links to the version it played. Every sidebar entry now has its page, so the `[section]` placeholder is gone.
 - **Built in 5.8:** the setup wizard's "Try it" step: a person boots the proposed file in a sandbox, sees each boot step live (`LiveRun`) and gets the blocker, or that the app boots ([dry runs](../03-architecture/api.md#dry-runs-built-in-58)). The waterfall names the step an unfinished boot is at.
 - **Built in 5.7:** `/[org]/repos/[repo]/secrets` (set, replace, delete; a value is never shown again; names the proposed `august.yml` uses without a value are offered to fill in), `/[org]/settings/runners` (runner tokens; a new one is shown once) and `/[org]/settings/billing` (the plan only, until billing is built). Secrets sit with their repository, not in the settings, because they belong to one.
+- **Built in 4.10:** `/[org]/settings/models` (owners and admins): the model for each task, the org's own provider, key, models and prices, a check of each model, and the way back to August's default. A stored key is never shown.
 - **Built in 5.6:** `/[org]/trends`: figures for the range, one chart per measure (`TrendChart`, our own HTML and SVG, no chart library) and every number in a table. Rates and the median are of runs that passed or failed; a day without any is a gap, not a zero. Free keeps runs for 7 days, so the page says when a range reaches further back.
 - **Built in 5.5:** `/[org]/runs/[run]/flows/[flowRun]`, the flow viewer. It opens on the step that failed, with its screenshot and error; the video moves to the selected step (roughly: a step's place is the sum of the steps before it).
   - Screenshots and video load from `GET …/artifacts/{id}/download` (`artifactHref`), a redirect to storage. Console and network logs are read on the server (`readArtifact`, first 256 KB, HAR up to 5 MB) only when `?show=` asks for them, so storage needs no CORS rule.
@@ -41,7 +42,7 @@
 | `/[org]/trends` | Metrics | Pass rate, flake rate, median duration, cost per run, findings per week; per repo; 7/30/90-day ranges | US-19 |
 | `/[org]/repos/[repo]/setup` | Repo setup wizard | Detection result → proposed `august.yml` diff → secrets → dry run → "create file on GitHub" link | US-3, US-4 |
 | `/[org]/repos/[repo]/secrets` | Repo secrets | Names and dates; set, replace, delete | US-4 |
-| `/[org]/settings/*` | Settings | General, members & invites, GitHub, runners (API tokens), billing (placeholder), sessions | US-5, US-20 |
+| `/[org]/settings/*` | Settings | General, members & invites, GitHub, AI models, runners (API tokens), billing (placeholder), sessions | US-5, US-20 |
 
 ## Data and state
 - Server Components fetch the first render through the generated API client (with the session cookie forwarded).

@@ -55,7 +55,7 @@ From source (Go, see `go.mod`): `go -C runner build -o "$PWD/august" ./cmd/augus
 Secrets are read from the environment only, never from flags, so they stay out of process listings. A malformed `AUGUST_TOKEN` or `AUGUST_API_URL` is a usage error (exit 2) before anything is sent; no message repeats the token.
 
 ### AI models
-August speaks one format, Anthropic's Messages API. Many providers and local servers accept it, so choosing another model is configuration only. The same variables configure `august run` and the control plane.
+August speaks one format, Anthropic's Messages API. Many providers and local servers accept it, so choosing another model is configuration only. The same variables configure `august run` and the control plane, where they are the default: each org can choose its own provider in the dashboard (Settings, AI models).
 
 | Variable | Meaning |
 |---|---|

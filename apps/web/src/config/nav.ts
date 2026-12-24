@@ -43,6 +43,7 @@ export const settingsNav: readonly NavItem[] = [
   { label: "General", segment: "" },
   { label: "Members", segment: "members" },
   { label: "GitHub", segment: "github" },
+  { label: "AI models", segment: "models", capability: "manage_repos" },
   { label: "Runners", segment: "runners", capability: "manage_tokens" },
   { label: "Billing", segment: "billing", capability: "manage_org" },
   { label: "Sessions", segment: "sessions" },

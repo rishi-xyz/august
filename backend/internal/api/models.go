@@ -26,7 +26,7 @@ func (s *Server) GetModels(ctx context.Context, _ GetModelsRequestObject) (GetMo
 	p, row, err := s.Models.Get(ctx, a.Org.ID)
 	if errors.Is(err, models.ErrNone) {
 		// SECURITY: the default's address and key are August's own business.
-		out := ModelSettings{Models: llm.PurposeModels}
+		out := ModelSettings{Models: llm.PurposeModels, Overrides: map[string]string{}, Prices: map[string]ModelPrice{}}
 		if d := s.LLM.Default(); d != nil {
 			name := ModelProvider(d.Name)
 			out.Provider, out.Models = &name, d.Models

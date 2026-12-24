@@ -99,3 +99,13 @@ export type MetricsRange = Schema<"MetricsRange">;
 export type Metrics = Schema<"Metrics">;
 /** How the runs of one period went. */
 export type MetricsPoint = Schema<"MetricsPoint">;
+/** A provider of AI models. */
+export type ModelProvider = Schema<"ModelProvider">;
+/** What a model costs, in USD per million tokens. */
+export type ModelPrice = Schema<"ModelPrice">;
+/** Whose AI models an org's runs use. */
+export type ModelSettings = Schema<"ModelSettings">;
+/** A choice of an org's own provider and models. */
+export type PutModels = Schema<"PutModels">;
+/** Whether one model works with August. */
+export type ModelCheck = Schema<"ModelCheck">;

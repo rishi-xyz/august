@@ -59,6 +59,9 @@ func TestModelSettings(t *testing.T) {
 	if m, raw := e.get(t); m.Own || m.Provider == nil || m.Models["judge"] != "claude-haiku-5-5" || strings.Contains(raw, e.def.URL.Host) {
 		t.Errorf("default: %s", raw)
 	}
+	if _, raw := e.get(t); strings.Contains(raw, "null") {
+		t.Errorf("a missing map must be {}: %s", raw)
+	}
 	if got := e.as(t, e.owner, req{method: "POST", path: modelsPath + "/check"}); got != http.StatusConflict {
 		t.Errorf("check without own models: %d", got)
 	}
