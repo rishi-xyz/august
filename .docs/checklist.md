@@ -68,6 +68,7 @@
 - [x] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
 - [x] 4.9 Run pipeline: `august run` drives one run end to end (config → clone → boot → tests → flows: explore/replay/heal → security → events, artifacts, results), and the cloud `Launcher` starts it in the run's sandbox in place of `NoSandbox`
 - [x] 4.10 Selectable model providers (free, cheap, local; [ADR-0012](decisions/0012-model-providers.md)): (a) control plane, CLI and Action ✓ · (b) per-org settings API ✓ · (c) settings page ✓
+- [x] 4.11 See a first run: exploring is captured like a replay (screenshots, video, trace, logs) and attached to its draft; `make dev` starts everything locally ✓
 
 ## Phase 5: Dashboard and landing page
 - [x] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)

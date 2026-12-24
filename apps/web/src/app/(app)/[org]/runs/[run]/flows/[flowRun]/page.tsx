@@ -68,7 +68,8 @@ async function FlowViewer({
             <Badge tone={tone} icon={<Icon className="size-3.5" />}>
               {label}
             </Badge>
-            {flowModes[flow.mode]} from version {flow.flow_version}
+            {flowModes[flow.mode]} {flow.mode === "explore" ? "as" : "from"} version{" "}
+            {flow.flow_version}
             {flow.duration_ms === undefined ? "" : ` in ${formatDuration(flow.duration_ms)}`}
           </span>
         }

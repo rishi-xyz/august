@@ -17,10 +17,12 @@ import (
 
 	"github.com/august-dev/august/runner/client"
 	"github.com/august-dev/august/runner/config"
+	"github.com/august-dev/august/runner/flows"
 	"github.com/august-dev/august/runner/htmlreport"
 	"github.com/august-dev/august/runner/sandbox/docker/dockertest"
 	"github.com/august-dev/august/runner/sandbox/sandboxtest"
 	"github.com/august-dev/august/runner/testbox"
+	"github.com/august-dev/august/runner/upload"
 )
 
 // junit is a report with one passing and one failing test.
@@ -128,6 +130,9 @@ type fakeAPI struct {
 	paths   []string
 	events  []client.RunnerEvent
 	results client.RunnerResults
+	// saved is each draft's version, runs the flow runs recorded.
+	saved []client.FlowVersion
+	runs  []client.FlowRunReport
 }
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +162,14 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "/results"):
 		_ = json.NewDecoder(r.Body).Decode(&f.results)
 		_ = json.NewEncoder(w).Encode(client.RunnerOutcome{Status: client.RunStatusBlocked, Findings: 1, NewFindings: 1})
+	case strings.HasSuffix(r.URL.Path, "/flow-drafts"):
+		_ = json.NewEncoder(w).Encode(client.RunnerFlowVersions{Versions: f.saved})
+	case strings.HasSuffix(r.URL.Path, "/flow-runs"):
+		var b client.FlowRunReport
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		f.runs = append(f.runs, b)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(client.FlowRun{})
 	default:
 		http.Error(w, "unexpected", http.StatusNotFound)
 	}
@@ -195,6 +208,33 @@ func TestRunBlockedUploads(t *testing.T) {
 	}
 	if len(f.results.Findings) != 1 || f.results.Findings[0].Kind != client.FindingKindBlocker {
 		t.Errorf("results = %+v", f.results)
+	}
+}
+
+// TestRecordDrafts: a draft's recording goes to the version the draft
+// became, and a draft without one is saved all the same.
+func TestRecordDrafts(t *testing.T) {
+	t.Parallel()
+	first, second := client.FlowVersion{Id: uuid.New()}, client.FlowVersion{Id: uuid.New()}
+	f := &fakeAPI{run: uuid.New(), saved: []client.FlowVersion{first, second}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	sess, err := upload.NewSession(upload.Options{BaseURL: srv.URL}, f.run, "run-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &run{sess: sess}
+	out := &flows.Outcome{Drafts: []flows.Draft{{}, {Run: &flows.Replay{}}}}
+	if err := r.recordFlows(t.Context(), out); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.runs) != 1 || f.runs[0].FlowVersionId != second.Id {
+		t.Errorf("flow runs = %+v; want one, of version %s", f.runs, second.Id)
+	}
+
+	f.saved = f.saved[:1]
+	if err := r.recordFlows(t.Context(), out); err == nil {
+		t.Error("fewer versions than drafts: want an error, not a recording on the wrong version")
 	}
 }
 

@@ -100,7 +100,8 @@ func (r *run) flows(ctx context.Context, sb sandbox.Sandbox, booted *boot.Result
 }
 
 // recordFlows sends the flow runs with their screenshots and recordings,
-// the healed versions and the drafts, which wait for a person's review.
+// the healed versions and the drafts, which wait for a person's review,
+// each draft with the recording of its exploring.
 func (r *run) recordFlows(ctx context.Context, out *flows.Outcome) error {
 	flowFiles, err := upload.Files(result.Run{Files: out.Files, Flows: out.Flows})
 	if err != nil {
@@ -128,7 +129,23 @@ func (r *run) recordFlows(ctx context.Context, out *flows.Outcome) error {
 			}
 		}
 	}
-	return r.sess.Drafts(ctx, out.Drafts)
+	drafts := make([]client.FlowDraft, len(out.Drafts))
+	for i, d := range out.Drafts {
+		drafts[i] = d.FlowDraft
+	}
+	versions, err := r.sess.Drafts(ctx, drafts)
+	if err != nil {
+		return err
+	}
+	for i, v := range versions {
+		if rep := out.Drafts[i].Run; rep != nil {
+			rep.VersionID = v.Id
+			if err := r.sess.FlowRun(ctx, rep.Report(ids, nil)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // maxRepoFiles bounds the files listed for coverage.

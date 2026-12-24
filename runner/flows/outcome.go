@@ -48,8 +48,8 @@ type Outcome struct {
 	Findings []result.Finding
 	// Event is the phase's status, with its counts as the summary.
 	Event client.RunnerEvent
-	// Flows are the replayed flows for the report, screenshots as local
-	// paths.
+	// Flows are the replayed flows, then the drafts as they went while
+	// exploring, for the report, screenshots as local paths.
 	Flows []result.Flow
 	// Files are the agent's artifacts: videos, traces, HARs, console logs
 	// and step screenshots.
@@ -57,10 +57,19 @@ type Outcome struct {
 	// Replays are the flow runs for the control plane.
 	Replays []Replay
 	// Drafts are the flows exploring recorded, for a person to review.
-	Drafts []client.FlowDraft
+	Drafts []Draft
 }
 
-// Replay is one replayed flow as the control plane records it.
+// Draft is a flow exploring recorded.
+type Draft struct {
+	client.FlowDraft
+	// Run is how the flow went while it was explored, nil if the agent did
+	// not say. Its VersionID is the zero UUID until the draft is saved.
+	Run *Replay
+}
+
+// Replay is one flow run, a replay or a draft's exploring, as the control
+// plane records it.
 type Replay struct {
 	FlowID, VersionID uuid.UUID
 	// Coverage are the sources the replay executed, as the app's source
@@ -82,6 +91,7 @@ type Replay struct {
 // repository files the replay covered, when known.
 func (r Replay) Report(ids map[string]uuid.UUID, coverageFiles []string) client.FlowRunReport {
 	out := r.report
+	out.FlowVersionId = r.VersionID
 	out.Steps = slices.Clone(out.Steps)
 	for i, p := range r.shots {
 		if id, ok := ids[p]; ok && p != "" {
@@ -141,9 +151,16 @@ type agentArtifact struct {
 
 type agentExplore struct {
 	Drafts []client.FlowDraft `json:"drafts"`
-	Issues []agentIssue       `json:"issues"`
-	Stop   string             `json:"stop"`
-	Error  string             `json:"error"`
+	// Runs are the drafts' recordings, in the same order.
+	Runs   []agentRun   `json:"runs"`
+	Issues []agentIssue `json:"issues"`
+	Stop   string       `json:"stop"`
+	Error  string       `json:"error"`
+}
+
+type agentRun struct {
+	Report    *agentReport    `json:"report"`
+	Artifacts []agentArtifact `json:"artifacts"`
 }
 
 type agentIssue struct {
@@ -152,6 +169,8 @@ type agentIssue struct {
 	Detail   string          `json:"detail"`
 	URL      string          `json:"url"`
 	Steps    []client.Step   `json:"steps"`
+	// Screenshot is a path relative to the output.
+	Screenshot string `json:"screenshot"`
 }
 
 // contentTypes are the artifact kinds the agent writes, with the type
@@ -176,7 +195,7 @@ func outcome(r agentResult, dir string, req Request) *Outcome {
 		addReplay(o, ar, dir, known, counts)
 	}
 	if e := r.Explore; e != nil {
-		addExplore(o, e, req, counts)
+		addExplore(o, e, dir, req, counts)
 	}
 	status := client.PhaseStatusPassed
 	if slices.ContainsFunc(o.Findings, func(f result.Finding) bool { return f.Kind == client.FindingKindBug }) {
@@ -207,28 +226,8 @@ func addReplay(o *Outcome, ar agentReplay, dir string, known map[uuid.UUID]clien
 			"flows", flow.FlowId.String(), "error"))
 		return
 	}
-	rep := Replay{FlowID: flow.FlowId, VersionID: vid, Coverage: ar.Coverage, Healed: ar.Healed, shots: make([]string, len(ar.Report.Steps))}
-	rep.report = ar.Report.FlowRunReport
-	rep.report.FlowVersionId = vid
-	rep.report.Artifacts = nil // IDs are ours to give, from recordings
-	rep.report.Steps = make([]client.StepResult, len(ar.Report.Steps))
-	fl := result.Flow{Name: flow.Name, Status: string(ar.Report.Status), DurationMs: int64(ar.Report.DurationMs)}
-	for i, st := range ar.Report.Steps {
-		rep.report.Steps[i] = st.StepResult
-		rep.report.Steps[i].Screenshot = nil
-		shot := localFile(dir, st.Screenshot)
-		if shot != "" {
-			if _, err := result.ImageType(shot); err != nil {
-				shot = ""
-			}
-		}
-		rep.shots[i] = shot
-		fs := result.FlowStep{Index: i + 1, Code: st.Code, Status: string(st.Status), DurationMs: int64(st.DurationMs), Screenshot: shot}
-		if st.Error != nil {
-			fs.Error = *st.Error
-		}
-		fl.Steps = append(fl.Steps, fs)
-	}
+	rep, fl := flowRun(flow.Name, *ar.Report, dir)
+	rep.FlowID, rep.VersionID, rep.Coverage, rep.Healed = flow.FlowId, vid, ar.Coverage, ar.Healed
 	o.Flows = append(o.Flows, fl)
 	video := rep.addFiles(o, ar.Artifacts, dir)
 	o.Replays = append(o.Replays, rep)
@@ -242,6 +241,38 @@ func addReplay(o *Outcome, ar agentReplay, dir string, known map[uuid.UUID]clien
 	}
 	counts["failed"]++
 	o.Findings = append(o.Findings, failedFlow(flow, fl, ar.Reproduction, video))
+}
+
+// flowRun reads the agent's report of one run of the flow called name: for
+// the control plane, and for the local report. IDs in the agent's report
+// are dropped: they are ours to give.
+func flowRun(name string, ar agentReport, dir string) (Replay, result.Flow) {
+	rep := Replay{report: ar.FlowRunReport, shots: make([]string, len(ar.Steps))}
+	rep.report.Artifacts = nil
+	rep.report.Steps = make([]client.StepResult, len(ar.Steps))
+	fl := result.Flow{Name: name, Status: string(ar.Status), DurationMs: int64(ar.DurationMs)}
+	for i, st := range ar.Steps {
+		rep.report.Steps[i] = st.StepResult
+		rep.report.Steps[i].Screenshot = nil
+		rep.shots[i] = image(dir, st.Screenshot)
+		fs := result.FlowStep{Index: i + 1, Code: st.Code, Status: string(st.Status), DurationMs: int64(st.DurationMs), Screenshot: rep.shots[i]}
+		if st.Error != nil {
+			fs.Error = *st.Error
+		}
+		fl.Steps = append(fl.Steps, fs)
+	}
+	return rep, fl
+}
+
+// image is the path of rel inside dir, if it is an image there; "" otherwise.
+func image(dir, rel string) string {
+	shot := localFile(dir, rel)
+	if shot != "" {
+		if _, err := result.ImageType(shot); err != nil {
+			return ""
+		}
+	}
+	return shot
 }
 
 // addFiles adds the replay's artifacts to o, notes which of them recorded
@@ -311,17 +342,35 @@ func failedFlow(flow client.ReplayFlow, fl result.Flow, rp *client.Reproduction,
 	return f
 }
 
-// addExplore adds what exploring found: drafts and the model's issues.
-func addExplore(o *Outcome, e *agentExplore, req Request, counts map[string]int) {
+// addExplore adds what exploring found: drafts, each with its recording,
+// and the model's issues.
+func addExplore(o *Outcome, e *agentExplore, dir string, req Request, counts map[string]int) {
 	limit := maxDrafts
 	if req.Explore != nil && req.Explore.MaxFlows > 0 {
 		limit = min(limit, req.Explore.MaxFlows)
 	}
-	o.Drafts = slices.Clone(e.Drafts[:min(len(e.Drafts), limit)])
+	for i, d := range e.Drafts[:min(len(e.Drafts), limit)] {
+		draft := Draft{FlowDraft: d}
+		if i < len(e.Runs) && e.Runs[i].Report != nil {
+			rep, fl := flowRun(d.Name, *e.Runs[i].Report, dir)
+			rep.report.Mode = client.FlowRunModeExplore // not the agent's to say
+			fl.Draft = true
+			o.Flows = append(o.Flows, fl)
+			rep.addFiles(o, e.Runs[i].Artifacts, dir)
+			draft.Run = &rep
+		}
+		o.Drafts = append(o.Drafts, draft)
+	}
 	counts["drafts"] = len(o.Drafts)
 	counts["issues"] = min(len(e.Issues), MaxIssues)
 	for _, is := range e.Issues[:counts["issues"]] {
-		o.Findings = append(o.Findings, issue(is))
+		f := issue(is)
+		if shot := image(dir, is.Screenshot); shot != "" {
+			ct, _ := result.ImageType(shot) // image has read it
+			o.Files = append(o.Files, result.File{Kind: client.ArtifactKindScreenshot, Path: shot, ContentType: ct})
+			f.EvidenceFiles = []string{shot}
+		}
+		o.Findings = append(o.Findings, f)
 	}
 	if e.Error != "" {
 		o.Findings = append(o.Findings, info("Exploring stopped early",

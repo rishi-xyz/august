@@ -25,8 +25,11 @@ import {
   type FlowRunReport,
   type HealedVersion,
   type ReplayFlow,
+  runReport,
+  type RunReport,
 } from "../run/report";
-import { type Artifact, runFlow, type FlowRunResult } from "../run/run";
+import type { Artifact } from "../run/capture";
+import { runFlow, type FlowRunResult } from "../run/run";
 
 /** A step as the job carries it: checked against its action's arguments. */
 const JobStep = z.custom<Step>((v) => {
@@ -116,10 +119,19 @@ export interface ReplayOutcome {
   error?: string;
 }
 
+/** The recording of one draft: a flow run, but for its version's ID, which the control plane gives. */
+export interface ExploreRun {
+  report: RunReport;
+  artifacts: JobArtifact[];
+}
+
 /** What exploring found. */
 export interface ExploreOutcome {
   /** Flows to save as drafts: none replays until a person approves it. */
   drafts: FlowDraft[];
+  /** How each draft went while it was explored, in the same order. */
+  runs: ExploreRun[];
+  /** Each issue's `screenshot` is a path relative to out_dir. */
   issues: Issue[];
   stop: StopReason;
   error?: string;
@@ -178,18 +190,10 @@ async function replay(
   } catch (err) {
     return { ...base, artifacts: [], error: hideVars(errorText(err), job.vars) };
   }
-  const rel = (p: string) => p.slice(job.out_dir.length + 1);
-  const shots = new Map(
-    r.steps.flatMap((s) => (s.screenshot ? [[s.screenshot, rel(s.screenshot)]] : [])),
-  );
   const out: ReplayOutcome = {
     ...base,
-    report: flowRunReport(flow.version_id, r, shots),
-    artifacts: r.artifacts.map((a) => ({
-      kind: a.kind,
-      path: rel(a.path),
-      content_type: a.contentType,
-    })),
+    report: flowRunReport(flow.version_id, r, shotPaths(job, r)),
+    artifacts: jobArtifacts(job, r),
   };
   const healed = healedVersion(flow, r);
   if (healed !== undefined) out.healed = healed;
@@ -204,19 +208,40 @@ async function replay(
   return out;
 }
 
-/** Explores the app in a fresh context. */
+/** path, a file in out_dir, relative to it. */
+function rel(job: Job, path: string): string {
+  return path.slice(job.out_dir.length + 1);
+}
+
+/** Each of r's screenshots, with its path relative to out_dir. */
+function shotPaths(job: Job, r: FlowRunResult): Map<string, string> {
+  return new Map(
+    r.steps.flatMap((s) => (s.screenshot ? [[s.screenshot, rel(job, s.screenshot)]] : [])),
+  );
+}
+
+/** r's artifacts as the result file lists them. */
+function jobArtifacts(job: Job, r: FlowRunResult): JobArtifact[] {
+  return r.artifacts.map((a) => ({
+    kind: a.kind,
+    path: rel(job, a.path),
+    content_type: a.contentType,
+  }));
+}
+
+/** Explores the app, recording each flow. */
 async function exploreApp(
   job: Job,
   llm: LLM,
   browser: Browser,
   o: NonNullable<Job["explore"]>,
 ): Promise<ExploreOutcome> {
-  const context = await browser.newContext({ baseURL: job.base_url });
   try {
-    const page = await context.newPage();
     const r = await explore({
-      page,
+      browser,
       baseURL: job.base_url,
+      maskSelectors: job.mask_selectors,
+      outDir: job.out_dir,
       llm,
       vars: job.vars,
       known: o.known,
@@ -224,15 +249,21 @@ async function exploreApp(
       ...(job.step_timeout_ms !== undefined && { timeout: job.step_timeout_ms }),
     });
     return {
-      drafts: r.flows,
-      issues: r.issues,
+      drafts: r.flows.map((f) => f.draft),
+      runs: r.flows.map(({ run }) => ({
+        report: runReport("explore", run, shotPaths(job, run)),
+        artifacts: jobArtifacts(job, run),
+      })),
+      issues: r.issues.map(({ screenshot, ...issue }) => ({
+        ...issue,
+        ...(screenshot !== undefined && { screenshot: rel(job, screenshot) }),
+      })),
       stop: r.stop,
       ...(r.error !== undefined && { error: r.error }),
     };
   } catch (err) {
-    return { drafts: [], issues: [], stop: "llm_error", error: hideVars(errorText(err), job.vars) };
-  } finally {
-    await context.close();
+    const error = hideVars(errorText(err), job.vars);
+    return { drafts: [], runs: [], issues: [], stop: "llm_error", error };
   }
 }
 

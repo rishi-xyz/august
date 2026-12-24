@@ -190,7 +190,11 @@ services-up: .env ## Start Postgres, SeaweedFS (S3) and Mailpit; wait until heal
 
 .PHONY: migrate
 migrate: .env ## Apply database migrations to the local Postgres
-	set -a && . ./.env && set +a && go run ./backend/cmd/migrate
+	scripts/with-env.sh go run ./backend/cmd/migrate
+
+.PHONY: dev
+dev: services-up ## Run August locally with live reload: services, api, worker, web (Ctrl-C stops)
+	scripts/with-env.sh scripts/dev.sh
 
 .PHONY: services-down
 services-down: ## Stop local services, keep their data

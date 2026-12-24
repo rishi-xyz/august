@@ -116,6 +116,18 @@ describe("runJob", () => {
       expect(on.explore?.stop).toBe("done");
       expect(on.explore?.drafts.map((d) => d.name)).toEqual(["Open projects"]);
       expect(on.explore?.drafts[0]?.script).toContain("test(");
+      // Each draft comes with its recording, by paths the runner can find.
+      expect(on.explore?.runs).toHaveLength(1);
+      const recorded = on.explore?.runs[0];
+      expect(recorded?.report).toMatchObject({ mode: "explore", status: "passed" });
+      expect(recorded?.report.steps.map((s) => s.screenshot)).toEqual([
+        "explore-001/step-000.png",
+        "explore-001/step-001.png",
+      ]);
+      expect(recorded?.artifacts[0]).toMatchObject({
+        kind: "video",
+        path: "explore-001/video.webm",
+      });
     },
     SLOW,
   );

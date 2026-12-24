@@ -47,6 +47,9 @@ type Flow struct {
 	Status     string
 	DurationMs int64
 	Steps      []FlowStep
+	// Draft marks a flow recorded while exploring: nothing replays it until
+	// a person approves it.
+	Draft bool
 }
 
 // FlowStep is one step of a flow (agent/src/run/run.ts StepResult).

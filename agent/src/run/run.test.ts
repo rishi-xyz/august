@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 
 import type { Step } from "../explore/steps";
 import { useTestEnv } from "../explore/testapp";
-import { blurScript, runFlow } from "./run";
+import { blurScript } from "./capture";
+import { runFlow } from "./run";
 import { scrubText } from "./scrub";
 
 const env = useTestEnv();

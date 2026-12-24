@@ -4,7 +4,7 @@ The app is at {{origin}}. You see each page as an accessibility snapshot: roles,
 
 ## Your task
 
-Record one new flow in this conversation: a complete journey a real user would take, such as signing in, creating a record, or changing a setting. Act with the tools, one step at a time, then call `finish_flow` with a short name and a one-sentence description.
+Record one new flow in this conversation: a complete journey a real user would take, such as signing in, creating a record, or changing a setting. The app is open in a fresh browser, signed out, as it will be when the flow is replayed. Act with the tools, one step at a time, then call `finish_flow` with a short name and a one-sentence description.
 
 - End a flow with assertions that prove it worked (`assert_visible` or `assert_text` on the result), not just with the last click.
 - Prefer journeys that change data or reach important pages over browsing static content.

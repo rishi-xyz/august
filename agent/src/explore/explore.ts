@@ -4,15 +4,20 @@
  * a fixed tool set, validate it, run it with Playwright, and record it.
  * Each conversation records one flow; exploring stops when the model has
  * nothing new to record, a cap is reached, or the run's LLM budget is spent,
- * always returning what was recorded so far.
+ * always returning what was recorded so far. Each flow is captured while it
+ * is explored, so a person reviewing the draft sees what the model saw.
  */
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+
 import Anthropic from "@anthropic-ai/sdk";
 import type { Severity } from "@august/shared";
-import type { Page } from "playwright";
 import { z } from "zod";
 
 import type { LLM } from "../llm/gateway";
 import { observe, prompt, text, toolFor } from "../llm/model";
+import { type Capture, capture, type CaptureOptions } from "../run/capture";
+import { flowRunOf, type FlowRunResult, type StepResult, stepShot } from "../run/run";
 import { GraphBuilder, pageKey, type FlowGraph } from "./graph";
 import {
   type Action,
@@ -95,6 +100,12 @@ export interface FlowDraft {
   script: string;
 }
 
+/** A recorded flow and how it went, step by step, while it was explored. */
+export interface Explored {
+  draft: FlowDraft;
+  run: FlowRunResult;
+}
+
 /** A bug the model reported. */
 export interface Issue {
   title: string;
@@ -104,6 +115,8 @@ export interface Issue {
   url: string;
   /** The steps that led there. */
   steps: Step[];
+  /** The page as the model reported it. */
+  screenshot?: string;
 }
 
 /** Why exploring stopped. */
@@ -111,7 +124,7 @@ export type StopReason = "done" | "flow_cap" | "budget" | "llm_error";
 
 /** What exploring found. */
 export interface ExploreResult {
-  flows: FlowDraft[];
+  flows: Explored[];
   issues: Issue[];
   graph: FlowGraph;
   stop: StopReason;
@@ -120,10 +133,8 @@ export interface ExploreResult {
 }
 
 /** What exploring needs. */
-export interface ExploreOptions extends Partial<Pick<StepContext, "vars" | "timeout">> {
-  page: Page;
-  /** The app's base URL. */
-  baseURL: string;
+export interface ExploreOptions
+  extends Omit<CaptureOptions, "vars" | "timeout">, Partial<Pick<StepContext, "vars" | "timeout">> {
   llm: LLM;
   /** Names of flows that already exist, so none is recorded twice. */
   known?: string[];
@@ -135,12 +146,13 @@ export interface ExploreOptions extends Partial<Pick<StepContext, "vars" | "time
 export async function explore(o: ExploreOptions): Promise<ExploreResult> {
   const ctx: StepContext = { baseURL: o.baseURL, vars: o.vars ?? {}, timeout: o.timeout ?? 5_000 };
   const s: Session = { o, ctx, graph: new GraphBuilder(), flows: [], issues: [] };
+  await mkdir(o.outDir, { recursive: true });
   const maxFlows = o.maxFlows ?? MAX_FLOWS;
   let stop: StopReason = "flow_cap";
   let error: string | undefined;
   try {
     for (let i = 0; i < maxFlows; i++) {
-      if ((await exploreFlow(s)) === "done") {
+      if ((await exploreFlow(s, i + 1)) === "done") {
         stop = "done";
         break;
       }
@@ -164,31 +176,75 @@ interface Session {
   o: ExploreOptions;
   ctx: StepContext;
   graph: GraphBuilder;
-  flows: FlowDraft[];
+  flows: Explored[];
   issues: Issue[];
 }
 
 /** One flow's conversation. */
 interface Flow {
+  c: Capture;
+  /** Where the flow is recorded. */
+  dir: string;
   messages: Anthropic.MessageParam[];
-  steps: Step[];
-  finished: boolean;
+  /** Opening the app, which happens before the model's first step. */
+  opening: Taken;
+  steps: Taken[];
+  /** Set by finish_flow. */
+  named?: Pick<FlowDraft, "name" | "description">;
+}
+
+/** A step that worked, as recorded, and how it went. */
+interface Taken {
+  step: Step;
+  result: StepResult;
 }
 
 /**
- * Records at most one flow in a fresh conversation. Returns "done" when the
+ * Records at most one flow, the nth, in a fresh conversation and a fresh
+ * browser context: replay starts signed out too. Returns "done" when the
  * model has nothing new to record, "next" otherwise (including a flow that
- * hit the step cap, which is dropped).
+ * hit the step cap, which is dropped with its recording).
  */
-async function exploreFlow(s: Session): Promise<"done" | "next"> {
-  const { page } = s.o;
-  await page.goto(s.ctx.baseURL);
+async function exploreFlow(s: Session, n: number): Promise<"done" | "next"> {
+  const dir = join(s.o.outDir, `explore-${String(n).padStart(3, "0")}`);
+  let kept = false;
+  try {
+    const captured = await capture({ ...s.o, ...s.ctx, outDir: dir }, (c) => converse(s, c, dir));
+    const { f, end } = captured.value;
+    if (f.named !== undefined) {
+      const taken = fromStart(f);
+      const steps = taken.map((t) => t.step);
+      s.flows.push({
+        draft: { ...f.named, steps, script: flowScript(f.named.name, steps) },
+        run: flowRunOf(
+          taken.map((t, i) => ({ ...t.result, index: i + 1 })),
+          captured,
+        ),
+      });
+      kept = true;
+    }
+    return end;
+  } finally {
+    if (!kept) await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** One flow's conversation, up to its end. */
+async function converse(
+  s: Session,
+  c: Capture,
+  dir: string,
+): Promise<{ f: Flow; end: "done" | "next" }> {
+  const path = new URL(s.ctx.baseURL).pathname;
+  const opening = await take(s, c, dir, 0, { action: "goto", url: path });
   const f: Flow = {
-    messages: [{ role: "user", content: [text(await observe(s.o.page, s.ctx))] }],
+    c,
+    dir,
+    messages: [{ role: "user", content: [text(await observe(c.page, s.ctx))] }],
+    opening,
     steps: [],
-    finished: false,
   };
-  for (let turn = 0; turn < (s.o.maxSteps ?? MAX_STEPS) && !f.finished; turn++) {
+  for (let turn = 0; turn < (s.o.maxSteps ?? MAX_STEPS) && f.named === undefined; turn++) {
     const reply = await s.o.llm.message("explore", {
       system: [{ type: "text", text: systemPrompt(s), cache_control: { type: "ephemeral" } }],
       tools: TOOLS,
@@ -198,18 +254,18 @@ async function exploreFlow(s: Session): Promise<"done" | "next"> {
     f.messages.push({ role: "assistant", content: reply.content });
     const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     if (uses.length === 0)
-      return reply.stop_reason === "end_turn" && f.steps.length === 0 ? "done" : "next";
+      return { f, end: reply.stop_reason === "end_turn" && f.steps.length === 0 ? "done" : "next" };
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const use of uses) results.push(await runTool(s, f, use));
-    f.messages.push({ role: "user", content: [...results, text(await observe(s.o.page, s.ctx))] });
+    f.messages.push({ role: "user", content: [...results, text(await observe(c.page, s.ctx))] });
   }
-  return "next";
+  return { f, end: "next" };
 }
 
 /** The system prompt with this run's origin, variables and known flows. */
 function systemPrompt(s: Session): string {
   const names = Object.keys(s.ctx.vars);
-  const known = [...(s.o.known ?? []), ...s.flows.map((f) => f.name)];
+  const known = [...(s.o.known ?? []), ...s.flows.map((f) => f.draft.name)];
   return PROMPT.replace("{{origin}}", new URL(s.ctx.baseURL).origin)
     .replace(
       "{{vars}}",
@@ -258,31 +314,58 @@ async function runTool(
   const name = use.name as ToolName;
   const parsed = ARGS[name].safeParse(use.input);
   if (!parsed.success) return result(`invalid arguments: ${z.prettifyError(parsed.error)}`, true);
-  if (f.finished) return result("the flow is already finished", true);
+  if (f.named !== undefined) return result("the flow is already finished", true);
 
   if (name === "finish_flow") {
     const args = parsed.data as z.infer<typeof ControlArgs.finish_flow>;
     if (f.steps.length === 0) return result("the flow has no steps yet", true);
-    const steps = fromStart(f.steps, s.ctx.baseURL);
-    s.flows.push({ ...args, steps, script: flowScript(args.name, steps) });
-    f.finished = true;
+    f.named = args;
     return result(`recorded "${args.name}" with ${String(f.steps.length)} steps`);
   }
   if (name === "report_issue") {
     const args = parsed.data as z.infer<typeof ControlArgs.report_issue>;
-    s.issues.push({ ...args, url: s.o.page.url(), steps: fromStart(f.steps, s.ctx.baseURL) });
+    const screenshot = join(
+      s.o.outDir,
+      `issue-${String(s.issues.length + 1).padStart(3, "0")}.png`,
+    );
+    const shot = await f.c.shoot(screenshot);
+    s.issues.push({
+      ...args,
+      url: f.c.page.url(),
+      steps: fromStart(f).map((t) => t.step),
+      ...(shot && { screenshot }),
+    });
     return result("reported");
   }
   return act(s, f, { action: name, ...parsed.data } as Step, result);
 }
 
 /**
- * steps as they run in a fresh browser, which starts on a blank page:
- * exploring opened the app before the model's first step, so that comes first.
+ * f's steps as they run in a fresh browser, which starts on a blank page:
+ * opening the app comes first, unless the model's first step did that.
  */
-function fromStart(steps: readonly Step[], baseURL: string): Step[] {
-  if (steps[0]?.action === "goto") return [...steps];
-  return [{ action: "goto", url: new URL(baseURL).pathname }, ...steps];
+function fromStart(f: Flow): Taken[] {
+  return f.steps[0]?.step.action === "goto" ? f.steps : [f.opening, ...f.steps];
+}
+
+/** Runs step, the flow's nth after the opening, and takes its screenshot. */
+async function take(s: Session, c: Capture, dir: string, n: number, step: Step): Promise<Taken> {
+  const start = Date.now();
+  const recorded = await runStep(c.page, step, s.ctx);
+  const durationMs = Date.now() - start;
+  const screenshot = stepShot(dir, n);
+  const shot = await c.shoot(screenshot);
+  return {
+    step: recorded,
+    result: {
+      index: n,
+      action: recorded.action,
+      code: stepCode(recorded),
+      status: "passed",
+      durationMs,
+      ...(shot && { screenshot }),
+    },
+  };
 }
 
 /** Runs one step and records it and its graph edge when it succeeds. */
@@ -292,11 +375,12 @@ async function act(
   step: Step,
   result: (content: string, isError?: boolean) => Anthropic.ToolResultBlockParam,
 ): Promise<Anthropic.ToolResultBlockParam> {
-  const from = pageKey(s.o.page.url());
+  const { page } = f.c;
+  const from = pageKey(page.url());
   try {
-    const recorded = await runStep(s.o.page, step, s.ctx);
-    f.steps.push(recorded);
-    s.graph.add(from, pageKey(s.o.page.url()), stepCode(recorded));
+    const taken = await take(s, f.c, f.dir, f.steps.length + 1, step);
+    f.steps.push(taken);
+    s.graph.add(from, pageKey(page.url()), taken.result.code);
     return result("ok");
   } catch (err) {
     if (isStepError(err)) {

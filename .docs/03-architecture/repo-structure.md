@@ -43,7 +43,7 @@ august/
   deploy/
     compose/                ← docker-compose for local dev
     images/                 ← Dockerfiles: api, worker, agent, runner, job (release: scripts/release.sh)
-  scripts/                  ← commit.sh, setup.sh, check-links.sh, code-index/
+  scripts/                  ← commit.sh, setup.sh, dev.sh, with-env.sh, check-links.sh, code-index/
   go.work                   ← ties backend + runner for local dev
   pnpm-workspace.yaml       ← apps/web, agent, packages/shared, action
   Makefile                  ← make check | test | dev | gen | index

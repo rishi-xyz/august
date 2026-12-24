@@ -75,7 +75,7 @@ details > summary { cursor: pointer; } .note { color: var(--muted); font-style: 
 <h2>Flows ({{len .Flows}})</h2>
 {{- range .Flows}}
 <details class="card flow"{{if ne .Status "passed"}} open{{end}}>
-<summary><span class="badge {{.Status}}">{{.Status}}</span> <strong>{{.Name}}</strong> <span class="meta">· {{len .Steps}} steps · {{duration .DurationMs}}</span></summary>
+<summary><span class="badge {{.Status}}">{{.Status}}</span> <strong>{{.Name}}</strong> <span class="meta">·{{if .Draft}} new, found while exploring ·{{end}} {{len .Steps}} steps · {{duration .DurationMs}}</span></summary>
 <table>
 <thead><tr><th>#</th><th>Step</th><th>Status</th><th>Time</th></tr></thead>
 <tbody>

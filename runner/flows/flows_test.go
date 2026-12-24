@@ -284,10 +284,24 @@ func runExplore(t *testing.T) (*fakeSandbox, *Outcome) {
 		"replays": []any{},
 		"explore": map[string]any{
 			"drafts": []any{map[string]any{"name": "Open projects", "description": "d", "script": "test()", "steps": []any{}}},
-			"issues": []any{map[string]any{"title": "Broken  link", "severity": "nonsense", "detail": "404", "url": "http://app:3000/a?b=1", "steps": []any{}}},
+			"runs": []any{map[string]any{
+				"report": map[string]any{
+					"mode": "replay", "status": "passed", "duration_ms": 10, // the mode is not the agent's to say
+					"steps": []any{agentStepJSON("await page.goto('/')", "passed", "explore-001/step-000.png", "")},
+				},
+				"artifacts": []any{
+					map[string]any{"kind": "video", "path": "explore-001/video.webm"},
+					map[string]any{"kind": "screenshot", "path": "explore-001/step-000.png"},
+				},
+			}},
+			"issues": []any{map[string]any{"title": "Broken  link", "severity": "nonsense", "detail": "404", "url": "http://app:3000/a?b=1", "steps": []any{}, "screenshot": "issue-001.png"}},
 			"stop":   "done",
 		},
-	})}
+	},
+		entry{name: "explore-001/step-000.png", body: png},
+		entry{name: "explore-001/video.webm", body: []byte("webm")},
+		entry{name: "issue-001.png", body: png},
+	)}
 	provider, err := llm.NewProvider(llm.Settings{Key: "sk-customer"})
 	if err != nil {
 		t.Fatal(err)
@@ -336,8 +350,39 @@ func TestRunExploreOutcome(t *testing.T) {
 	if f.Severity != client.SeverityMedium || f.Confidence != 0.5 || f.Title != "Broken link" || *f.Location.Url != "http://app:3000/a?b=1" {
 		t.Errorf("issue finding = %+v", f.NewFinding)
 	}
+	if len(f.EvidenceFiles) != 1 || filepath.Base(f.EvidenceFiles[0]) != "issue-001.png" {
+		t.Errorf("issue evidence = %v; want its screenshot", f.EvidenceFiles)
+	}
 	if o.Event.Status != client.PhaseStatusFailed {
 		t.Errorf("event = %+v", o.Event)
+	}
+}
+
+func TestRunExploreRecordings(t *testing.T) {
+	t.Parallel()
+	_, o := runExplore(t)
+	if len(o.Drafts) != 1 || o.Drafts[0].Run == nil {
+		t.Fatalf("drafts = %+v; want one with its recording", o.Drafts)
+	}
+	// Everything the draft and the issue show is among the files to upload.
+	ids := map[string]uuid.UUID{}
+	for _, f := range o.Files {
+		ids[f.Path] = uuid.New()
+	}
+	run := *o.Drafts[0].Run
+	run.VersionID = uuid.New() // as saving the draft gives it
+	rep := run.Report(ids, nil)
+	if rep.Mode != client.FlowRunModeExplore || rep.FlowVersionId != run.VersionID || rep.Status != client.FlowRunStatusPassed {
+		t.Errorf("report = %+v", rep)
+	}
+	if len(rep.Steps) != 1 || rep.Steps[0].Screenshot == nil || rep.Artifacts == nil || len(*rep.Artifacts) != 1 {
+		t.Errorf("report = %+v; want the step's screenshot and the video", rep)
+	}
+	if len(o.Flows) != 1 || !o.Flows[0].Draft || o.Flows[0].Steps[0].Screenshot == "" {
+		t.Errorf("flows = %+v; want the draft in the local report", o.Flows)
+	}
+	if len(o.Replays) != 0 {
+		t.Errorf("replays = %+v; exploring is none", o.Replays)
 	}
 }
 

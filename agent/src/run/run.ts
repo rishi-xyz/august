@@ -1,21 +1,13 @@
 /**
  * Flow execution (checklist 4.3, .docs/03-architecture/test-agent.md,
- * "Capture"): runs a flow's recorded steps in a fresh browser context and
- * captures a screenshot per step, a video, a Playwright trace, the console
- * and a HAR (no bodies), with per-step timing. No model is involved.
- *
- * Secrets: password inputs and the config's mask_selectors are masked in
- * screenshots and blurred in the video; text artifacts are scrubbed of
- * test-user variables and cookies before they leave the sandbox.
+ * "Capture"): runs a flow's recorded steps in a fresh, recorded browser
+ * context (capture.ts), with a screenshot and the time of each step. No
+ * model is involved.
  *
  * With coverage on, the run also reports which of the app's sources its
  * scripts executed (coverage.ts), for impact mode (4.5).
  */
-import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-
-import type { ArtifactKind } from "@august/shared";
-import type { Browser, Page } from "playwright";
 
 import {
   hideVars,
@@ -28,20 +20,20 @@ import {
 } from "../explore/steps";
 import type { Target } from "../explore/target";
 import type { LLM } from "../llm/gateway";
+import {
+  type Artifact,
+  type Capture,
+  capture,
+  type Captured,
+  type CaptureOptions,
+} from "./capture";
 import { startCoverage, stopCoverage } from "./coverage";
 import { heal, healable } from "./heal";
-import { scrubFile, scrubZip } from "./scrub";
 
 /** What running a flow needs. */
-export interface RunOptions extends Partial<Pick<StepContext, "vars" | "timeout">> {
-  browser: Browser;
-  /** The app's base URL. */
-  baseURL: string;
+export interface RunOptions
+  extends Omit<CaptureOptions, "vars" | "timeout">, Partial<Pick<StepContext, "vars" | "timeout">> {
   steps: readonly Step[];
-  /** CSS selectors to mask in screenshots and video (august.yml flows.mask_selectors). */
-  maskSelectors?: readonly string[];
-  /** Where to write the artifacts; created if missing. */
-  outDir: string;
   /** Heal steps whose target no longer matches with this model; off when absent. */
   heal?: LLM;
   /** Record which of the app's sources the run executed (Chromium only). */
@@ -68,13 +60,6 @@ export interface StepResult {
   healedFrom?: Target;
 }
 
-/** A file the run produced. */
-export interface Artifact {
-  kind: ArtifactKind;
-  path: string;
-  contentType: string;
-}
-
 /** A flow run's outcome. */
 export interface FlowRunResult {
   status: "passed" | "failed";
@@ -92,91 +77,56 @@ export interface FlowRunResult {
   coverage?: string[];
 }
 
-/** Always masked: what a password field holds. */
-const ALWAYS_MASKED = ["input[type=password]"];
+/** The path of step index's screenshot in dir. */
+export function stepShot(dir: string, index: number): string {
+  return join(dir, `step-${String(index).padStart(3, "0")}.png`);
+}
 
-/** An init script that blurs selectors in every page, so the video never shows them. */
-export function blurScript(selectors: readonly string[]): string {
-  const css = `${selectors.join(", ")} { filter: blur(12px) !important; }`;
-  return `document.addEventListener("DOMContentLoaded", () => {
-  const s = document.createElement("style");
-  s.textContent = ${JSON.stringify(css)};
-  document.head.append(s);
-});`;
+/** The flow run made of steps, recorded by captured. */
+export function flowRunOf(
+  steps: StepResult[],
+  captured: Pick<Captured<unknown>, "durationMs" | "recordings">,
+): FlowRunResult {
+  return {
+    status: steps.every((s) => s.status === "passed") ? "passed" : "failed",
+    durationMs: captured.durationMs,
+    steps,
+    artifacts: [
+      ...captured.recordings,
+      ...steps.flatMap((s): Artifact[] =>
+        s.screenshot ? [{ kind: "screenshot", path: s.screenshot, contentType: "image/png" }] : [],
+      ),
+    ],
+  };
 }
 
 /** Runs a flow's steps with full capture; a failed step skips the rest. */
 export async function runFlow(o: RunOptions): Promise<FlowRunResult> {
   const ctx: StepContext = { baseURL: o.baseURL, vars: o.vars ?? {}, timeout: o.timeout ?? 10_000 };
-  const masked = [...ALWAYS_MASKED, ...(o.maskSelectors ?? [])];
-  const file = (name: string) => join(o.outDir, name);
-  await mkdir(o.outDir, { recursive: true });
-
-  const context = await o.browser.newContext({
-    baseURL: o.baseURL,
-    recordVideo: { dir: o.outDir },
-    recordHar: { path: file("network.har"), content: "omit" },
-  });
-  if (o.maskSelectors?.length) await context.addInitScript(blurScript(o.maskSelectors));
-  await context.tracing.start({ screenshots: true, snapshots: true });
-  const page = await context.newPage();
-  const consoleLines: string[] = [];
-  page.on("console", (m) => consoleLines.push(`[${m.type()}] ${m.text()}`));
-  page.on("pageerror", (e) => consoleLines.push(`[pageerror] ${e.message}`));
-
-  const start = Date.now();
-  const r: Running = { page, ctx, masked, file, heal: o.heal, results: [], steps: [] };
-  let coverage: string[] | undefined;
-  try {
+  const captured = await capture({ ...o, ...ctx }, async (c) => {
+    const r: Running = { c, ctx, outDir: o.outDir, heal: o.heal, results: [], steps: [] };
     // Coverage is a by-product: failing to record it never fails the flow.
-    const covering = o.coverage === true && (await startCoverage(page).catch(() => false));
+    const covering = o.coverage === true && (await startCoverage(c.page).catch(() => false));
     for (const step of o.steps) await runOne(r, step);
-    if (covering)
-      coverage = await stopCoverage(page, new URL(o.baseURL).origin).catch(() => undefined);
-  } finally {
-    await context.tracing.stop({ path: file("trace.zip") });
-    const video = page.video();
-    await context.close();
-    await video?.saveAs(file("video.webm"));
-    await video?.delete();
-  }
-  const durationMs = Date.now() - start;
-  await writeFile(file("console.log"), consoleLines.join("\n"));
-  await Promise.all([
-    scrubFile(file("network.har"), ctx.vars),
-    scrubFile(file("console.log"), ctx.vars),
-    scrubZip(file("trace.zip"), ctx.vars),
-  ]);
-
-  const artifacts: Artifact[] = [
-    { kind: "video", path: file("video.webm"), contentType: "video/webm" },
-    { kind: "trace", path: file("trace.zip"), contentType: "application/zip" },
-    { kind: "har", path: file("network.har"), contentType: "application/json" },
-    { kind: "log", path: file("console.log"), contentType: "text/plain" },
-    ...r.results.flatMap((s) =>
-      s.screenshot
-        ? [{ kind: "screenshot" as const, path: s.screenshot, contentType: "image/png" }]
-        : [],
-    ),
-  ];
-  const status = r.results.every((s) => s.status === "passed") ? "passed" : "failed";
-  const healed = r.results.some((s) => s.healedFrom !== undefined);
+    const coverage = covering
+      ? await stopCoverage(c.page, new URL(o.baseURL).origin).catch(() => undefined)
+      : undefined;
+    return { ...r, coverage };
+  });
+  const { results, steps, coverage } = captured.value;
+  const healed = results.some((s) => s.healedFrom !== undefined);
   return {
-    status,
-    durationMs,
-    steps: r.results,
-    artifacts,
-    ...(healed && { healed: r.steps }),
+    ...flowRunOf(results, captured),
+    ...(healed && { healed: steps }),
     ...(coverage !== undefined && { coverage }),
   };
 }
 
 /** A flow run in progress. */
 interface Running {
-  page: Page;
+  c: Capture;
   ctx: StepContext;
-  masked: readonly string[];
-  file: (name: string) => string;
+  outDir: string;
   heal: LLM | undefined;
   results: StepResult[];
   /** The steps as run: healed steps replace the ones they fixed. */
@@ -201,15 +151,8 @@ async function runOne(r: Running, step: Step): Promise<void> {
   const t0 = Date.now();
   const { ran, error, healedFrom } = await attempt(r, step);
   const durationMs = Date.now() - t0;
-  const screenshot = r.file(`step-${String(index).padStart(3, "0")}.png`);
-  const shot = await r.page
-    .screenshot({
-      path: screenshot,
-      mask: r.masked.map((m) => r.page.locator(m)),
-      timeout: r.ctx.timeout,
-    })
-    .then(() => true)
-    .catch(() => false);
+  const screenshot = stepShot(r.outDir, index);
+  const shot = await r.c.shoot(screenshot);
   r.steps.push(ran);
   r.results.push({
     index,
@@ -229,14 +172,14 @@ async function attempt(
   step: Step,
 ): Promise<{ ran: Step; error?: string; healedFrom?: Target }> {
   try {
-    await runStep(r.page, step, r.ctx);
+    await runStep(r.c.page, step, r.ctx);
     return { ran: step };
   } catch (err) {
     if (!isStepError(err)) throw err;
     const error = hideVars(err.message.split("\n")[0] ?? "", r.ctx.vars);
     if (r.heal === undefined || !healable(step, err) || !("target" in step))
       return { ran: step, error };
-    const h = await heal(r.page, step, error, r.heal, r.ctx);
+    const h = await heal(r.c.page, step, error, r.heal, r.ctx);
     if ("healed" in h) return { ran: h.healed, healedFrom: step.target };
     return { ran: step, error: `${error}; healing failed: ${h.failed}` };
   }

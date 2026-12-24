@@ -18,6 +18,9 @@ export type FlowRunReport = Schemas["FlowRunReport"];
 /** The body of `POST …/flow-versions/{version}/healed`. */
 export type HealedVersion = Schemas["HealedVersion"];
 
+/** How a flow ran, before the version it is a run of is known. */
+export type RunReport = Omit<FlowRunReport, "flow_version_id">;
+
 /** The contract's cap on a step's error. */
 const MAX_ERROR = 5000;
 
@@ -37,7 +40,18 @@ export function flowRunReport(
   return {
     ...(coverageFiles !== undefined && { coverage_files: [...coverageFiles] }),
     flow_version_id: versionId,
-    mode: result.healed === undefined ? "replay" : "heal",
+    ...runReport(result.healed === undefined ? "replay" : "heal", result, screenshots),
+  };
+}
+
+/** How result went, step by step, as a run in mode; screenshots as in {@link flowRunReport}. */
+export function runReport(
+  mode: FlowRunReport["mode"],
+  result: FlowRunResult,
+  screenshots: ReadonlyMap<string, string>,
+): RunReport {
+  return {
+    mode,
     status: result.status,
     duration_ms: result.durationMs,
     steps: result.steps.map((s) => {

@@ -24,6 +24,7 @@ export {
   explore,
   MAX_FLOWS,
   MAX_STEPS,
+  type Explored,
   type ExploreOptions,
   type ExploreResult,
   type FlowDraft,
@@ -33,10 +34,9 @@ export {
 export { pageKey, type Edge, type FlowGraph } from "./explore/graph";
 export { flowScript, runStep, type Step, type StepContext } from "./explore/steps";
 export { type Target } from "./explore/target";
+export { blurScript, type Artifact } from "./run/capture";
 export {
-  blurScript,
   runFlow,
-  type Artifact,
   type FlowRunResult,
   type RunOptions,
   type StepResult,
