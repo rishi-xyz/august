@@ -41,6 +41,23 @@ export function formatDateTime(iso: string): string {
   return dateTimeFormat.format(new Date(iso));
 }
 
+/** "just now", "5 min ago", "3 h ago", "2 days ago"; the date once a week has passed. */
+export function formatAgo(iso: string, now: number): string {
+  const minutes = Math.floor((now - Date.parse(iso)) / 60_000);
+  if (minutes < 1) {
+    return "just now";
+  }
+  if (minutes < 60) {
+    return `${String(minutes)} min ago`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${String(hours)} h ago`;
+  }
+  const days = Math.floor(hours / 24);
+  return days < 7 ? `${String(days)} day${days === 1 ? "" : "s"} ago` : formatDate(iso);
+}
+
 /** "850 ms", "12 s", "3 min 5 s", "1 h 4 min". */
 export function formatDuration(ms: number): string {
   if (ms < 1000) {

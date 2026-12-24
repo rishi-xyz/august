@@ -11,7 +11,7 @@ import { FlowLogs } from "@/components/runs/flow-logs";
 import { FlowPlayer } from "@/components/runs/flow-player";
 import { outcomeLook } from "@/components/runs/outcome-look";
 import { flowModes } from "@/components/runs/run-flows";
-import { Badge } from "@/components/ui/badge";
+import { toneClassName } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -51,7 +51,9 @@ async function FlowViewer({
       path: { org: org.slug, run_id: runId, flow_run_id: flowRunId },
     }),
   );
-  const show = firstParam((await searchParams).show);
+  const query = await searchParams;
+  const show = firstParam(query.show);
+  const step = Number(firstParam(query.step));
   const recorded = (kind: ArtifactKind) => artifacts.find((a) => a.kind === kind);
   const available = logs.filter(({ kind }) => recorded(kind));
   const open = available.find((log) => log.show === show);
@@ -63,37 +65,32 @@ async function FlowViewer({
     <>
       <PageHeader
         title={flow.flow_name}
+        back={{ href: runHref, label: "Back to the run" }}
+        icon={<Icon className={`size-6 ${toneClassName[tone].icon}`} />}
         description={
-          <span className="flex flex-wrap items-center gap-2">
-            <Badge tone={tone} icon={<Icon className="size-3.5" />}>
-              {label}
-            </Badge>
-            {flowModes[flow.mode]} {flow.mode === "explore" ? "as" : "from"} version{" "}
+          <>
+            {label}. {flowModes[flow.mode]} {flow.mode === "explore" ? "as" : "from"} version{" "}
             {flow.flow_version}
-            {flow.duration_ms === undefined ? "" : ` in ${formatDuration(flow.duration_ms)}`}
-          </span>
+            {flow.duration_ms === undefined ? "" : ` in ${formatDuration(flow.duration_ms)}`}.
+          </>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            <ButtonLink
-              href={flowHref(org.slug, flow.flow_id, flow.flow_version)}
-              variant="secondary"
-              size="sm"
-            >
-              Review this version
-            </ButtonLink>
-            <ButtonLink href={runHref} variant="ghost" size="sm">
-              Back to the run
-            </ButtonLink>
-          </div>
+          <ButtonLink
+            href={flowHref(org.slug, flow.flow_id, flow.flow_version)}
+            variant="secondary"
+            size="sm"
+          >
+            Review this version
+          </ButtonLink>
         }
       />
       <Panel title="Steps">
-        <FlowPlayer org={org.slug} steps={steps} video={recorded("video")?.id} />
+        <FlowPlayer org={org.slug} steps={steps} video={recorded("video")?.id} open={step} />
       </Panel>
       {available.length > 0 ? (
         <Panel
           title="Logs"
+          description="What the app wrote to the console and asked the network for."
           actions={
             log ? (
               <ArtifactLink org={org.slug} id={log.id}>
@@ -109,7 +106,7 @@ async function FlowViewer({
                 href={`${href}?show=${item.show}`}
                 scroll={false}
                 aria-current={item === open ? "page" : undefined}
-                className={buttonClassName(item === open ? "secondary" : "ghost", "sm")}
+                className={buttonClassName(item === open ? "primary" : "secondary", "sm")}
               >
                 {item.label}
               </Link>

@@ -1,5 +1,11 @@
 import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
 
+import { flushInPanel } from "./styles";
+
+/** Outer cells line up with the text of the panel around the table. */
+const edges =
+  "sm:in-data-panel:first:pl-5 sm:in-data-panel:last:pr-5 in-data-panel:first:pl-4 in-data-panel:last:pr-4";
+
 /** Props of {@link Table}. */
 export interface TableProps {
   /** Visible or screen-reader caption naming the table. */
@@ -12,8 +18,9 @@ export interface TableProps {
 /** A data table that scrolls sideways on narrow screens instead of breaking the layout. */
 export function Table({ caption, showCaption = false, children }: TableProps) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full border-collapse text-left text-sm">
+    // `relative` keeps visually hidden text inside the scroller; without it that text widens the page.
+    <div className={`relative overflow-x-auto ${flushInPanel}`}>
+      <table className="w-full border-collapse text-left text-sm [&>tbody>tr:last-child>td]:border-b-0">
         <caption className={showCaption ? "p-3 text-left font-medium" : "sr-only"}>
           {caption}
         </caption>
@@ -32,7 +39,7 @@ export function Th({
   return (
     <th
       scope={scope}
-      className={`border-b border-border bg-muted px-3 py-2 text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase ${className}`}
+      className={`border-b border-border px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground ${edges} ${className}`}
       {...props}
     />
   );
@@ -41,6 +48,9 @@ export function Th({
 /** A body cell. */
 export function Td({ className = "", ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={`border-b border-border px-3 py-2.5 align-middle ${className}`} {...props} />
+    <td
+      className={`border-b border-border px-3 py-2.5 align-middle ${edges} ${className}`}
+      {...props}
+    />
   );
 }

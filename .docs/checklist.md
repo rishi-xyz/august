@@ -80,6 +80,7 @@
 - [x] 5.7 Settings: secrets, members, billing placeholder: (a) the runner removes secrets from its results ✓ · (b) secrets store, API and delivery to runs ✓ · (c) pages: secrets, runner tokens, billing placeholder ✓ (general and members landed in 5.2)
 - [x] 5.8 Setup wizard dry run: boot the proposed `august.yml` before it is in the repository, with live progress (split from 5.3; needs the live run view from 5.4). (a) the runner reports each phase as it starts and ends ✓ · (b) dry runs in the API and runner ✓ · (c) the wizard step ✓
 - [x] 5.9 Flow library page (`/[org]/flows`): flows per repository, versions, approve a draft or healed version, export (US-18; the API is there since 4.4)
+- [x] 5.10 Dashboard UI/UX pass: a run opens with its verdict and the screenshots behind it, steps and errors in plain words, one box per section, filters that apply at once, every page usable at 375 px ✓
 
 ## Phase 6: Self-hosted runner (open source)
 - [x] 6.1 Runner CLI packaged (Apache-2.0): `august run`/`validate` surface and exit codes, reproducible static binaries + checksums, runner and agent images, release workflow (`runner/README.md`)

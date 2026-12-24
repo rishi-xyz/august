@@ -21,7 +21,7 @@ export function OnboardingSteps({ steps }: { steps: OnboardingStep[] }) {
         <li
           key={step.title}
           aria-current={i === current ? "step" : undefined}
-          className={`grid gap-3 rounded-lg border bg-card p-4 sm:p-6 ${
+          className={`grid gap-3 rounded-lg border bg-background p-4 sm:p-6 ${
             i === current ? "border-primary" : "border-border"
           }`}
         >

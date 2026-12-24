@@ -3,7 +3,7 @@ import type { Finding } from "@august/shared";
 import { FindingBadges, FindingBody } from "@/components/findings/finding-body";
 import { ButtonLink } from "@/components/ui/button-link";
 import { ChevronDownIcon } from "@/components/ui/icons";
-import { focusRing } from "@/components/ui/styles";
+import { flushInPanel, focusRing } from "@/components/ui/styles";
 import { orgPath } from "@/config/routes";
 import { phaseLabels } from "@/lib/runs";
 
@@ -17,12 +17,12 @@ export interface RunFindingsProps {
 /** A run's unresolved findings, most severe first, each opening to its details. */
 export function RunFindings({ org, findings }: RunFindingsProps) {
   return (
-    <ul className="divide-y divide-border rounded-lg border border-border">
+    <ul className={`divide-y divide-border ${flushInPanel}`}>
       {findings.map((finding) => (
         <li key={finding.id}>
           <details className="group">
             <summary
-              className={`flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm hover:bg-muted/50 ${focusRing}`}
+              className={`flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm hover:bg-muted/50 sm:px-5 ${focusRing}`}
             >
               <ChevronDownIcon className="size-4 shrink-0 -rotate-90 text-muted-foreground group-open:rotate-0" />
               <span className="min-w-0 font-medium wrap-anywhere">{finding.title}</span>
@@ -31,7 +31,7 @@ export function RunFindings({ org, findings }: RunFindingsProps) {
                 {phaseLabels[finding.phase]}
               </span>
             </summary>
-            <div className="grid gap-3 px-3 pt-1 pb-4 sm:pl-10">
+            <div className="grid gap-3 px-4 pt-1 pb-4 sm:pr-5 sm:pl-12">
               <FindingBody finding={finding} />
               <div>
                 <ButtonLink

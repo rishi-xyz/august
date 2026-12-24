@@ -24,74 +24,85 @@ export interface PhaseWaterfallProps {
  */
 export function PhaseWaterfall({ run, phases, now: serverTime }: PhaseWaterfallProps) {
   const now = useNow(serverTime, isLive(run));
-  const { rows, length } = waterfall(run, phases, now);
+  const { rows: all, length } = waterfall(run, phases, now);
+  const rows = all.filter((row) => row.status !== "skipped");
+  const skipped = all.filter((row) => row.status === "skipped");
   const ticks = axisTicks(length);
   const at = (t: number) => `${String((t / length) * 100)}%`;
   return (
-    <Table caption="Phases of the run">
-      <thead>
-        <tr>
-          <Th>Phase</Th>
-          <Th>Status</Th>
-          <Th className="text-right">Time</Th>
-          <Th className="hidden w-1/2 md:table-cell">
-            <span className="sr-only">Timeline</span>
-            <span aria-hidden="true" className="relative block h-4 font-normal normal-case">
-              {ticks.map((t) => (
-                <span
-                  key={t}
-                  className={`absolute tabular-nums ${t === 0 ? "" : t / length > 0.93 ? "-translate-x-full" : "-translate-x-1/2"}`}
-                  style={{ left: at(t) }}
-                >
-                  {t === 0 ? "0" : formatDuration(t)}
-                </span>
-              ))}
-            </span>
-          </Th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ phase, status, note, bar }) => {
-          const { label, tone, bar: fill, Icon } = outcomeLook[status];
-          return (
-            <tr key={phase}>
-              <Td>
-                <span className="font-medium whitespace-nowrap">{phaseLabels[phase]}</span>
-                {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
-              </Td>
-              <Td>
-                <span className="flex items-center gap-1.5 whitespace-nowrap">
-                  <Icon className={`size-4 ${toneClassName[tone].icon}`} />
-                  {label}
-                </span>
-              </Td>
-              <Td className="text-right whitespace-nowrap tabular-nums">
-                {bar ? formatDuration(bar.end - bar.start) : "–"}
-              </Td>
-              <Td className="hidden md:table-cell">
-                <div aria-hidden="true" className="relative h-6">
-                  {ticks.map((t) => (
-                    <span
-                      key={t}
-                      className="absolute inset-y-0 w-px bg-border"
-                      style={{ left: at(t) }}
-                    />
-                  ))}
-                  {bar ? (
-                    <span
-                      title={`${phaseLabels[phase]}: ${formatDuration(bar.start)} to ${formatDuration(bar.end)} into the run`}
-                      className="absolute inset-y-0 flex min-w-1 items-center"
-                      style={{ left: at(bar.start), width: at(bar.end - bar.start) }}
-                    >
-                      <span className={`h-3 w-full rounded-sm ${fill}`} />
-                    </span>
+    <>
+      <Table caption="Phases of the run">
+        <thead>
+          <tr>
+            <Th>Phase</Th>
+            <Th>Status</Th>
+            <Th className="text-right">Time</Th>
+            <Th className="hidden w-1/2 md:table-cell">
+              <span className="sr-only">Timeline</span>
+              <span aria-hidden="true" className="relative block h-4 font-normal">
+                {ticks.map((t) => (
+                  <span
+                    key={t}
+                    className={`absolute tabular-nums ${t === 0 ? "" : t / length > 0.93 ? "-translate-x-full" : "-translate-x-1/2"}`}
+                    style={{ left: at(t) }}
+                  >
+                    {t === 0 ? "0" : formatDuration(t)}
+                  </span>
+                ))}
+              </span>
+            </Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ phase, status, note, bar }) => {
+            const { label, tone, bar: fill, Icon } = outcomeLook[status];
+            return (
+              <tr key={phase}>
+                <Td>
+                  <span className="font-medium whitespace-nowrap">{phaseLabels[phase]}</span>
+                  {note ? (
+                    <span className="block text-xs text-muted-foreground">{note}</span>
                   ) : null}
-                </div>
-              </Td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </Table>
+                </Td>
+                <Td>
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
+                    <Icon className={`size-4 ${toneClassName[tone].icon}`} />
+                    {label}
+                  </span>
+                </Td>
+                <Td className="text-right whitespace-nowrap tabular-nums">
+                  {bar ? formatDuration(bar.end - bar.start) : "–"}
+                </Td>
+                <Td className="hidden md:table-cell">
+                  <div aria-hidden="true" className="relative h-6">
+                    {ticks.map((t) => (
+                      <span
+                        key={t}
+                        className="absolute inset-y-0 w-px bg-border"
+                        style={{ left: at(t) }}
+                      />
+                    ))}
+                    {bar ? (
+                      <span
+                        title={`${phaseLabels[phase]}: ${formatDuration(bar.start)} to ${formatDuration(bar.end)} into the run`}
+                        className="absolute inset-y-0 flex min-w-1 items-center"
+                        style={{ left: at(bar.start), width: at(bar.end - bar.start) }}
+                      >
+                        <span className={`h-3 w-full rounded-sm ${fill}`} />
+                      </span>
+                    ) : null}
+                  </div>
+                </Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </Table>
+      {skipped.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Not part of this run: {skipped.map((row) => phaseLabels[row.phase]).join(", ")}.
+        </p>
+      ) : null}
+    </>
   );
 }

@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, fieldIds, Input, Select } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/states";
 import { Table, Td, Th } from "@/components/ui/table";
+import { formLayout } from "@/components/ui/styles";
 import { formatDate } from "@/lib/format";
 import { formText } from "@/lib/forms";
 import { assignableRoles, roleDescriptions, roleLabels } from "@/lib/rbac";
@@ -45,7 +46,7 @@ export function InviteForm({ defaultRole = "member" }: InviteFormProps) {
   }
 
   return (
-    <form ref={form} onSubmit={submit} className="grid gap-4">
+    <form ref={form} onSubmit={submit} className={formLayout}>
       <div className="grid gap-4 sm:grid-cols-[1fr_10rem] sm:items-start">
         <Field id="invite-email" label="Email address">
           <Input

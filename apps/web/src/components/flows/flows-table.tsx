@@ -1,6 +1,7 @@
 import type { Flow, Repo } from "@august/shared";
 import Link from "next/link";
 
+import { TimeAgo } from "@/components/app/time-ago";
 import { outcomeLook } from "@/components/runs/outcome-look";
 import { flowModes } from "@/components/runs/run-flows";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,6 @@ import { focusRing } from "@/components/ui/styles";
 import { Table, Td, Th } from "@/components/ui/table";
 import { orgPath } from "@/config/routes";
 import { flowHref } from "@/lib/flows";
-import { formatDateTime } from "@/lib/format";
 
 /** Props of {@link FlowsTable}. */
 export interface FlowsTableProps {
@@ -16,24 +16,26 @@ export interface FlowsTableProps {
   org: string;
   flows: Flow[];
   repos: Repo[];
+  /** The server's time when the flows were read. */
+  now: number;
 }
 
 /** The org's flows: which version runs replay, what waits for review, and how the last play went. */
-export function FlowsTable({ org, flows, repos }: FlowsTableProps) {
+export function FlowsTable({ org, flows, repos, now }: FlowsTableProps) {
   return (
     <Table caption="Flows">
       <thead>
         <tr>
           <Th>Flow</Th>
-          <Th>Replayed</Th>
-          <Th>To review</Th>
+          <Th className="hidden sm:table-cell">Approved</Th>
+          <Th>Waiting</Th>
           <Th>Last result</Th>
         </tr>
       </thead>
       <tbody>
         {flows.map((flow) => (
           <tr key={flow.id} className="hover:bg-muted/50">
-            <Td className="min-w-48">
+            <Td>
               <Link
                 href={flowHref(org, flow.id)}
                 className={`rounded-sm font-medium wrap-anywhere hover:underline ${focusRing}`}
@@ -45,7 +47,7 @@ export function FlowsTable({ org, flows, repos }: FlowsTableProps) {
                 {flow.smoke ? " · smoke test" : ""}
               </span>
             </Td>
-            <Td className="whitespace-nowrap">
+            <Td className="hidden whitespace-nowrap sm:table-cell">
               {flow.approved_version === undefined ? (
                 <span className="text-muted-foreground">None</span>
               ) : (
@@ -60,7 +62,7 @@ export function FlowsTable({ org, flows, repos }: FlowsTableProps) {
               )}
             </Td>
             <Td>
-              <LastResult org={org} last={flow.last_run} />
+              <LastResult org={org} last={flow.last_run} now={now} />
             </Td>
           </tr>
         ))}
@@ -69,7 +71,7 @@ export function FlowsTable({ org, flows, repos }: FlowsTableProps) {
   );
 }
 
-function LastResult({ org, last }: { org: string; last: Flow["last_run"] }) {
+function LastResult({ org, last, now }: { org: string; last: Flow["last_run"]; now: number }) {
   if (!last) {
     return <span className="text-muted-foreground">Not played yet</span>;
   }
@@ -81,7 +83,7 @@ function LastResult({ org, last }: { org: string; last: Flow["last_run"] }) {
     >
       <Badge tone={tone}>{label}</Badge>
       <span className="text-xs text-muted-foreground">
-        {flowModes[last.mode]} v{last.version}, {formatDateTime(last.created_at)}
+        {flowModes[last.mode]} v{last.version}, <TimeAgo iso={last.created_at} now={now} />
       </span>
     </Link>
   );

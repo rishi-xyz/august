@@ -2,7 +2,9 @@ import type { Finding } from "@august/shared";
 
 import { SeverityBadge } from "@/components/severity-badge";
 import { Badge } from "@/components/ui/badge";
+import { InlineText, RichText } from "@/components/ui/rich-text";
 import { findingPlace, findingStatusLabels } from "@/lib/findings";
+import { stepText } from "@/lib/steps";
 
 /** A finding's severity and whatever else sets it apart: new, flaky, decided on. */
 export function FindingBadges({ finding }: { finding: Finding }) {
@@ -16,25 +18,31 @@ export function FindingBadges({ finding }: { finding: Finding }) {
   );
 }
 
+/** A step to reproduce; one that is a flow's Playwright code is said in words. */
+function reproText(step: string): string {
+  const code = /^`(.+)`$/.exec(step)?.[1];
+  const text = code === undefined ? step : stepText({ code });
+  return text === code ? step : text;
+}
+
 /**
  * What is known about a finding: place, detail, steps and a suggested fix. All
- * of it comes from the tested app or a model, so it is shown as plain text.
+ * of it comes from the tested app or a model, so only its paragraphs, lists and
+ * code are formatted ({@link RichText}).
  */
 export function FindingBody({ finding }: { finding: Finding }) {
   const place = findingPlace(finding);
   return (
     <div className="grid gap-3 text-sm">
       {place ? <p className="font-mono text-xs wrap-anywhere">{place}</p> : null}
-      {finding.detail ? (
-        <p className="wrap-anywhere whitespace-pre-wrap">{finding.detail}</p>
-      ) : null}
+      {finding.detail ? <RichText text={finding.detail} /> : null}
       {finding.repro_steps && finding.repro_steps.length > 0 ? (
-        <div>
+        <div className="grid gap-2">
           <h3 className="font-medium">Steps to reproduce</h3>
-          <ol className="list-decimal pl-5">
+          <ol className="grid list-decimal gap-1 pl-5">
             {finding.repro_steps.map((step, i) => (
               <li key={i} className="wrap-anywhere">
-                {step}
+                <InlineText text={reproText(step)} />
               </li>
             ))}
           </ol>

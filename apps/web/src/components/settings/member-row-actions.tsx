@@ -41,7 +41,7 @@ export function MemberRoleCell({ member }: MemberActionProps) {
         id={id}
         value={member.role}
         disabled={pending}
-        className="h-9 w-32 min-w-32"
+        className="min-w-28 sm:w-32"
         onChange={(event) => {
           const role = event.target.value as MemberRole;
           run(() =>

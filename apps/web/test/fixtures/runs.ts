@@ -1,5 +1,5 @@
 /** Run fixtures for dashboard tests (dry.md: test setup lives in test/fixtures). */
-import type { Run, RunPhase } from "@august/shared";
+import type { Run, RunFlow, RunPhase } from "@august/shared";
 
 /** When {@link aRun} started, in milliseconds. */
 export const runStart = Date.parse("2026-12-22T09:00:10Z");
@@ -45,6 +45,23 @@ export function aPhase(
     started_at: at(from),
     ...(to === undefined ? {} : { finished_at: at(to) }),
     summary: {},
+    ...over,
+  };
+}
+
+/** A passed replay of version 2 of the flow "Sign up". */
+export function aRunFlow(over: Partial<RunFlow> = {}): RunFlow {
+  return {
+    id: "x1",
+    flow_id: "f1",
+    flow_name: "Sign up",
+    flow_version: 2,
+    mode: "replay",
+    status: "passed",
+    duration_ms: 1200,
+    steps: 5,
+    healed_steps: 0,
+    created_at: at(50),
     ...over,
   };
 }

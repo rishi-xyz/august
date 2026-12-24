@@ -1,11 +1,12 @@
 import type { Run } from "@august/shared";
 import Link from "next/link";
 
+import { TimeAgo } from "@/components/app/time-ago";
 import { StatusPill } from "@/components/status-pill";
 import { focusRing } from "@/components/ui/styles";
 import { Table, Td, Th } from "@/components/ui/table";
 import { orgPath } from "@/config/routes";
-import { formatCost, formatDateTime } from "@/lib/format";
+import { formatCost } from "@/lib/format";
 import { runRef } from "@/lib/runs";
 
 import { RunElapsed } from "./run-elapsed";
@@ -33,11 +34,11 @@ export function RunsTable({ org, runs, now }: RunsTableProps) {
         <tr>
           <Th>Status</Th>
           <Th>Run</Th>
-          <Th>Trigger</Th>
-          <Th>New findings</Th>
-          <Th className="text-right">Time</Th>
-          <Th className="text-right">Cost</Th>
-          <Th>Created</Th>
+          <Th className="hidden sm:table-cell">Trigger</Th>
+          <Th className="text-right">New findings</Th>
+          <Th className="hidden text-right sm:table-cell">Time</Th>
+          <Th className="hidden text-right md:table-cell">Cost</Th>
+          <Th className="hidden text-right sm:table-cell">Started</Th>
         </tr>
       </thead>
       <tbody>
@@ -57,24 +58,35 @@ export function RunsTable({ org, runs, now }: RunsTableProps) {
                 {run.pr_number === undefined ? "" : `${run.branch} · `}
                 {run.head_sha.slice(0, 7)}
               </span>
+              <span className="block text-xs text-muted-foreground sm:hidden">
+                <TimeAgo iso={run.created_at} now={now} />
+              </span>
             </Td>
-            <Td className="whitespace-nowrap">
+            <Td className="hidden whitespace-nowrap sm:table-cell">
               {run.dry_run ? "Dry run" : triggers[run.trigger]}
               {run.mode === "selfhosted" ? (
                 <span className="block text-xs text-muted-foreground">Self-hosted</span>
               ) : null}
             </Td>
-            <Td className="tabular-nums">
-              {run.new_findings}
+            <Td className="text-right whitespace-nowrap tabular-nums">
+              {run.new_findings > 0 ? (
+                <span className="font-semibold">{run.new_findings}</span>
+              ) : (
+                <span className="text-muted-foreground">0</span>
+              )}
               {run.findings > run.new_findings ? (
                 <span className="text-muted-foreground"> of {run.findings}</span>
               ) : null}
             </Td>
-            <Td className="text-right">
+            <Td className="hidden text-right sm:table-cell">
               <RunElapsed run={run} now={now} />
             </Td>
-            <Td className="text-right tabular-nums">{formatCost(run.cost_usd)}</Td>
-            <Td className="whitespace-nowrap">{formatDateTime(run.created_at)}</Td>
+            <Td className="hidden text-right tabular-nums md:table-cell">
+              {formatCost(run.cost_usd)}
+            </Td>
+            <Td className="hidden text-right text-muted-foreground sm:table-cell">
+              <TimeAgo iso={run.created_at} now={now} />
+            </Td>
           </tr>
         ))}
       </tbody>

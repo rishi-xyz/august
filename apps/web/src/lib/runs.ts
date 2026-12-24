@@ -1,5 +1,14 @@
 /** What the runs pages work out from a run: times, the waterfall, labels. */
-import type { Phase, PhaseStatus, Run, RunPhase } from "@august/shared";
+import type {
+  Finding,
+  Phase,
+  PhaseStatus,
+  Run,
+  RunDetail,
+  RunFlow,
+  RunPhase,
+  RunStatus,
+} from "@august/shared";
 
 /** The name shown for each phase. */
 export const phaseLabels: Record<Phase, string> = {
@@ -38,6 +47,62 @@ export function runDuration(run: Run, now: number): number | undefined {
 /** What started the run and on what: "PR #12", or the branch. */
 export function runRef(run: Pick<Run, "branch" | "pr_number">): string {
   return run.pr_number === undefined ? run.branch : `PR #${String(run.pr_number)}`;
+}
+
+/** What a run is doing, or how it ended when nothing more precise is known. */
+const verdicts: Record<RunStatus, string> = {
+  queued: "Waiting to start",
+  booting: "Starting the app",
+  testing: "Testing the app",
+  triaging: "Sorting what it found",
+  reporting: "Writing the report",
+  passed: "Everything passed",
+  failed: "Failed",
+  blocked: "Blocked: the app couldn't be tested",
+  canceled: "Canceled",
+  timed_out: "Ran out of time",
+};
+
+const some = (count: number, thing: string): string =>
+  `${String(count)} ${thing}${count === 1 ? "" : "s"}`;
+
+/** A run's outcome in a few words, the first thing its page says: "2 of 6 flows failed". */
+export function runVerdict(
+  { run, phases, flow_runs: flows }: Pick<RunDetail, "run" | "phases" | "flow_runs">,
+  findings: Finding[],
+): string {
+  if (run.status === "passed" && findings.length > 0) {
+    return `Passed, with ${some(findings.length, "finding")}`;
+  }
+  const found = flows.filter((f) => f.mode === "explore").length;
+  if (run.status === "passed" && found > 0) {
+    return `Passed, with ${some(found, "new flow")} to review`;
+  }
+  if (run.status !== "failed") {
+    return verdicts[run.status];
+  }
+  const failed = flows.filter((f) => f.status === "failed");
+  if (failed.length > 0) {
+    return failed.length === 1 && failed[0]
+      ? `${failed[0].flow_name} failed`
+      : `${String(failed.length)} of ${some(flows.length, "flow")} failed`;
+  }
+  if (phases.some((p) => p.phase === "tests" && p.status === "failed")) {
+    return "Your tests failed";
+  }
+  return findings.length > 0 ? `Failed on ${some(findings.length, "finding")}` : verdicts.failed;
+}
+
+/** At most this many flows are shown with their screenshots on a run's page. */
+const maxShown = 3;
+
+/** The flows worth looking at first: those that failed, or else those a run just found. */
+export function flowsToShow(flows: RunFlow[]): RunFlow[] {
+  const failed = flows.filter((f) => f.status === "failed");
+  return (failed.length > 0 ? failed : flows.filter((f) => f.mode === "explore")).slice(
+    0,
+    maxShown,
+  );
 }
 
 /** A phase's counts as text, zeros left out: "11 passed · 1 failed". */

@@ -47,10 +47,7 @@ async function Runs(props: ListPageProps) {
   const filtered = repo !== undefined || status !== undefined || before !== undefined;
   return (
     <>
-      <PageHeader
-        title="Runs"
-        description="Every pull request, push and manual run August has tested, newest first."
-      />
+      <PageHeader title="Runs" description="Everything August has tested, newest first." />
       {page.runs.length > 0 || filtered ? (
         <UrlFilter
           action={path}

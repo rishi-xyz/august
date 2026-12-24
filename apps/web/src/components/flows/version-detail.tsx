@@ -5,8 +5,10 @@ import { buttonClassName } from "@/components/ui/button";
 import { Panel } from "@/components/ui/page-header";
 import { focusRing } from "@/components/ui/styles";
 import { awaitsReview, comparedWith, exportHref } from "@/lib/flows";
+import { plannedStepText } from "@/lib/steps";
 
 import { ApproveVersionButton } from "./approve-version-button";
+import { NoChecksNote } from "./no-checks-note";
 
 /** Files listed at most; a flow can touch thousands. */
 const maxFiles = 200;
@@ -23,7 +25,7 @@ export interface VersionDetailProps {
 }
 
 /**
- * One version to review: what it does, its script (against the version it
+ * One version to review: what it does step by step, its script (against the version it
  * would replace) and the files it covers. All of it comes from a model or the
  * tested repository, so it is shown as plain text.
  */
@@ -34,11 +36,7 @@ export function VersionDetail({ org, version, versions, mayApprove }: VersionDet
     <>
       <Panel
         title={`Version ${String(version.version)}`}
-        description={
-          base
-            ? `The Playwright test, compared with version ${String(base.version)}.`
-            : "The Playwright test."
-        }
+        description={version.description || undefined}
         actions={
           <a
             href={exportHref(org, version)}
@@ -49,14 +47,28 @@ export function VersionDetail({ org, version, versions, mayApprove }: VersionDet
           </a>
         }
       >
-        {version.description ? (
-          <p className="text-sm wrap-anywhere whitespace-pre-wrap">{version.description}</p>
-        ) : null}
-        <CodeDiff
-          label={`Script of version ${String(version.version)}`}
-          before={base?.script ?? version.script}
-          after={version.script}
-        />
+        <ol className="grid list-decimal gap-1.5 pl-6 text-sm marker:text-muted-foreground">
+          {version.steps.map((step, i) => (
+            <li key={i} className="wrap-anywhere">
+              {plannedStepText(step)}
+            </li>
+          ))}
+        </ol>
+        <NoChecksNote steps={version.steps} />
+        <details open={base !== undefined}>
+          <summary className={`w-fit cursor-pointer rounded-sm text-sm font-medium ${focusRing}`}>
+            {base
+              ? `Playwright test, compared with version ${String(base.version)}`
+              : "Playwright test"}
+          </summary>
+          <div className="mt-3">
+            <CodeDiff
+              label={`Script of version ${String(version.version)}`}
+              before={base?.script ?? version.script}
+              after={version.script}
+            />
+          </div>
+        </details>
         {awaitsReview(version) && mayApprove ? (
           <ApproveVersionButton
             version={version}

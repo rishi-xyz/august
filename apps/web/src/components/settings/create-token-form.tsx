@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field, Input } from "@/components/ui/field";
+import { formLayout } from "@/components/ui/styles";
 import { formText } from "@/lib/forms";
 
 /** Creates a runner token (`POST …/tokens`) and shows its secret, once. */
@@ -37,7 +38,7 @@ export function CreateTokenForm() {
 
   return (
     <div className="grid gap-4">
-      <form onSubmit={submit} className="grid gap-4">
+      <form onSubmit={submit} className={formLayout}>
         <Field id="token-name" label="Name">
           <Input
             id="token-name"

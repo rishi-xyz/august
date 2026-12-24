@@ -9,6 +9,7 @@ import { FlowsIcon } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 import { orgPath } from "@/config/routes";
+import { serverNow } from "@/lib/runs";
 import { readListPage, type ListPageProps } from "@/lib/api/list-page";
 
 /** Page title. */
@@ -30,7 +31,7 @@ async function Flows(props: ListPageProps) {
         <UrlFilter action={path} fields={[repoField(repos, repo)]} />
       ) : null}
       {flows.length > 0 ? (
-        <FlowsTable org={org.slug} flows={flows} repos={repos} />
+        <FlowsTable org={org.slug} flows={flows} repos={repos} now={serverNow()} />
       ) : (
         <EmptyState
           icon={<FlowsIcon className="size-6" />}

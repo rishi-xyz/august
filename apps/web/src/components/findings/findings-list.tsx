@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { useOrg } from "@/components/app/session";
 import { Panel } from "@/components/ui/page-header";
-import { focusRing } from "@/components/ui/styles";
+import { flushInPanel, focusRing } from "@/components/ui/styles";
 import { orgPath } from "@/config/routes";
 import { findingPlace, groupByKind, kindLabels } from "@/lib/findings";
 import { can } from "@/lib/rbac";
@@ -67,12 +67,12 @@ export function FindingsList({ findings, status }: FindingsListProps) {
           key={group.kind}
           title={`${kindLabels[group.kind]} (${String(group.findings.length)})`}
         >
-          <ul className="divide-y divide-border rounded-lg border border-border bg-background">
+          <ul className={`divide-y divide-border ${flushInPanel}`}>
             {group.findings.map((item) => {
               const { finding } = item;
               const place = findingPlace(finding);
               return (
-                <li key={finding.id} className="flex items-start gap-3 px-3 py-2.5 text-sm">
+                <li key={finding.id} className="flex items-start gap-3 px-4 py-2.5 text-sm sm:px-5">
                   {mayTriage ? (
                     <input
                       type="checkbox"

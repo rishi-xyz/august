@@ -30,8 +30,8 @@ export function RunFlows({ runHref, flows }: RunFlowsProps) {
         <tr>
           <Th>Flow</Th>
           <Th>Result</Th>
-          <Th>How</Th>
-          <Th className="text-right">Steps</Th>
+          <Th className="hidden sm:table-cell">How</Th>
+          <Th className="hidden text-right sm:table-cell">Steps</Th>
           <Th className="text-right">Time</Th>
         </tr>
       </thead>
@@ -52,8 +52,8 @@ export function RunFlows({ runHref, flows }: RunFlowsProps) {
               <Td>
                 <Badge tone={tone}>{label}</Badge>
               </Td>
-              <Td>{flowModes[flow.mode]}</Td>
-              <Td className="text-right whitespace-nowrap tabular-nums">
+              <Td className="hidden sm:table-cell">{flowModes[flow.mode]}</Td>
+              <Td className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">
                 {flow.steps}
                 {flow.healed_steps > 0 ? (
                   <span className="text-muted-foreground"> ({flow.healed_steps} healed)</span>

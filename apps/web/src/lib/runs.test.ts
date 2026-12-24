@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { aPhase, aRun, at, runStart } from "../../test/fixtures/runs";
+import { aFinding } from "../../test/fixtures/findings";
+import { aPhase, aRun, aRunFlow, at, runStart } from "../../test/fixtures/runs";
 
 import { formatCost, formatDuration } from "./format";
-import { axisTicks, canStop, countsText, runDuration, runRef, waterfall } from "./runs";
+import {
+  axisTicks,
+  canStop,
+  countsText,
+  flowsToShow,
+  runDuration,
+  runRef,
+  runVerdict,
+  waterfall,
+} from "./runs";
 
 const after = (seconds: number) => runStart + seconds * 1000;
 
@@ -111,5 +121,45 @@ describe("labels", () => {
       "<$0.01",
       "$0.00",
     ]);
+  });
+});
+
+describe("runVerdict", () => {
+  const failed = aRun({ status: "failed" });
+  const lost = aRunFlow({ status: "failed" });
+  const verdict = (over: Partial<Parameters<typeof runVerdict>[0]>, findings = 0) =>
+    runVerdict(
+      { run: failed, phases: [], flow_runs: [], ...over },
+      Array.from({ length: findings }, () => aFinding()),
+    );
+
+  it("names what failed: the flow, how many, the tests, or the findings", () => {
+    expect(verdict({ flow_runs: [lost, aRunFlow()] })).toBe("Sign up failed");
+    expect(verdict({ flow_runs: [lost, lost, aRunFlow()] })).toBe("2 of 3 flows failed");
+    expect(verdict({ phases: [aPhase("tests", 0, 5, { status: "failed" })] })).toBe(
+      "Your tests failed",
+    );
+    expect(verdict({}, 1)).toBe("Failed on 1 finding");
+    expect(verdict({})).toBe("Failed");
+  });
+
+  it("says that a passing run still found something, and what a live one is doing", () => {
+    expect(verdict({ run: aRun({ status: "passed" }) })).toBe("Everything passed");
+    expect(verdict({ run: aRun({ status: "passed" }) }, 2)).toBe("Passed, with 2 findings");
+    expect(
+      verdict({ run: aRun({ status: "passed" }), flow_runs: [aRunFlow({ mode: "explore" })] }),
+    ).toBe("Passed, with 1 new flow to review");
+    expect(verdict({ run: aRun() })).toBe("Testing the app");
+  });
+});
+
+describe("flowsToShow", () => {
+  it("prefers failed flows, then new ones, and at most three", () => {
+    const lost = aRunFlow({ status: "failed" });
+    const found = aRunFlow({ mode: "explore" });
+    expect(flowsToShow([aRunFlow(), found, lost])).toEqual([lost]);
+    expect(flowsToShow([aRunFlow(), found])).toEqual([found]);
+    expect(flowsToShow(Array(5).fill(lost) as [])).toHaveLength(3);
+    expect(flowsToShow([aRunFlow()])).toEqual([]);
   });
 });

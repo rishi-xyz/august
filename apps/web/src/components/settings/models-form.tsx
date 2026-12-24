@@ -8,7 +8,7 @@ import { useAction, useApi, useOrg } from "@/components/app/session";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, fieldAria, Input, Select } from "@/components/ui/field";
-import { focusRing } from "@/components/ui/styles";
+import { formLayout, focusRing } from "@/components/ui/styles";
 import {
   draftFor,
   keepsKey,
@@ -82,7 +82,7 @@ export function ModelsForm({ settings }: { settings: ModelSettings }) {
   }
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 gap-4" autoComplete="off">
+    <form onSubmit={submit} className={formLayout} autoComplete="off">
       <Field id="provider" label="Provider" hint={info.hint}>
         <Select
           id="provider"

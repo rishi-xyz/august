@@ -21,17 +21,17 @@ async function GeneralSettings({ params }: Pick<PageProps<"/[org]/settings">, "p
       </Panel>
       <Panel title="About this org">
         <dl className="grid gap-4 text-sm sm:grid-cols-3">
-          <div className="grid gap-1">
+          <div className="grid content-start gap-1">
             <dt className="text-muted-foreground">URL</dt>
             <dd className="font-mono">/{org.slug}</dd>
           </div>
-          <div className="grid gap-1">
+          <div className="grid content-start gap-1">
             <dt className="text-muted-foreground">Plan</dt>
             <dd>
               <PlanBadge plan={org.plan} />
             </dd>
           </div>
-          <div className="grid gap-1">
+          <div className="grid content-start gap-1">
             <dt className="text-muted-foreground">Your role</dt>
             <dd className="grid gap-1">
               <span>

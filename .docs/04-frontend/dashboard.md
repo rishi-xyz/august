@@ -26,6 +26,7 @@
 - **Built in 5.5:** `/[org]/runs/[run]/flows/[flowRun]`, the flow viewer. It opens on the step that failed, with its screenshot and error; the video moves to the selected step (roughly: a step's place is the sum of the steps before it).
   - Screenshots and video load from `GET …/artifacts/{id}/download` (`artifactHref`), a redirect to storage. Console and network logs are read on the server (`readArtifact`, first 256 KB, HAR up to 5 MB) only when `?show=` asks for them, so storage needs no CORS rule.
   - **The trace is a download, not an embedded viewer.** Playwright's viewer replays the tested app's DOM; on the dashboard's origin that would put untrusted pages next to the session (threat T23). Embedding it needs an origin of its own.
+- **Built in 5.10:** the run page leads with its verdict and up to three flows with their screenshots (failed ones, else newly found ones), then findings, timeline and flows; a frame opens the flow viewer on that step (`?step=`). A failed flow's finding shows the same strip. A version is reviewed as sentences, with a warning when it never checks a result. Filters apply on change (a button remains without JavaScript), and times read "5 min ago" with the exact time on hover (`TimeAgo`).
 - Settings so far: **General** (rename for owners, plan, your role), **Members** (invite with a role, open invites with revoke, role changes, remove, leave), **Sessions** (revoke; this device signs out).
 
 ## Pages

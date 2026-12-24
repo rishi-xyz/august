@@ -15,14 +15,14 @@ export function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** The org's sidebar: a vertical list on wide screens, a scrolling row on narrow ones. */
+/** The org's sidebar: a vertical list on wide screens; on narrow ones a row that fits every entry. */
 export function OrgNav() {
   const org = useOrg();
   const pathname = usePathname();
   const items = orgNav.filter((item) => !item.capability || can(org, item.capability));
   return (
     <nav aria-label="Org">
-      <ul className="flex gap-1 overflow-x-auto px-2 py-2 md:flex-col md:overflow-visible md:px-3 md:py-4">
+      <ul className="grid auto-cols-fr grid-flow-col gap-1 px-1 py-1 md:flex md:flex-col md:px-3 md:py-4">
         {items.map(({ label, segment, icon: Icon }) => {
           const href = orgPath(org.slug, segment);
           const active = isActivePath(pathname, href);
@@ -31,7 +31,7 @@ export function OrgNav() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap ${focusRing} ${
+                className={`flex flex-col items-center gap-1 rounded-md py-2 text-xs whitespace-nowrap md:flex-row md:gap-2 md:px-3 md:text-sm ${focusRing} ${
                   active
                     ? "bg-muted font-medium text-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"

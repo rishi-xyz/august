@@ -31,12 +31,16 @@ export function MembersTable({ members, selfId }: MembersTableProps) {
         {members.map((member) => (
           <tr key={member.user.id}>
             <Td>
-              <div className="flex items-center gap-2">
-                <span className="font-medium">{member.user.name || member.user.email}</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-medium wrap-anywhere">
+                  {member.user.name || member.user.email}
+                </span>
                 {member.user.id === selfId ? <Badge tone="primary">You</Badge> : null}
               </div>
               {member.user.name ? (
-                <div className="text-xs text-muted-foreground">{member.user.email}</div>
+                <div className="text-xs wrap-anywhere text-muted-foreground">
+                  {member.user.email}
+                </div>
               ) : null}
             </Td>
             <Td>

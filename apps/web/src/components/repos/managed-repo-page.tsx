@@ -2,7 +2,6 @@ import type { Org, Repo, RepoSetup } from "@august/shared";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { ButtonLink } from "@/components/ui/button-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 import { orgPath } from "@/config/routes";
@@ -53,11 +52,7 @@ export async function ManagedRepoPage({
       <PageHeader
         title={`${title} ${repo.full_name}`}
         description={description}
-        actions={
-          <ButtonLink href={orgPath(org.slug, "repos")} variant="ghost" size="sm">
-            All repos
-          </ButtonLink>
-        }
+        back={{ href: orgPath(org.slug, "repos"), label: "Repos" }}
       />
       {can(org, "manage_repos") ? (
         await render({ api, org, repo })

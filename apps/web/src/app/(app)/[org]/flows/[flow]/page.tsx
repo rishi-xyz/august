@@ -5,12 +5,12 @@ import { Suspense } from "react";
 import { PageSkeleton } from "@/components/app/page-skeleton";
 import { FlowVersions } from "@/components/flows/flow-versions";
 import { VersionDetail } from "@/components/flows/version-detail";
-import { ButtonLink } from "@/components/ui/button-link";
 import { PageHeader, Panel } from "@/components/ui/page-header";
 import { orgPath } from "@/config/routes";
 import { getOrg, orNotFound, serverApi } from "@/lib/api/server";
 import { defaultVersion, flowHref } from "@/lib/flows";
 import { can } from "@/lib/rbac";
+import { serverNow } from "@/lib/runs";
 import { firstParam, isId } from "@/lib/search-params";
 
 /** Page title. */
@@ -47,11 +47,7 @@ async function FlowPage({ params, searchParams }: PageProps<"/[org]/flows/[flow]
             ? "Not a test yet: runs replay a flow once one of its versions is approved."
             : `Runs replay version ${String(flow.approved_version)}${flow.smoke ? ", whatever a change touches" : ""}.`
         }
-        actions={
-          <ButtonLink href={orgPath(org.slug, "flows")} variant="ghost" size="sm">
-            All flows
-          </ButtonLink>
-        }
+        back={{ href: orgPath(org.slug, "flows"), label: "Flows" }}
       />
       <VersionDetail
         key={version.id}
@@ -61,7 +57,7 @@ async function FlowPage({ params, searchParams }: PageProps<"/[org]/flows/[flow]
         mayApprove={can(org, "triage")}
       />
       <Panel title="Versions" description="A version never changes: healing or exploring adds one.">
-        <FlowVersions org={org.slug} versions={versions} current={version} />
+        <FlowVersions org={org.slug} versions={versions} current={version} now={serverNow()} />
       </Panel>
     </>
   );

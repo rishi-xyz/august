@@ -50,16 +50,16 @@ export function AppShell({ me, org, children }: AppShellProps) {
         </header>
         <div className="flex flex-1 flex-col md:flex-row">
           {org ? (
-            <aside className="border-b border-border md:sticky md:top-14 md:h-[calc(100dvh-3.5rem)] md:w-56 md:shrink-0 md:border-r md:border-b-0">
+            <aside className="border-b border-border md:sticky md:top-14 md:h-[calc(100dvh-3.5rem)] md:w-52 md:shrink-0 md:border-r md:border-b-0">
               <OrgNav />
             </aside>
           ) : null}
           <main
             id={appMainId}
             tabIndex={-1}
-            className="min-w-0 flex-1 px-4 py-6 focus:outline-none md:px-8 md:py-8"
+            className="min-w-0 flex-1 bg-canvas px-4 py-6 focus:outline-none md:px-8 md:py-8"
           >
-            <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6">{children}</div>
+            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6">{children}</div>
           </main>
         </div>
       </div>
@@ -73,8 +73,8 @@ export function AppShellSkeleton() {
     <div className="flex min-h-full flex-1 flex-col" aria-busy="true">
       <div className="h-14 border-b border-border" />
       <div className="flex flex-1 flex-col md:flex-row">
-        <div className="h-12 border-b border-border md:h-auto md:w-56 md:border-r md:border-b-0" />
-        <div className="flex-1 px-4 py-6 md:px-8 md:py-8">
+        <div className="h-16 border-b border-border md:h-auto md:w-52 md:border-r md:border-b-0" />
+        <div className="flex-1 bg-canvas px-4 py-6 md:px-8 md:py-8">
           <span className="sr-only">Loading…</span>
         </div>
       </div>

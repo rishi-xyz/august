@@ -27,7 +27,7 @@ export function ReposTable({ repos }: ReposTableProps) {
       <tbody>
         {repos.map((repo) => (
           <tr key={repo.id}>
-            <Td className="font-medium">{repo.full_name}</Td>
+            <Td className="font-medium wrap-anywhere">{repo.full_name}</Td>
             <Td className="hidden font-mono text-xs sm:table-cell">{repo.default_branch}</Td>
             <Td>
               <RepoRunsCell repo={repo} />

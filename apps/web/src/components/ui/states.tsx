@@ -14,7 +14,7 @@ export interface EmptyStateProps {
 /** What a page or section shows when it has nothing yet, with the next step. */
 export function EmptyState({ title, description, action, icon }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-12 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-12 text-center in-data-panel:border-0 in-data-panel:py-6">
       {icon ? <div className="text-muted-foreground">{icon}</div> : null}
       <h2 className="text-base font-semibold">{title}</h2>
       {description ? <p className="max-w-md text-sm text-muted-foreground">{description}</p> : null}

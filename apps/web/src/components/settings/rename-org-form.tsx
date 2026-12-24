@@ -7,6 +7,7 @@ import { useAction, useApi, useOrg } from "@/components/app/session";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, fieldIds, Input } from "@/components/ui/field";
+import { formLayout } from "@/components/ui/styles";
 import { can } from "@/lib/rbac";
 
 /** Renames the org (`PATCH /v1/orgs/{org}`); read-only for roles without `manage_org`. */
@@ -30,7 +31,7 @@ export function RenameOrgForm() {
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form onSubmit={submit} className={formLayout}>
       <Field
         id="org-name"
         label="Org name"

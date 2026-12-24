@@ -1,9 +1,9 @@
 import type { RunDetail } from "@august/shared";
 import type { ReactNode } from "react";
 
-import { StatusPill } from "@/components/status-pill";
+import { TimeAgo } from "@/components/app/time-ago";
 import { focusRing } from "@/components/ui/styles";
-import { formatCost, formatDateTime } from "@/lib/format";
+import { formatCost } from "@/lib/format";
 
 import { RunElapsed } from "./run-elapsed";
 
@@ -29,7 +29,7 @@ function GitHubLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** The facts about a run at a glance: status, what it tested, where, how long and at what cost. */
+/** The facts about a run at a glance: what it tested, where, how long and at what cost. */
 export function RunFacts({
   detail: { run, repo_url },
   now,
@@ -39,9 +39,6 @@ export function RunFacts({
 }) {
   return (
     <dl className="flex flex-wrap gap-x-8 gap-y-4">
-      <Fact label="Status">
-        <StatusPill status={run.status} />
-      </Fact>
       {run.pr_number === undefined ? null : (
         <Fact label="Pull request">
           <GitHubLink href={`${repo_url}/pull/${String(run.pr_number)}`}>
@@ -50,9 +47,11 @@ export function RunFacts({
           {run.from_fork ? " from a fork" : ""}
         </Fact>
       )}
-      <Fact label="Branch">
-        <span className="font-mono text-xs wrap-anywhere">{run.branch}</span>
-      </Fact>
+      {run.pr_number === undefined ? null : (
+        <Fact label="Branch">
+          <span className="font-mono text-xs wrap-anywhere">{run.branch}</span>
+        </Fact>
+      )}
       <Fact label="Commit">
         <GitHubLink href={`${repo_url}/commit/${run.head_sha}`}>
           <span className="font-mono text-xs">{run.head_sha.slice(0, 7)}</span>
@@ -64,7 +63,9 @@ export function RunFacts({
         <RunElapsed run={run} now={now} />
       </Fact>
       <Fact label="Model cost">{formatCost(run.cost_usd)}</Fact>
-      <Fact label="Created">{formatDateTime(run.created_at)}</Fact>
+      <Fact label="Started">
+        <TimeAgo iso={run.created_at} now={now} />
+      </Fact>
     </dl>
   );
 }

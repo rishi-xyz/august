@@ -1,12 +1,12 @@
 import type { FlowVersion } from "@august/shared";
 import Link from "next/link";
 
+import { TimeAgo } from "@/components/app/time-ago";
 import { Badge } from "@/components/ui/badge";
 import { focusRing } from "@/components/ui/styles";
 import { Table, Td, Th } from "@/components/ui/table";
 import { orgPath } from "@/config/routes";
 import { flowHref, versionLook } from "@/lib/flows";
-import { formatDateTime } from "@/lib/format";
 
 /** Props of {@link FlowVersions}. */
 export interface FlowVersionsProps {
@@ -16,10 +16,12 @@ export interface FlowVersionsProps {
   versions: FlowVersion[];
   /** The version the page shows. */
   current: FlowVersion;
+  /** The server's time when they were read. */
+  now: number;
 }
 
 /** A flow's versions; each opens on the same page. */
-export function FlowVersions({ org, versions, current }: FlowVersionsProps) {
+export function FlowVersions({ org, versions, current, now }: FlowVersionsProps) {
   return (
     <Table caption="Versions of the flow">
       <thead>
@@ -49,7 +51,7 @@ export function FlowVersions({ org, versions, current }: FlowVersionsProps) {
                 <Badge tone={tone}>{label}</Badge>
                 {version.approved_at ? (
                   <span className="mt-1 block text-xs text-muted-foreground">
-                    Approved {formatDateTime(version.approved_at)}
+                    Approved <TimeAgo iso={version.approved_at} now={now} />
                   </span>
                 ) : null}
               </Td>
@@ -66,7 +68,7 @@ export function FlowVersions({ org, versions, current }: FlowVersionsProps) {
                 )}
                 {origin ? `, healing version ${String(origin.version)}` : ", exploring"}
                 <span className="block text-xs text-muted-foreground">
-                  {formatDateTime(version.created_at)}
+                  <TimeAgo iso={version.created_at} now={now} />
                 </span>
               </Td>
             </tr>

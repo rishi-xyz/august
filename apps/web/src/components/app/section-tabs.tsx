@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { focusRing } from "@/components/ui/styles";
+import { useCenteredInRow } from "@/components/ui/use-centered-in-row";
 import type { NavItem } from "@/config/nav";
 import { orgPath } from "@/config/routes";
 import { can } from "@/lib/rbac";
@@ -23,10 +24,12 @@ export interface SectionTabsProps {
 export function SectionTabs({ label, section, items }: SectionTabsProps) {
   const org = useOrg();
   const pathname = usePathname();
+  // On a phone the current tab can be beyond the row's edge.
+  const row = useCenteredInRow<HTMLUListElement>("[aria-current]", pathname);
   const visible = items.filter((item) => !item.capability || can(org, item.capability));
   return (
     <nav aria-label={label} className="border-b border-border">
-      <ul className="-mb-px flex gap-4 overflow-x-auto">
+      <ul ref={row} className="-mb-px flex scroll-row gap-4">
         {visible.map((item) => {
           const href = item.segment
             ? orgPath(org.slug, section, item.segment)

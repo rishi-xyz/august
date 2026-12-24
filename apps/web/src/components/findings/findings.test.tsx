@@ -109,8 +109,10 @@ describe("FindingBody and FindingHistory", () => {
         is_new: false,
       },
     ];
-    const html = renderToStaticMarkup(<FindingHistory org="acme" history={history} />);
-    for (const text of ['href="/acme/runs/r1"', "main", "Known", "Acknowledged"]) {
+    const html = renderToStaticMarkup(
+      <FindingHistory org="acme" history={history} now={Date.parse("2026-12-20T12:00:00Z")} />,
+    );
+    for (const text of ['href="/acme/runs/r1"', "main", "Known", "Acknowledged", "2 h ago"]) {
       expect(html).toContain(text);
     }
   });

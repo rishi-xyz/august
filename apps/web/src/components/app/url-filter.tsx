@@ -2,7 +2,8 @@ import type { Repo } from "@august/shared";
 import Form from "next/form";
 
 import { Button } from "@/components/ui/button";
-import { Field, Select } from "@/components/ui/field";
+
+import { FilterSelect } from "./filter-select";
 
 /** One choice in a {@link FilterField}. */
 export interface FilterOption {
@@ -43,26 +44,15 @@ export function repoField(repos: Repo[], value: string | undefined): FilterField
 /** Selects that narrow a page through its URL, so a filtered page can be shared. */
 export function UrlFilter({ action, fields }: UrlFilterProps) {
   return (
-    <Form
-      // New values from the URL replace what the selects show.
-      key={fields.map((f) => f.value).join("/")}
-      action={action}
-      className="flex flex-wrap items-end gap-3"
-    >
-      {fields.map(({ name, label, value, options }) => (
-        <Field key={name} id={`filter-${name}`} label={label}>
-          <Select id={`filter-${name}`} name={name} defaultValue={value}>
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
+    <Form action={action} className="flex flex-wrap items-center gap-2">
+      {fields.map((field) => (
+        <FilterSelect key={field.name} field={field} />
       ))}
-      <Button type="submit" variant="secondary" size="sm" className="mb-0.5">
-        Filter
-      </Button>
+      <noscript>
+        <Button type="submit" variant="secondary" size="sm">
+          Filter
+        </Button>
+      </noscript>
     </Form>
   );
 }

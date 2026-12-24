@@ -1,9 +1,11 @@
+import type { RunFlow, StepResult } from "@august/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { aFinding } from "../../../test/fixtures/findings";
-import { aPhase, aRun, at, runStart } from "../../../test/fixtures/runs";
+import { aPhase, aRun, aRunFlow, at, runStart } from "../../../test/fixtures/runs";
 
+import { FlowEvidence } from "./flow-evidence";
 import { PhaseWaterfall } from "./phase-waterfall";
 import { RunFacts } from "./run-facts";
 import { RunFindings } from "./run-findings";
@@ -52,6 +54,48 @@ describe("PhaseWaterfall", () => {
   });
 });
 
+describe("FlowEvidence", () => {
+  const step = (n: number, over: Partial<StepResult> = {}): StepResult => ({
+    action: "click",
+    code: `await page.getByText("b${String(n)}", { exact: true }).click();`,
+    status: "passed",
+    duration_ms: 10,
+    screenshot: `s${String(n)}`,
+    ...over,
+  });
+  const render = (flow: RunFlow, steps: StepResult[]) =>
+    renderToStaticMarkup(
+      <FlowEvidence org="acme" runHref="/acme/runs/r1" flow={flow} steps={steps} />,
+    );
+
+  it("says why a flow failed and shows its last steps, each linked to its place", () => {
+    const steps = [1, 2, 3, 4, 5, 6].map((n) => step(n));
+    const error = 'page.getByText("b7", { exact: true }) matches 0 elements; name exactly one';
+    const html = render(aRunFlow({ status: "failed" }), [
+      ...steps,
+      step(7, { status: "failed", error }),
+    ]);
+    for (const text of [
+      "Step 7 of 7: Click “b7”",
+      "“b7” isn&#x27;t on the page.",
+      "matches 0 elements",
+      "Failed here",
+      "The last 5 of 7 steps",
+      'href="/acme/runs/r1/flows/x1?step=3"',
+    ]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain("artifacts/s2/");
+  });
+
+  it("asks for a review of a flow that was just found", () => {
+    const html = render(aRunFlow({ mode: "explore" }), [step(1)]);
+    expect(html).toContain("Review the flow");
+    expect(html).toContain("never checks a result");
+    expect(html).toContain('href="/acme/flows/f1?version=2"');
+  });
+});
+
 describe("RunFacts", () => {
   it("links the pull request and commit on GitHub and notes a fork", () => {
     const html = renderToStaticMarkup(
@@ -92,23 +136,7 @@ describe("RunFindings", () => {
 describe("RunFlows", () => {
   it("shows how each flow went and what was healed", () => {
     const html = renderToStaticMarkup(
-      <RunFlows
-        runHref="/acme/runs/r1"
-        flows={[
-          {
-            id: "x1",
-            flow_id: "f1",
-            flow_name: "Sign up",
-            flow_version: 2,
-            mode: "heal",
-            status: "passed",
-            duration_ms: 1200,
-            steps: 5,
-            healed_steps: 1,
-            created_at: at(50),
-          },
-        ]}
-      />,
+      <RunFlows runHref="/acme/runs/r1" flows={[aRunFlow({ mode: "heal", healed_steps: 1 })]} />,
     );
     for (const text of [
       "Sign up",

@@ -27,7 +27,7 @@ export function Trends({ metrics }: { metrics: Metrics }) {
           <Figure key={title} label={title} value={formatValue(unit, value(total))} />
         ))}
       </dl>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6 *:last:odd:col-span-full xl:grid-cols-2">
         {measures.map(({ title, hint, unit, shape, value }) => (
           <Panel key={title} title={title} description={hint}>
             <TrendChart
@@ -90,7 +90,7 @@ function Figure({
   note?: string | undefined;
 }) {
   return (
-    <div className="grid content-start gap-1 bg-card p-4">
+    <div className="grid content-start gap-1 bg-background p-4">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="text-2xl font-semibold">{value}</dd>
       {note ? <dd className="text-xs text-muted-foreground">{note}</dd> : null}

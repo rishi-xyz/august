@@ -1,5 +1,6 @@
 import type { ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
+import { ChevronDownIcon } from "./icons";
 import { focusRing } from "./styles";
 
 /** Class names shared by text inputs and selects (R2). */
@@ -65,7 +66,15 @@ export function Input({ className = "", ...props }: InputHTMLAttributes<HTMLInpu
 
 /** A native select styled like {@link Input}. */
 export function Select({ className = "", ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={`${inputClassName} pr-8 ${className}`} {...props} />;
+  return (
+    <span className="relative block">
+      <select
+        className={`${inputClassName} appearance-none truncate pr-9 ${className}`}
+        {...props}
+      />
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+    </span>
+  );
 }
 
 /** A text area styled like {@link Input}. */

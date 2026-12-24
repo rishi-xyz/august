@@ -13,6 +13,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const approved = aVersion(1, { status: "approved", approved_at: "2026-12-22T10:00:00Z" });
 const healed = aVersion(2, { status: "healed", healed_from: "v1" });
 
+const now = Date.parse("2026-12-24T09:00:00Z");
+
 describe("FlowsTable", () => {
   const repo = {
     id: aFlow().repo_id,
@@ -35,13 +37,16 @@ describe("FlowsTable", () => {
         created_at: "2026-12-22T09:00:00Z",
       },
     });
-    const html = renderToStaticMarkup(<FlowsTable org="acme" flows={[played]} repos={[repo]} />);
+    const html = renderToStaticMarkup(
+      <FlowsTable org="acme" flows={[played]} repos={[repo]} now={now} />,
+    );
     for (const text of [
       "acme/web · smoke test",
       "v1",
       "2 to review",
       "Failed",
       "with healing v1",
+      "2 days ago",
     ]) {
       expect(html).toContain(text);
     }
@@ -50,7 +55,9 @@ describe("FlowsTable", () => {
   });
 
   it("copes with a flow that was never played, in a repository that is gone", () => {
-    const html = renderToStaticMarkup(<FlowsTable org="acme" flows={[aFlow()]} repos={[]} />);
+    const html = renderToStaticMarkup(
+      <FlowsTable org="acme" flows={[aFlow()]} repos={[]} now={now} />,
+    );
     expect(html).toContain("Not played yet");
     expect(html).toContain("A removed repository");
   });
@@ -79,6 +86,15 @@ describe("VersionDetail", () => {
     expect(html).toContain("/versions/2/export");
   });
 
+  it("says the steps in words, and warns when none of them checks a result", () => {
+    expect(render()).toContain("Open /signup");
+    expect(render()).toContain("never checks a result");
+    const target = { kind: "text", value: "Welcome" } as const;
+    const html = render(aVersion(3, { steps: [{ action: "assert_visible", target }] }));
+    expect(html).toContain("Check that “Welcome” is visible");
+    expect(html).not.toContain("never checks a result");
+  });
+
   it("offers no approval to a viewer or for the approved version", () => {
     expect(render(healed, false)).not.toContain("Approve as a test");
     const html = render(approved);
@@ -100,11 +116,11 @@ describe("VersionDetail", () => {
 describe("FlowVersions", () => {
   it("links every version and marks the one on the page", () => {
     const html = renderToStaticMarkup(
-      <FlowVersions org="acme" versions={[healed, approved]} current={healed} />,
+      <FlowVersions org="acme" versions={[healed, approved]} current={healed} now={now} />,
     );
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toContain("?version=1");
     expect(html).toContain(", healing version 1");
-    expect(html).toContain("Approved Dec 22, 2026");
+    expect(html).toContain("Approved <time");
   });
 });

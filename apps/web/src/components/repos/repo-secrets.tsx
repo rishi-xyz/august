@@ -12,6 +12,7 @@ import { Field, fieldAria, Input, Textarea } from "@/components/ui/field";
 import { Panel } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 import { Table, Td, Th } from "@/components/ui/table";
+import { formLayout } from "@/components/ui/styles";
 import { formatDate } from "@/lib/format";
 
 /** Props of {@link RepoSecrets}. */
@@ -86,7 +87,7 @@ export function RepoSecrets({ repoId, secrets, proposed }: RepoSecretsProps) {
             </ul>
           </Alert>
         ) : null}
-        <form onSubmit={submit} className="grid gap-4" autoComplete="off">
+        <form onSubmit={submit} className={formLayout} autoComplete="off">
           <Field id="secret-name" label="Name" hint={nameHint}>
             <Input
               id="secret-name"

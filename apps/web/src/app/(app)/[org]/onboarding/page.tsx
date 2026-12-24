@@ -28,6 +28,13 @@ async function Onboarding({ params }: Pick<PageProps<"/[org]/onboarding">, "para
         title={`Get ${org.name} started`}
         description="Three steps to the first run. You can leave and come back; this page follows what's done."
       />
+      {runs.runs.some((run) => !run.dry_run) ? (
+        <div>
+          <ButtonLink href={orgPath(org.slug, "runs")} size="sm">
+            Go to runs
+          </ButtonLink>
+        </div>
+      ) : null}
       <OnboardingSteps
         steps={[
           {

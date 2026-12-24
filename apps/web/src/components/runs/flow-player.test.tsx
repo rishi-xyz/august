@@ -35,9 +35,18 @@ describe("FlowPlayer", () => {
     const html = renderToStaticMarkup(<FlowPlayer org="acme" steps={steps} video="v1" />);
     expect(html).toContain('src="/api/v1/orgs/acme/artifacts/s2/download"');
     expect(html).toContain("Timeout &lt;b&gt;");
-    expect(html).toContain("role “button” named “Pay”");
+    expect(html).toContain("it used to find the “Pay” button");
     expect(html).toContain('aria-pressed="false"');
     expect(html).not.toContain("<video");
+  });
+
+  it("opens on the step the URL asks for, if there is one", () => {
+    const at = (open: number) =>
+      renderToStaticMarkup(<FlowPlayer org="acme" steps={steps} open={open} />);
+    expect(at(1)).toContain("artifacts/s1/download");
+    for (const wrong of [0, 9, 1.5, NaN]) {
+      expect(at(wrong)).toContain("artifacts/s2/download");
+    }
   });
 
   it("works without steps, screenshots or a video", () => {

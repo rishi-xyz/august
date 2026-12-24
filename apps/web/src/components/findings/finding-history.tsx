@@ -1,11 +1,11 @@
 import type { FindingOccurrence } from "@august/shared";
 import Link from "next/link";
 
+import { TimeAgo } from "@/components/app/time-ago";
 import { focusRing } from "@/components/ui/styles";
 import { Table, Td, Th } from "@/components/ui/table";
 import { orgPath } from "@/config/routes";
 import { findingStatusLabels } from "@/lib/findings";
-import { formatDateTime } from "@/lib/format";
 import { runRef } from "@/lib/runs";
 
 /** Props of {@link FindingHistory}. */
@@ -13,17 +13,19 @@ export interface FindingHistoryProps {
   /** The org's slug, for links. */
   org: string;
   history: FindingOccurrence[];
+  /** The server's time when they were read. */
+  now: number;
 }
 
 /** The runs that had a finding, newest first; each leads to its run. */
-export function FindingHistory({ org, history }: FindingHistoryProps) {
+export function FindingHistory({ org, history, now }: FindingHistoryProps) {
   return (
     <Table caption="Runs with this finding">
       <thead>
         <tr>
           <Th>Run</Th>
-          <Th>Then</Th>
-          <Th>Status</Th>
+          <Th>At the time</Th>
+          <Th>Decision</Th>
           <Th>Date</Th>
         </tr>
       </thead>
@@ -40,7 +42,9 @@ export function FindingHistory({ org, history }: FindingHistoryProps) {
             </Td>
             <Td>{h.is_new ? "New" : "Known"}</Td>
             <Td className="whitespace-nowrap">{findingStatusLabels[h.status]}</Td>
-            <Td className="whitespace-nowrap">{formatDateTime(h.run_created_at)}</Td>
+            <Td>
+              <TimeAgo iso={h.run_created_at} now={now} />
+            </Td>
           </tr>
         ))}
       </tbody>
