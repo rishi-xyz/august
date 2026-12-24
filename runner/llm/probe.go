@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sync"
 )
 
 // ErrNoTools is a model that answers but does not call tools as asked: the
@@ -32,14 +33,19 @@ type Probe struct {
 	Err error
 }
 
-// ProbeModels asks each of the provider's models for one small tool call.
+// ProbeModels asks each of the provider's models, at the same time, for one
+// small tool call.
 func (c *Client) ProbeModels(ctx context.Context) []Probe {
 	models := slices.Compact(slices.Sorted(maps.Values(c.p.Models)))
 	probes := make([]Probe, len(models))
+	var wg sync.WaitGroup
 	for i, m := range models {
-		probes[i] = Probe{Model: m}
-		probes[i].Call, probes[i].Err = c.probe(ctx, m)
+		wg.Go(func() {
+			probes[i] = Probe{Model: m}
+			probes[i].Call, probes[i].Err = c.probe(ctx, m)
+		})
 	}
+	wg.Wait()
 	return probes
 }
 

@@ -31,7 +31,10 @@ func (s *Server) GetRunnerConfig(ctx context.Context, _ GetRunnerConfigRequestOb
 	if err != nil {
 		return nil, err
 	}
-	m := s.LLM.Models()
+	m, err := s.LLM.Models(ctx, run.OrgID)
+	if err != nil {
+		return nil, err
+	}
 	cfg := RunnerConfig{
 		Run: toRun(store.GetRunViewRow{Run: run, RepoFullName: clone.Repo}), Repo: clone.Repo, CloneUrl: clone.URL, Secrets: values, DryRunConfig: run.DryRunConfig,
 		LlmModels: LLMModels{

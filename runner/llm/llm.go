@@ -37,6 +37,10 @@ const (
 // ErrInvalid is a request a gateway does not forward.
 var ErrInvalid = errors.New("request refused")
 
+// ErrNoCost is a reply whose cost is unknown: the model has no price and
+// the provider did not report one.
+var ErrNoCost = errors.New("the cost of the call is unknown")
+
 // Upstream is the provider's own answer to a request it refused or failed;
 // a gateway passes it on.
 type Upstream struct {
@@ -122,6 +126,9 @@ func NewClient(p *Provider, opts ...option.RequestOption) *Client {
 	return &Client{c: anthropic.NewClient(append(base, opts...)...), p: p}
 }
 
+// Provider returns the provider c calls.
+func (c *Client) Provider() *Provider { return c.p }
+
 // Forward sends r and prices the reply. A refusal or failure the provider
 // reports is an *Upstream.
 func (c *Client) Forward(ctx context.Context, r Request) (Call, error) {
@@ -154,5 +161,5 @@ func (p *Provider) cost(model string, u Usage) (decimal.Decimal, error) {
 	if usd, ok := u.reported(); ok {
 		return usd, nil
 	}
-	return decimal.Zero, fmt.Errorf("%s did not say what %s cost: set its price", p.Name, model)
+	return decimal.Zero, fmt.Errorf("%w: set the price of %s", ErrNoCost, model)
 }

@@ -357,6 +357,36 @@ func (e MetricsRange) Valid() bool {
 	}
 }
 
+// Defines values for ModelProvider.
+const (
+	ModelProviderAnthropic  ModelProvider = "anthropic"
+	ModelProviderCustom     ModelProvider = "custom"
+	ModelProviderDeepseek   ModelProvider = "deepseek"
+	ModelProviderKimi       ModelProvider = "kimi"
+	ModelProviderOllama     ModelProvider = "ollama"
+	ModelProviderOpenrouter ModelProvider = "openrouter"
+)
+
+// Valid indicates whether the value is a known member of the ModelProvider enum.
+func (e ModelProvider) Valid() bool {
+	switch e {
+	case ModelProviderAnthropic:
+		return true
+	case ModelProviderCustom:
+		return true
+	case ModelProviderDeepseek:
+		return true
+	case ModelProviderKimi:
+		return true
+	case ModelProviderOllama:
+		return true
+	case ModelProviderOpenrouter:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgPlan.
 const (
 	OrgPlanEnterprise OrgPlan = "enterprise"
@@ -1263,6 +1293,56 @@ type MetricsPoint struct {
 // MetricsRange The last 7 days, by day; the last 30 days, by day; or the last 13 weeks, by week.
 type MetricsRange string
 
+// ModelCheck defines model for ModelCheck.
+type ModelCheck struct {
+	CostUsd string `json:"cost_usd"`
+
+	// Error Why the model cannot be used.
+	Error     *string `json:"error,omitempty"`
+	LatencyMs int64   `json:"latency_ms"`
+	Model     string  `json:"model"`
+	Ok        bool    `json:"ok"`
+}
+
+// ModelPrice USD per million tokens, as decimals.
+type ModelPrice struct {
+	// CacheRead Cached input; absent: the input price.
+	CacheRead *string `json:"cache_read,omitempty"`
+	Input     string  `json:"input"`
+	Output    string  `json:"output"`
+}
+
+// ModelProvider A provider that serves Anthropic's Messages API; custom is any other server of it.
+type ModelProvider string
+
+// ModelSettings defines model for ModelSettings.
+type ModelSettings struct {
+	// BaseUrl Set when it is not the provider's own.
+	BaseUrl *string `json:"base_url,omitempty"`
+
+	// HasKey Whether the org stored an API key.
+	HasKey bool `json:"has_key"`
+
+	// Model The org's model for every purpose.
+	Model *string `json:"model,omitempty"`
+
+	// Models The model used for each purpose: explore, heal, judge, triage and setup.
+	Models map[string]string `json:"models"`
+
+	// Overrides Other models the org chose, by purpose (the keys of models).
+	Overrides map[string]string `json:"overrides"`
+
+	// Own False when the org uses August's default.
+	Own bool `json:"own"`
+
+	// Prices The prices the org gave, by model.
+	Prices map[string]ModelPrice `json:"prices"`
+
+	// Provider A provider that serves Anthropic's Messages API; custom is any other server of it.
+	Provider  *ModelProvider `json:"provider,omitempty"`
+	UpdatedAt *time.Time     `json:"updated_at,omitempty"`
+}
+
 // NewFinding A finding as the runner reports it; the API assigns id, status and is_new.
 type NewFinding struct {
 	Confidence  float32               `json:"confidence"`
@@ -1328,6 +1408,20 @@ type Problem struct {
 
 	// Type URI identifying the problem type
 	Type string `json:"type"`
+}
+
+// PutModels defines model for PutModels.
+type PutModels struct {
+	ApiKey  *string `json:"api_key,omitempty"`
+	BaseUrl *string `json:"base_url,omitempty"`
+
+	// Model For every purpose overrides does not name.
+	Model     *string                `json:"model,omitempty"`
+	Overrides *map[string]string     `json:"overrides,omitempty"`
+	Prices    *map[string]ModelPrice `json:"prices,omitempty"`
+
+	// Provider A provider that serves Anthropic's Messages API; custom is any other server of it.
+	Provider ModelProvider `json:"provider"`
 }
 
 // PutSecret defines model for PutSecret.
@@ -2033,6 +2127,9 @@ type CreateInviteJSONRequestBody = CreateInvite
 
 // UpdateMemberJSONRequestBody defines body for UpdateMember for application/json ContentType.
 type UpdateMemberJSONRequestBody = UpdateMember
+
+// PutModelsJSONRequestBody defines body for PutModels for application/json ContentType.
+type PutModelsJSONRequestBody = PutModels
 
 // UpdateRepoJSONRequestBody defines body for UpdateRepo for application/json ContentType.
 type UpdateRepoJSONRequestBody = UpdateRepo
@@ -2762,6 +2859,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/orgs/{org}/metrics (the `GetMetrics` operationId).
 	GetMetrics(ctx context.Context, org OrgSlug, params *GetMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteModels Go back to August's models and forget the org's key
+	//
+	// Corresponds with DELETE /v1/orgs/{org}/models (the `DeleteModels` operationId).
+	DeleteModels(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetModels Whose AI models the org's cloud runs use
+	//
+	// Corresponds with GET /v1/orgs/{org}/models (the `GetModels` operationId).
+	GetModels(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutModelsWithBody Use the org's own model provider
+	//
+	// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+	PutModelsWithBody(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutModels Use the org's own model provider
+	//
+	// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+	PutModels(ctx context.Context, org OrgSlug, body PutModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CheckModels Ask each of the org's own models for one small tool call
+	//
+	// The org's provider bills it for the calls. At most 20 checks per hour.
+	//
+	// Corresponds with POST /v1/orgs/{org}/models/check (the `CheckModels` operationId).
+	CheckModels(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepos The org's connected repositories, by name
 	//
@@ -3808,6 +3940,91 @@ func (c *Client) UpdateMember(ctx context.Context, org OrgSlug, userId openapi_t
 // Corresponds with GET /v1/orgs/{org}/metrics (the `GetMetrics` operationId).
 func (c *Client) GetMetrics(ctx context.Context, org OrgSlug, params *GetMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMetricsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteModels Go back to August's models and forget the org's key
+//
+// Corresponds with DELETE /v1/orgs/{org}/models (the `DeleteModels` operationId).
+func (c *Client) DeleteModels(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteModelsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetModels Whose AI models the org's cloud runs use
+//
+// Corresponds with GET /v1/orgs/{org}/models (the `GetModels` operationId).
+func (c *Client) GetModels(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetModelsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutModelsWithBody Use the org's own model provider
+//
+// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+func (c *Client) PutModelsWithBody(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutModelsRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutModels Use the org's own model provider
+//
+// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+func (c *Client) PutModels(ctx context.Context, org OrgSlug, body PutModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutModelsRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CheckModels Ask each of the org's own models for one small tool call
+//
+// The org's provider bills it for the calls. At most 20 checks per hour.
+//
+// Corresponds with POST /v1/orgs/{org}/models/check (the `CheckModels` operationId).
+func (c *Client) CheckModels(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckModelsRequest(c.Server, org)
 	if err != nil {
 		return nil, err
 	}
@@ -6197,6 +6414,155 @@ func NewGetMetricsRequest(server string, org OrgSlug, params *GetMetricsParams) 
 	return req, nil
 }
 
+// NewDeleteModelsRequest constructs an http.Request for the DeleteModels method
+func NewDeleteModelsRequest(server string, org OrgSlug) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/models"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetModelsRequest constructs an http.Request for the GetModels method
+func NewGetModelsRequest(server string, org OrgSlug) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/models"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutModelsRequest calls the generic PutModels builder with application/json body
+func NewPutModelsRequest(server string, org OrgSlug, body PutModelsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutModelsRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewPutModelsRequestWithBody constructs an http.Request for the PutModels method, with any body, and a specified content type
+func NewPutModelsRequestWithBody(server string, org OrgSlug, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/models"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCheckModelsRequest constructs an http.Request for the CheckModels method
+func NewCheckModelsRequest(server string, org OrgSlug) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orgs/" + pathParam0 + "/models/check"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListReposRequest constructs an http.Request for the ListRepos method
 func NewListReposRequest(server string, org OrgSlug) (*http.Request, error) {
 	var err error
@@ -8107,6 +8473,47 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/orgs/{org}/metrics (the `GetMetrics` operationId).
 	GetMetricsWithResponse(ctx context.Context, org OrgSlug, params *GetMetricsParams, reqEditors ...RequestEditorFn) (*GetMetricsResponse, error)
+
+	// DeleteModelsWithResponse Go back to August's models and forget the org's key
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/orgs/{org}/models (the `DeleteModels` operationId).
+	DeleteModelsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*DeleteModelsResponse, error)
+
+	// GetModelsWithResponse Whose AI models the org's cloud runs use
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orgs/{org}/models (the `GetModels` operationId).
+	GetModelsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*GetModelsResponse, error)
+
+	// PutModelsWithBodyWithResponse Use the org's own model provider
+	//
+	// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+	PutModelsWithBodyWithResponse(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutModelsResponse, error)
+
+	// PutModelsWithResponse Use the org's own model provider
+	//
+	// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+	PutModelsWithResponse(ctx context.Context, org OrgSlug, body PutModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutModelsResponse, error)
+
+	// CheckModelsWithResponse Ask each of the org's own models for one small tool call
+	//
+	// The org's provider bills it for the calls. At most 20 checks per hour.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orgs/{org}/models/check (the `CheckModels` operationId).
+	CheckModelsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*CheckModelsResponse, error)
 
 	// ListReposWithResponse The org's connected repositories, by name
 	//
@@ -10199,6 +10606,212 @@ func (r GetMetricsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetMetricsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteModelsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteModelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ModelSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetModelsResponse) GetJSON200() *ModelSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetModelsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetModelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ModelSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutModelsResponse) GetJSON200() *ModelSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutModelsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PutModelsResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r PutModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutModelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CheckModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]ModelCheck
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CheckModelsResponse) GetJSON200() *[]ModelCheck {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CheckModelsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CheckModelsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CheckModelsResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r CheckModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CheckModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CheckModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CheckModelsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12588,6 +13201,77 @@ func (c *ClientWithResponses) GetMetricsWithResponse(ctx context.Context, org Or
 	return ParseGetMetricsResponse(rsp)
 }
 
+// DeleteModelsWithResponse Go back to August's models and forget the org's key
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/orgs/{org}/models (the `DeleteModels` operationId).
+func (c *ClientWithResponses) DeleteModelsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*DeleteModelsResponse, error) {
+	rsp, err := c.DeleteModels(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteModelsResponse(rsp)
+}
+
+// GetModelsWithResponse Whose AI models the org's cloud runs use
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orgs/{org}/models (the `GetModels` operationId).
+func (c *ClientWithResponses) GetModelsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*GetModelsResponse, error) {
+	rsp, err := c.GetModels(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetModelsResponse(rsp)
+}
+
+// PutModelsWithBodyWithResponse Use the org's own model provider
+//
+// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+func (c *ClientWithResponses) PutModelsWithBodyWithResponse(ctx context.Context, org OrgSlug, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutModelsResponse, error) {
+	rsp, err := c.PutModelsWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutModelsResponse(rsp)
+}
+
+// PutModelsWithResponse Use the org's own model provider
+//
+// The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/orgs/{org}/models (the `PutModels` operationId).
+func (c *ClientWithResponses) PutModelsWithResponse(ctx context.Context, org OrgSlug, body PutModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutModelsResponse, error) {
+	rsp, err := c.PutModels(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutModelsResponse(rsp)
+}
+
+// CheckModelsWithResponse Ask each of the org's own models for one small tool call
+//
+// The org's provider bills it for the calls. At most 20 checks per hour.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orgs/{org}/models/check (the `CheckModels` operationId).
+func (c *ClientWithResponses) CheckModelsWithResponse(ctx context.Context, org OrgSlug, reqEditors ...RequestEditorFn) (*CheckModelsResponse, error) {
+	rsp, err := c.CheckModels(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckModelsResponse(rsp)
+}
+
 // ListReposWithResponse The org's connected repositories, by name
 //
 // Returns a wrapper object for the known response body format(s).
@@ -14501,6 +15185,155 @@ func ParseGetMetricsResponse(rsp *http.Response) (*GetMetricsResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteModelsResponse parses an HTTP response from a DeleteModelsWithResponse call
+func ParseDeleteModelsResponse(rsp *http.Response) (*DeleteModelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetModelsResponse parses an HTTP response from a GetModelsWithResponse call
+func ParseGetModelsResponse(rsp *http.Response) (*GetModelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ModelSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutModelsResponse parses an HTTP response from a PutModelsWithResponse call
+func ParsePutModelsResponse(rsp *http.Response) (*PutModelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ModelSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCheckModelsResponse parses an HTTP response from a CheckModelsWithResponse call
+func ParseCheckModelsResponse(rsp *http.Response) (*CheckModelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CheckModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []ModelCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

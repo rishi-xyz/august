@@ -988,6 +988,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/orgs/{org}/models": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    /** Whose AI models the org's cloud runs use */
+    get: operations["getModels"];
+    /**
+     * Use the org's own model provider
+     * @description The provider must serve Anthropic's Messages API at a public https address. The key is stored encrypted and never returned; leaving it out keeps the stored one, unless the address changes. Every model needs a price, except those August knows and OpenRouter's.
+     */
+    put: operations["putModels"];
+    post?: never;
+    /** Go back to August's models and forget the org's key */
+    delete: operations["deleteModels"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/orgs/{org}/models/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask each of the org's own models for one small tool call
+     * @description The org's provider bills it for the calls. At most 20 checks per hour.
+     */
+    post: operations["checkModels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/runner/runs": {
     parameters: {
       query?: never;
@@ -1703,6 +1751,66 @@ export interface components {
      * @enum {string}
      */
     LLMPurpose: "explore" | "heal" | "judge" | "triage" | "setup";
+    /**
+     * @description A provider that serves Anthropic's Messages API; custom is any other server of it.
+     * @enum {string}
+     */
+    ModelProvider: "anthropic" | "openrouter" | "deepseek" | "kimi" | "ollama" | "custom";
+    /** @description USD per million tokens, as decimals. */
+    ModelPrice: {
+      input: string;
+      output: string;
+      /** @description Cached input; absent: the input price. */
+      cache_read?: string;
+    };
+    ModelSettings: {
+      /** @description False when the org uses August's default. */
+      own: boolean;
+      /** @description Absent when August has no default configured. */
+      provider?: components["schemas"]["ModelProvider"];
+      /** @description Set when it is not the provider's own. */
+      base_url?: string;
+      /** @description Whether the org stored an API key. */
+      has_key: boolean;
+      /** @description The org's model for every purpose. */
+      model?: string;
+      /** @description Other models the org chose, by purpose (the keys of models). */
+      overrides: {
+        [key: string]: string;
+      };
+      /** @description The model used for each purpose: explore, heal, judge, triage and setup. */
+      models: {
+        [key: string]: string;
+      };
+      /** @description The prices the org gave, by model. */
+      prices: {
+        [key: string]: components["schemas"]["ModelPrice"];
+      };
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    PutModels: {
+      provider: components["schemas"]["ModelProvider"];
+      base_url?: string;
+      api_key?: string;
+      /** @description For every purpose overrides does not name. */
+      model?: string;
+      overrides?: {
+        [key: string]: string;
+      };
+      prices?: {
+        [key: string]: components["schemas"]["ModelPrice"];
+      };
+    };
+    ModelCheck: {
+      model: string;
+      ok: boolean;
+      /** @description Why the model cannot be used. */
+      error?: string;
+      cost_usd: string;
+      /** Format: int64 */
+      latency_ms: number;
+    };
     /** @description The model the agent calls for each LLMPurpose, all offered by the LLM gateway. */
     LLMModels: {
       explore: string;
@@ -3618,6 +3726,107 @@ export interface operations {
       };
       403: components["responses"]["Problem"];
       404: components["responses"]["Problem"];
+    };
+  };
+  getModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The org's own choice, or August's default (own is false). */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModelSettings"];
+        };
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  putModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PutModels"];
+      };
+    };
+    responses: {
+      /** @description Stored. Calls from now on use it. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModelSettings"];
+        };
+      };
+      404: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+    };
+  };
+  deleteModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components["responses"]["Problem"];
+    };
+  };
+  checkModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The org's slug. Operations under /v1/orgs/{org} declare the capability they need in x-august-capability (see backend/internal/rbac); non-members get 404. */
+        org: components["parameters"]["OrgSlug"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One result per model. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModelCheck"][];
+        };
+      };
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      429: components["responses"]["Problem"];
     };
   };
   registerRunnerRun: {

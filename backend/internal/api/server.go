@@ -27,6 +27,7 @@ import (
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/invite"
 	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/models"
 	"github.com/august-dev/august/backend/internal/org"
 	"github.com/august-dev/august/backend/internal/ratelimit"
 	"github.com/august-dev/august/backend/internal/results"
@@ -81,14 +82,15 @@ func New(o Options) (http.Handler, error) {
 		Store: o.Store, Log: o.Log, Jobs: q, GitHub: o.GitHub, HTTPClient: o.HTTPClient,
 		CallbackURL: a.DashboardURL("/api/v1/github/install/callback"), DashboardURL: o.PublicURL,
 	})
-	llmGateway := gateway.New(o.Store, o.LLM)
+	mod := models.New(models.Options{Store: o.Store, Secrets: sec, AllowPrivate: o.LLM.AllowPrivate})
+	llmGateway := gateway.New(o.Store, o.LLM, mod)
 	inv := invite.New(invite.Options{Store: o.Store, Jobs: q, PublicURL: o.PublicURL, Log: o.Log})
 	return newHandler(&Server{
 		Auth: a, Orgs: org.New(o.Store), Invites: inv, GitHub: gh, Artifacts: artifact.New(o.Store, blob.New(o.S3)),
 		Results: results.New(o.Store, q), LLM: llmGateway, Flows: flow.New(o.Store),
 		SelfHosted: selfhosted.New(o.Store, q, o.RunTimeout), Jobs: q, Store: o.Store, Log: o.Log,
-		Secrets: sec,
-		Setup:   setup.New(setup.Options{Store: o.Store, Jobs: q, GitHub: gh, Gateway: llmGateway, Log: o.Log}),
+		Secrets: sec, Models: mod,
+		Setup: setup.New(setup.Options{Store: o.Store, Jobs: q, GitHub: gh, Gateway: llmGateway, Log: o.Log}),
 	}, o.PublicURL)
 }
 
@@ -106,6 +108,8 @@ type Server struct {
 	SelfHosted *selfhosted.Service
 	// Secrets stores repositories' secrets.
 	Secrets *secrets.Service
+	// Models stores orgs' own model providers.
+	Models *models.Service
 	// Setup proposes a repository's august.yml.
 	Setup *setup.Service
 	Jobs  jobs.Enqueuer

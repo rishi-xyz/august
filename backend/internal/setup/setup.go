@@ -50,7 +50,7 @@ type Options struct {
 	Store  *store.Store
 	Jobs   jobs.Enqueuer
 	GitHub *githubapp.Service
-	// Gateway asks Claude to refine what detection found; without a key the
+	// Gateway asks a model to refine what detection found; without one the
 	// proposal is detection's alone.
 	Gateway *gateway.Service
 	Log     *slog.Logger

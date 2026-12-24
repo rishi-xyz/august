@@ -67,7 +67,7 @@
 - [x] 4.7 Baseline security: Semgrep, osv-scanner, gitleaks, ZAP baseline against the sandbox only
 - [x] 4.8 Triage: dedupe, severity, reproduce-before-report, suggested fix (text only)
 - [x] 4.9 Run pipeline: `august run` drives one run end to end (config → clone → boot → tests → flows: explore/replay/heal → security → events, artifacts, results), and the cloud `Launcher` starts it in the run's sandbox in place of `NoSandbox`
-- [ ] 4.10 Selectable model providers (free, cheap, local; [ADR-0012](decisions/0012-model-providers.md)): (a) control plane, CLI and Action ✓ · (b) per-org settings API · (c) settings page
+- [ ] 4.10 Selectable model providers (free, cheap, local; [ADR-0012](decisions/0012-model-providers.md)): (a) control plane, CLI and Action ✓ · (b) per-org settings API ✓ · (c) settings page
 
 ## Phase 5: Dashboard and landing page
 - [x] 5.1 Landing page (copy from `01-research/strategy/positioning.md`)

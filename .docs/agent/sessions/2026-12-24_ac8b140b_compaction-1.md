@@ -10,7 +10,7 @@ status: auto
 
 ## Decisions
 
-_To be filled in by the agent right after compaction._
+Decisions are in the [session note](2026-12-24_ac8b140b.md#decisions). At this point (a) was built but not committed, and (b) was only planned: per-org settings, sealed with the org's data key, public addresses only, the key re-entered when the address changes.
 
 ## Compaction summary
 

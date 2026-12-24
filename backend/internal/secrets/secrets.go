@@ -74,21 +74,13 @@ func (s *Service) Put(ctx context.Context, orgID, repoID, user uuid.UUID, name, 
 		if n >= MaxSecrets {
 			return ErrTooMany
 		}
-		wrapped := s.wrap.seal(newDataKey(), keyPlace(orgID))
-		if err := tx.AddOrgKey(ctx, store.AddOrgKeyParams{OrgID: orgID, KeyID: s.wrap.id, WrappedKey: wrapped}); err != nil {
-			return fmt.Errorf("store the org's key: %w", err)
-		}
-		row, err := tx.GetOrgKey(ctx, orgID)
-		if err != nil {
-			return fmt.Errorf("load the org's key: %w", err)
-		}
-		k, err := s.dataKey(row)
+		sealed, err := s.SealForOrg(ctx, tx, orgID, secretPlace(orgID, repoID, name), []byte(value))
 		if err != nil {
 			return err
 		}
 		if err := tx.PutSecret(ctx, store.PutSecretParams{
 			OrgID: orgID, RepoID: repoID, Name: name, UpdatedBy: &user,
-			Ciphertext: k.seal([]byte(value), secretPlace(orgID, repoID, name)),
+			Ciphertext: sealed,
 		}); err != nil {
 			return fmt.Errorf("store the secret: %w", err)
 		}
@@ -153,11 +145,7 @@ func (s *Service) ForRun(ctx context.Context, run store.Run) (map[string]string,
 	if len(rows) == 0 {
 		return out, nil
 	}
-	row, err := s.store.GetOrgKey(ctx, run.OrgID)
-	if err != nil {
-		return nil, fmt.Errorf("load the org's key: %w", err)
-	}
-	k, err := s.dataKey(row)
+	k, err := s.orgKey(ctx, s.store.Queries, run.OrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -169,6 +157,39 @@ func (s *Service) ForRun(ctx context.Context, run store.Run) (map[string]string,
 		out[r.Name] = string(v)
 	}
 	return out, nil
+}
+
+// SealForOrg encrypts value with the org's data key, which it makes if there
+// is none. It opens only for the same org and place, a text that names what
+// the value is and must not change.
+func (s *Service) SealForOrg(ctx context.Context, tx *store.Tx, orgID uuid.UUID, place string, value []byte) ([]byte, error) {
+	wrapped := s.wrap.seal(newDataKey(), keyPlace(orgID))
+	if err := tx.AddOrgKey(ctx, store.AddOrgKeyParams{OrgID: orgID, KeyID: s.wrap.id, WrappedKey: wrapped}); err != nil {
+		return nil, fmt.Errorf("store the org's key: %w", err)
+	}
+	k, err := s.orgKey(ctx, tx.Queries, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return k.seal(value, place), nil
+}
+
+// OpenForOrg decrypts what SealForOrg returned for the same org and place.
+func (s *Service) OpenForOrg(ctx context.Context, orgID uuid.UUID, place string, sealed []byte) ([]byte, error) {
+	k, err := s.orgKey(ctx, s.store.Queries, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return k.open(sealed, place)
+}
+
+// orgKey loads and unwraps an org's data key.
+func (s *Service) orgKey(ctx context.Context, q *store.Queries, orgID uuid.UUID) (key, error) {
+	row, err := q.GetOrgKey(ctx, orgID)
+	if err != nil {
+		return key{}, fmt.Errorf("load the org's key: %w", err)
+	}
+	return s.dataKey(row)
 }
 
 // dataKey unwraps an org's data key.

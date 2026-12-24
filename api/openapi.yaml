@@ -962,6 +962,72 @@ paths:
         "204": { description: Revoked. }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/models:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    get:
+      operationId: getModels
+      summary: Whose AI models the org's cloud runs use
+      tags: [orgs]
+      x-august-capability: manage_repos
+      responses:
+        "200":
+          description: The org's own choice, or August's default (own is false).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelSettings" }
+        "404": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: putModels
+      summary: Use the org's own model provider
+      description: >
+        The provider must serve Anthropic's Messages API at a public https
+        address. The key is stored encrypted and never returned; leaving it
+        out keeps the stored one, unless the address changes. Every model
+        needs a price, except those August knows and OpenRouter's.
+      tags: [orgs]
+      x-august-capability: manage_repos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PutModels" }
+      responses:
+        "200":
+          description: Stored. Calls from now on use it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelSettings" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteModels
+      summary: Go back to August's models and forget the org's key
+      tags: [orgs]
+      x-august-capability: manage_repos
+      responses:
+        "204": { description: Deleted. }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/orgs/{org}/models/check:
+    parameters:
+      - $ref: "#/components/parameters/OrgSlug"
+    post:
+      operationId: checkModels
+      summary: Ask each of the org's own models for one small tool call
+      description: The org's provider bills it for the calls. At most 20 checks per hour.
+      tags: [orgs]
+      x-august-capability: manage_repos
+      responses:
+        "200":
+          description: One result per model.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ModelCheck" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
   /v1/runner/runs:
     post:
       operationId: registerRunnerRun
@@ -1744,6 +1810,65 @@ components:
         (small), explore, heal and setup (mid), triage (top). setup is the
         control plane's own, for proposing an august.yml.
       enum: [explore, heal, judge, triage, setup]
+    ModelProvider:
+      type: string
+      description: A provider that serves Anthropic's Messages API; custom is any other server of it.
+      enum: [anthropic, openrouter, deepseek, kimi, ollama, custom]
+    ModelPrice:
+      type: object
+      description: USD per million tokens, as decimals.
+      required: [input, output]
+      properties:
+        input: { type: string, maxLength: 20 }
+        output: { type: string, maxLength: 20 }
+        cache_read: { type: string, maxLength: 20, description: "Cached input; absent: the input price." }
+    ModelSettings:
+      type: object
+      required: [own, has_key, models, overrides, prices]
+      properties:
+        own: { type: boolean, description: False when the org uses August's default. }
+        provider:
+          description: Absent when August has no default configured.
+          $ref: "#/components/schemas/ModelProvider"
+        base_url: { type: string, description: Set when it is not the provider's own. }
+        has_key: { type: boolean, description: Whether the org stored an API key. }
+        model: { type: string, description: The org's model for every purpose. }
+        overrides:
+          type: object
+          additionalProperties: { type: string }
+          description: Other models the org chose, by purpose (the keys of models).
+        models:
+          type: object
+          additionalProperties: { type: string }
+          description: "The model used for each purpose: explore, heal, judge, triage and setup."
+        prices:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/ModelPrice" }
+          description: The prices the org gave, by model.
+        updated_at: { type: string, format: date-time }
+    PutModels:
+      type: object
+      required: [provider]
+      properties:
+        provider: { $ref: "#/components/schemas/ModelProvider" }
+        base_url: { type: string, maxLength: 500 }
+        api_key: { type: string, maxLength: 1000 }
+        model: { type: string, maxLength: 100, description: For every purpose overrides does not name. }
+        overrides:
+          type: object
+          additionalProperties: { type: string }
+        prices:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/ModelPrice" }
+    ModelCheck:
+      type: object
+      required: [model, ok, cost_usd, latency_ms]
+      properties:
+        model: { type: string }
+        ok: { type: boolean }
+        error: { type: string, description: "Why the model cannot be used." }
+        cost_usd: { type: string }
+        latency_ms: { type: integer, format: int64 }
     LLMModels:
       type: object
       description: The model the agent calls for each LLMPurpose, all offered by the LLM gateway.

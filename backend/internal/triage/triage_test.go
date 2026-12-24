@@ -9,6 +9,7 @@ import (
 	"github.com/august-dev/august/backend/internal/config"
 	"github.com/august-dev/august/backend/internal/gateway"
 	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/models"
 	"github.com/august-dev/august/backend/internal/results"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
@@ -39,7 +40,7 @@ func newEnv(t *testing.T, budget string) env {
 		cfg = fake.LLM(t, budget)
 	}
 	log, _ := testutil.NewLogger()
-	svc := New(Options{Store: db, Jobs: q, Gateway: gateway.New(db, cfg), Log: log})
+	svc := New(Options{Store: db, Jobs: q, Gateway: gateway.New(db, cfg, models.New(models.Options{Store: db})), Log: log})
 	return env{db: db, q: q, fx: testutil.NewFixture(t, db, "acme", 1), fake: fake, results: results.New(db, q), worker: &Worker{Service: svc}}
 }
 

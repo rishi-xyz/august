@@ -87,6 +87,9 @@ type LLM struct {
 	// Provider is the model provider the gateway calls, with its key; nil
 	// turns the gateway off (it answers 503). AUGUST_LLM_* (llm.FromEnv).
 	Provider *llm.Provider
+	// AllowPrivate lets orgs choose providers that are not public
+	// (models.Options.AllowPrivate). Set only when AUGUST_ENV=local.
+	AllowPrivate bool
 	// RunBudgetUSD is what one run may spend on model calls.
 	// AUGUST_LLM_RUN_BUDGET_USD, default 5.
 	RunBudgetUSD decimal.Decimal
@@ -153,7 +156,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if cfg.SecretsKey, err = loadSecretsKey(getenv); err != nil {
 		return Config{}, err
 	}
-	if cfg.LLM, err = loadLLM(getenv); err != nil {
+	if cfg.LLM, err = loadLLM(cfg.Env, getenv); err != nil {
 		return Config{}, err
 	}
 	if cfg.Launcher, err = loadLauncher(cfg.Env, getenv); err != nil {
@@ -234,7 +237,7 @@ type S3 struct {
 }
 
 // loadLLM reads the LLM gateway's settings.
-func loadLLM(getenv func(string) string) (LLM, error) {
+func loadLLM(env Environment, getenv func(string) string) (LLM, error) {
 	p, err := llm.FromEnv(getenv)
 	if err != nil {
 		return LLM{}, fmt.Errorf("%w: %w", ErrInvalid, err)
@@ -243,7 +246,7 @@ func loadLLM(getenv func(string) string) (LLM, error) {
 	if err != nil || !b.IsPositive() {
 		return LLM{}, fmt.Errorf("%w: AUGUST_LLM_RUN_BUDGET_USD must be a positive amount, e.g. 5 or 2.50", ErrInvalid)
 	}
-	return LLM{Provider: p, RunBudgetUSD: b}, nil
+	return LLM{Provider: p, AllowPrivate: env == EnvLocal, RunBudgetUSD: b}, nil
 }
 
 // loadS3 reads the AUGUST_S3_* settings.

@@ -83,7 +83,7 @@ func TestFromEnvRefuses(t *testing.T) {
 		"bad pair":           {map[string]string{llm.EnvKey: "sk-secret", llm.EnvModels: "triage"}, llm.EnvModels},
 		"bad price":          {map[string]string{llm.EnvKey: "sk-secret", llm.EnvPrices: "m=1"}, llm.EnvPrices},
 		"price not a number": {map[string]string{llm.EnvKey: "sk-secret", llm.EnvPrices: "m=a/b"}, llm.EnvPrices},
-		"negative price":     {map[string]string{llm.EnvKey: "sk-secret", llm.EnvPrices: "m=-1/2"}, "negative"},
+		"negative price":     {map[string]string{llm.EnvKey: "sk-secret", llm.EnvPrices: "m=-1/2"}, "must be 0 to"},
 		"model with spaces":  {map[string]string{llm.EnvKey: "sk-secret", llm.EnvModel: "a b", llm.EnvPrices: "a b=1/2"}, "spaces"},
 	} {
 		_, err := llm.FromEnv(env(tc.env))

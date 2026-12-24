@@ -16,6 +16,7 @@ import (
 	"github.com/august-dev/august/backend/internal/gateway"
 	"github.com/august-dev/august/backend/internal/githubapp"
 	"github.com/august-dev/august/backend/internal/jobs"
+	"github.com/august-dev/august/backend/internal/models"
 	"github.com/august-dev/august/backend/internal/store"
 	"github.com/august-dev/august/backend/internal/testutil"
 
@@ -49,7 +50,7 @@ func newEnv(t *testing.T, model bool, files map[string]string) env {
 	log, _ := testutil.NewLogger()
 	q := testutil.NewInserter(t, db)
 	gh := githubapp.New(githubapp.Options{Store: db, Log: log, Jobs: q, GitHub: e.gh.Config(t)})
-	e.svc = New(Options{Store: db, Jobs: q, GitHub: gh, Gateway: gateway.New(db, cfg), Log: log})
+	e.svc = New(Options{Store: db, Jobs: q, GitHub: gh, Gateway: gateway.New(db, cfg, models.New(models.Options{Store: db})), Log: log})
 	e.worker = &Worker{Service: e.svc}
 	var err error
 	if e.user, err = db.CreateUser(t.Context(), store.CreateUserParams{Email: "ada@example.com"}); err != nil {

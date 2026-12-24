@@ -1541,6 +1541,18 @@ type OrgKey struct {
 	CreatedAt  time.Time
 }
 
+type OrgModel struct {
+	OrgID         uuid.UUID
+	Provider      string
+	BaseUrl       string
+	Model         string
+	Models        []byte
+	Prices        []byte
+	KeyCiphertext []byte
+	UpdatedBy     *uuid.UUID
+	UpdatedAt     time.Time
+}
+
 type RateLimit struct {
 	Key         string
 	WindowStart time.Time

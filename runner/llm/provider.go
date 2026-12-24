@@ -36,6 +36,10 @@ const (
 // maxModelName bounds a model's ID, as llm_calls.model does.
 const maxModelName = 100
 
+// maxPrice bounds a price, in USD per million tokens: far above any model's,
+// so that a typing error cannot overflow a run's cost.
+const maxPrice = 10_000
+
 // preset is what is known about a provider before anyone configures it.
 type preset struct {
 	baseURL string
@@ -198,8 +202,11 @@ func pickModels(s Settings, pre preset) (map[string]string, error) {
 // pickPrices is the price of each model in use: the user's, else the known one.
 func pickPrices(s Settings, pre preset, models map[string]string) (map[string]Model, error) {
 	for m, t := range s.Prices {
-		if t.Input.IsNegative() || t.Output.IsNegative() || (t.CacheRead != nil && t.CacheRead.IsNegative()) {
-			return nil, fmt.Errorf("%w: the price of %q is negative", ErrSettings, m)
+		p := t.model()
+		for _, usd := range []decimal.Decimal{p.Input, p.CacheRead, p.Output} {
+			if usd.IsNegative() || usd.GreaterThan(decimal.NewFromInt(maxPrice)) {
+				return nil, fmt.Errorf("%w: the price of %q must be 0 to %d USD per million tokens", ErrSettings, m, maxPrice)
+			}
 		}
 	}
 	prices := map[string]Model{}

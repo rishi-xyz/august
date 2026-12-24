@@ -61,7 +61,7 @@ func defaults() Config {
 		Env: EnvLocal, HTTPAddr: ":8080", OpsAddr: defaultOps, LogLevel: slog.LevelInfo, DatabaseURL: dbURL,
 		PublicURL: mustURL("http://localhost:3000"), SMTPURL: mustURL(smtpURL), MailFrom: "August <noreply@localhost>",
 		RunTimeout: 30 * time.Minute, S3: S3{Region: "us-east-1", Bucket: "artifacts"},
-		LLM: LLM{RunBudgetUSD: decimal.RequireFromString("5")}, SecretsKey: make([]byte, 32),
+		LLM: LLM{AllowPrivate: true, RunBudgetUSD: decimal.RequireFromString("5")}, SecretsKey: make([]byte, 32),
 	}
 }
 
@@ -101,7 +101,7 @@ func TestLoad(t *testing.T) {
 		{
 			name: "whitespace is trimmed",
 			env:  map[string]string{"AUGUST_ENV": "  staging  ", "OTEL_EXPORTER_OTLP_ENDPOINT": " http://c:4318 "},
-			edit: func(c *Config) { c.Env, c.OTLPEndpoint = EnvStaging, "http://c:4318" },
+			edit: func(c *Config) { c.Env, c.OTLPEndpoint, c.LLM.AllowPrivate = EnvStaging, "http://c:4318", false },
 		},
 		{
 			name: "s3 with endpoints and keys",
