@@ -1,5 +1,9 @@
 go 1.26.0
 
+// The Go release CI installs (.github/actions/setup). At least the `go` line of
+// every module, tools/**/go.mod included: setup-go does not let Go fetch a newer one.
+toolchain go1.27.3
+
 use (
 	./backend
 	./runner

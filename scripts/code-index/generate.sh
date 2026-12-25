@@ -9,6 +9,9 @@ go_patterns=(./backend/... ./runner/...)
 ts_packages=(apps/web agent packages/shared)
 tool_files=(scripts/*.sh scripts/checks/*.sh scripts/code-index/*.sh .githooks/* .claude/hooks/*.sh)
 
+# Signatures use Next's route types (PageProps), which a fresh checkout does not have yet (LR-007).
+pnpm --silent --filter @august/web exec next typegen >/dev/null
+
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 

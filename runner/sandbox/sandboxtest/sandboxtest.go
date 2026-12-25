@@ -62,6 +62,10 @@ func NewSandbox(t *testing.T, p sandbox.Provider, spec sandbox.Spec) sandbox.San
 	return s
 }
 
+// capacityWait is how long Waiting waits for room. On a machine without the
+// tests' images, other packages hold their networks while they download them.
+const capacityWait = 5 * time.Minute
+
 // Waiting wraps p so that Create waits while the host is at capacity:
 // test packages run in parallel and can fill the host, as a busy runner
 // would, and the runner requeues.
@@ -71,11 +75,11 @@ type waiting struct{ sandbox.Provider }
 
 func (w waiting) Create(ctx context.Context, spec sandbox.Spec) (sandbox.Sandbox, error) {
 	s, err := w.Provider.Create(ctx, spec)
-	for wait := time.Second; errors.Is(err, sandbox.ErrCapacity) && wait < time.Minute; wait *= 2 {
+	for deadline := time.Now().Add(capacityWait); errors.Is(err, sandbox.ErrCapacity) && time.Now().Before(deadline); {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(wait):
+		case <-time.After(2 * time.Second):
 		}
 		s, err = w.Provider.Create(ctx, spec)
 	}

@@ -34,7 +34,7 @@ action() {
 action good "$version" "$sums"
 action tampered "$version" "$bad_sums"
 action unpinned "$version" "# no checksums"
-action missing v9.9.8 "$(sed 's/v9.9.9/v9.9.8/' <<< "$sums")"
+action missing v9.9.8 "${sums//v9.9.9/v9.9.8}"
 action unreleased unreleased ""
 
 # Repositories to test, in a workspace: the fixtures, valid and invalid.
